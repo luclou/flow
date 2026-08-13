@@ -1,0 +1,16 @@
+services:
+  flow-app:
+    build: .
+    container_name: flow-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      # SQLite lives here so data survives container rebuilds.
+      - ./data:/app/data
+    environment:
+      - NODE_ENV=production
+      # DB_PATH must point inside the mounted volume, otherwise data is lost.
+      - DB_PATH=/app/data/database.sqlite
+      # Set a strong secret (see .env) — do NOT ship the default.
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in a .env file next to this compose file}

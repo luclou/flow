@@ -1,0 +1,202 @@
+import { createContext, useContext, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { Button } from "../components/ui/button";
+import { readJson, NETWORK_BLOCKED_MESSAGE } from "./api";
+import { LandingPage } from "../components/LandingPage";
+import { ChangelogPage } from "../components/ChangelogPage";
+
+interface User {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+}
+
+interface AuthContextType {
+  user: User | null;
+  loading: boolean;
+  logout: () => void;
+  isAdmin: boolean;
+}
+
+const AuthContext = createContext<AuthContextType>({
+  user: null,
+  loading: true,
+  logout: () => {},
+  isAdmin: false,
+});
+
+export const useAuth = () => useContext(AuthContext);
+
+export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
+  
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isRegistering, setIsRegistering] = useState(false);
+  const location = useLocation();
+  const [formLoading, setFormLoading] = useState(false);
+
+  useEffect(() => {
+    const initAuth = async () => {
+      const token = localStorage.getItem("auth_token");
+      if (!token) {
+        setUser(null);
+        setIsAdmin(false);
+        setAuthError(true);
+        if (!errorMsg) setErrorMsg("Faça login para continuar.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/auth/me", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+
+        // readJson runs first: if the network intercepted us the body is HTML,
+        // and that must not be mistaken for the server rejecting the token.
+        const data = await readJson(res);
+        if (!res.ok) {
+          throw new Error(data?.error || "Invalid token");
+        }
+
+        setUser(data.user);
+        setIsAdmin(data.user.isAdmin);
+        setAuthError(false);
+        setErrorMsg("");
+      } catch (err: any) {
+        // Only a genuine answer from our server invalidates the session. A
+        // blocked or offline network says nothing about whether the token is
+        // still good, so keep it and let the user retry from elsewhere.
+        const interfered = err?.message === NETWORK_BLOCKED_MESSAGE || err instanceof TypeError;
+        if (!interfered) localStorage.removeItem("auth_token");
+        setUser(null);
+        setIsAdmin(false);
+        setAuthError(true);
+        if (interfered) setErrorMsg(err.message || NETWORK_BLOCKED_MESSAGE);
+        else if (!errorMsg) setErrorMsg("Acesso negado ou sessão expirada.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    initAuth();
+  }, [errorMsg]);
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email || !password) return;
+    
+    setFormLoading(true);
+    setAuthError(false);
+    setErrorMsg("");
+    
+    try {
+      const endpoint = isRegistering ? "/api/auth/register" : "/api/auth/login";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      
+      const data = await readJson(res);
+
+      if (!res.ok) {
+        throw new Error(data?.error || "Ocorreu um erro ao autenticar.");
+      }
+      
+      localStorage.setItem("auth_token", data.token);
+      setUser(data.user);
+      setIsAdmin(data.user.isAdmin);
+      setAuthError(false);
+      setErrorMsg("");
+      setEmail("");
+      setPassword("");
+    } catch (error: any) {
+      console.error("Email auth failed:", error);
+      setAuthError(true);
+      setErrorMsg(error.message);
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    setLoading(true);
+    localStorage.removeItem("auth_token");
+    setUser(null);
+    setIsAdmin(false);
+    setAuthError(true);
+    setErrorMsg("Sessão terminada. Faça login para continuar.");
+    setLoading(false);
+  };
+
+  if (loading && !formLoading) {
+    return (
+      <div className="h-screen w-full flex flex-col items-center justify-center bg-[#fdfdfd] dark:bg-slate-950">
+        <div className="w-8 h-8 rounded-full border-2 border-slate-300 border-t-slate-900 dark:border-slate-700 dark:border-t-slate-50 animate-spin mb-4"></div>
+        <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">A carregar...</p>
+      </div>
+    );
+  }
+
+  // Public, and linked from the landing page: no session required.
+  if (!user && location.pathname === "/changelog") {
+    return <ChangelogPage />;
+  }
+
+  if (authError && !user) {
+    return (
+      <LandingPage>
+        <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 max-w-sm w-full mx-auto text-center">
+          <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50 mb-2">
+            {isRegistering ? "Criar conta" : "Entrar na Flow"}
+          </h2>
+          <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">{errorMsg || "Introduza os seus dados para continuar."}</p>
+
+          <form onSubmit={handleEmailAuth} className="flex flex-col gap-3 mb-6">
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Email"
+              className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm text-slate-900 outline-none focus:border-slate-300 transition-colors dark:border-slate-700 dark:bg-slate-950 dark:text-slate-50 dark:focus:border-slate-600"
+              disabled={formLoading}
+              required
+            />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Palavra-passe"
+              className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm text-slate-900 outline-none focus:border-slate-300 transition-colors dark:border-slate-700 dark:bg-slate-950 dark:text-slate-50 dark:focus:border-slate-600"
+              disabled={formLoading}
+              required
+            />
+            <Button type="submit" disabled={formLoading} className="w-full mt-2">
+              {formLoading ? "A aguardar..." : (isRegistering ? "Criar conta" : "Iniciar sessão")}
+            </Button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => { setIsRegistering(!isRegistering); setErrorMsg(""); }}
+            className="text-xs text-slate-500 hover:text-slate-900 transition-colors dark:text-slate-400 dark:hover:text-slate-50"
+          >
+            {isRegistering ? "Já tem conta? Inicie sessão" : "Não tem conta? Registe-se"}
+          </button>
+        </div>
+      </LandingPage>
+    );
+  }
+
+  return (
+    <AuthContext.Provider value={{ user, loading: loading || formLoading, logout: handleLogout, isAdmin }}>
+      {children}
+    </AuthContext.Provider>
+  );
+};

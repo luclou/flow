@@ -1,0 +1,515 @@
+import express from "express";
+import path from "path";
+import { createServer as createViteServer } from "vite";
+import sqlite3 from "sqlite3";
+import { open } from "sqlite";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
+import fs from "fs";
+
+const JWT_SECRET = process.env.JWT_SECRET || "super_secret_key_123";
+
+const DB_PATH = process.env.DB_PATH || "./database.sqlite";
+
+async function setupDatabase() {
+  const db = await open({
+    filename: DB_PATH,
+    driver: sqlite3.Database,
+  });
+
+  // WAL lets reads and writes happen concurrently; busy_timeout makes writers
+  // wait instead of throwing SQLITE_BUSY under the app's frequent polling.
+  await db.exec(`PRAGMA journal_mode = WAL;`);
+  await db.exec(`PRAGMA busy_timeout = 5000;`);
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      uid TEXT PRIMARY KEY,
+      email TEXT UNIQUE,
+      password TEXT,
+      displayName TEXT,
+      photoURL TEXT,
+      isAdmin BOOLEAN DEFAULT 0,
+      createdAt INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS allowed_users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE,
+      addedAt INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS lists (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      ownerId TEXT,
+      color TEXT,
+      icon TEXT,
+      workspaceId TEXT,
+      viewType TEXT,
+      createdAt INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS sections (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      listId TEXT,
+      ownerId TEXT,
+      "order" INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY,
+      title TEXT,
+      description TEXT,
+      status TEXT,
+      priority INTEGER,
+      listId TEXT,
+      sectionId TEXT,
+      ownerId TEXT,
+      dueDate INTEGER,
+      "order" INTEGER,
+      createdAt INTEGER,
+      updatedAt INTEGER,
+      labels TEXT, -- JSON array
+      parentId TEXT,
+      assigneeId TEXT,
+      requesterId TEXT
+    );
+    CREATE TABLE IF NOT EXISTS labels (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      color TEXT,
+      ownerId TEXT
+    );
+    CREATE TABLE IF NOT EXISTS contacts (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      email TEXT,
+      avatarUrl TEXT,
+      ownerId TEXT,
+      createdAt INTEGER
+    );
+  `);
+
+  // Create default admin user if allowed users is empty
+  const allowedCount = await db.get(`SELECT COUNT(*) as c FROM allowed_users`);
+  if (allowedCount.c === 0) {
+    await db.run(`INSERT INTO allowed_users (id, email, addedAt) VALUES (?, ?, ?)`, ["default", "luclou@gmail.com", Date.now()]);
+  }
+
+  return db;
+}
+
+function generateId() {
+  return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+}
+
+// Wraps an async route handler so a rejected promise is forwarded to the error
+// handler instead of leaving the request hanging (Express 4 does not catch these).
+type AsyncHandler = (
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) => Promise<unknown>;
+const ah =
+  (fn: AsyncHandler) =>
+  (req: express.Request, res: express.Response, next: express.NextFunction) =>
+    Promise.resolve(fn(req, res, next)).catch(next);
+
+// Minimal in-memory rate limiter (no external dependency). Keyed by client IP;
+// used to throttle brute-force attempts on the auth endpoints. Resets on restart.
+const RL_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const RL_MAX_ATTEMPTS = 10; // per window, per IP
+const rlHits = new Map<string, { count: number; first: number }>();
+
+// Periodically drop expired entries so the map does not grow unbounded.
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, rec] of rlHits) {
+    if (now - rec.first > RL_WINDOW_MS) rlHits.delete(key);
+  }
+}, RL_WINDOW_MS).unref();
+
+const authRateLimit = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const key = req.ip || "unknown";
+  const now = Date.now();
+  const rec = rlHits.get(key);
+  if (!rec || now - rec.first > RL_WINDOW_MS) {
+    rlHits.set(key, { count: 1, first: now });
+    return next();
+  }
+  rec.count++;
+  if (rec.count > RL_MAX_ATTEMPTS) {
+    res.status(429).json({ error: "Demasiadas tentativas. Tenta novamente mais tarde." });
+    return;
+  }
+  next();
+};
+
+async function startServer() {
+  const db = await setupDatabase();
+  const app = express();
+  const PORT = 3000;
+
+  // Behind Cloudflare Tunnel the only direct peer is cloudflared on loopback;
+  // trusting it lets req.ip reflect the real client IP (from X-Forwarded-For)
+  // so rate limiting works per-visitor rather than lumping everyone together.
+  app.set("trust proxy", "loopback");
+
+  app.use(express.json());
+
+  // --- Auth Middleware ---
+  const authMiddleware = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+       res.status(401).json({ error: "Missing token" });
+       return;
+    }
+    const token = authHeader.split(" ")[1];
+    try {
+      const decoded: any = jwt.verify(token, JWT_SECRET);
+      req.user = decoded; // { uid, email, isAdmin }
+      next();
+    } catch (e) {
+      res.status(401).json({ error: "Invalid token" });
+    }
+  };
+
+  const requireAdmin = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!req.user || !req.user.isAdmin) {
+      res.status(403).json({ error: "Admin required" });
+      return;
+    }
+    next();
+  };
+
+  // --- API Routes ---
+  app.get("/api/health", (req, res) => {
+    res.json({ status: "ok" });
+  });
+
+  app.post("/api/auth/register", authRateLimit, ah(async (req, res) => {
+    const { email, password } = req.body;
+    if (!email || !password) {
+       res.status(400).json({ error: "Missing email or password" });
+       return;
+    }
+    if (typeof password !== "string" || password.length < 8) {
+       res.status(400).json({ error: "A palavra-passe deve ter pelo menos 8 caracteres." });
+       return;
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Check if allowed
+    const isMasterAdmin = normalizedEmail === "luclou@gmail.com";
+    const allowed = await db.get("SELECT * FROM allowed_users WHERE email = ?", [normalizedEmail]);
+    if (!isMasterAdmin && !allowed) {
+      res.status(403).json({ error: "Email not allowed" });
+      return;
+    }
+
+    const existing = await db.get("SELECT * FROM users WHERE email = ?", [normalizedEmail]);
+    if (existing) {
+       res.status(409).json({ error: "Email já em uso." });
+       return;
+    }
+
+    const uid = generateId();
+    const hash = await bcrypt.hash(password, 10);
+    const isAdmin = isMasterAdmin ? 1 : 0;
+
+    await db.run(
+      "INSERT INTO users (uid, email, password, displayName, isAdmin, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
+      [uid, normalizedEmail, hash, normalizedEmail.split('@')[0], isAdmin, Date.now()]
+    );
+
+    const token = jwt.sign({ uid, email: normalizedEmail, isAdmin: !!isAdmin }, JWT_SECRET, { expiresIn: "30d" });
+    res.json({ token, user: { uid, email: normalizedEmail, displayName: normalizedEmail.split('@')[0], isAdmin: !!isAdmin } });
+  }));
+
+  app.post("/api/auth/login", authRateLimit, ah(async (req, res) => {
+    const { email, password } = req.body;
+    if (!email || !password) {
+       res.status(400).json({ error: "Missing email or password" });
+       return;
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const user = await db.get("SELECT * FROM users WHERE email = ?", [normalizedEmail]);
+    if (!user) {
+       res.status(401).json({ error: "Invalid credentials" });
+       return;
+    }
+
+    const isValid = await bcrypt.compare(password, user.password);
+    if (!isValid) {
+       res.status(401).json({ error: "Invalid credentials" });
+       return;
+    }
+
+    // Always check allowed again to revoke access dynamically
+    const isMasterAdmin = normalizedEmail === "luclou@gmail.com";
+    const allowed = await db.get("SELECT * FROM allowed_users WHERE email = ?", [normalizedEmail]);
+    if (!isMasterAdmin && !allowed) {
+      res.status(403).json({ error: "Acesso revogado." });
+      return;
+    }
+
+    const token = jwt.sign({ uid: user.uid, email: user.email, isAdmin: !!user.isAdmin }, JWT_SECRET, { expiresIn: "30d" });
+    res.json({ token, user: { uid: user.uid, email: user.email, displayName: user.displayName, isAdmin: !!user.isAdmin } });
+  }));
+
+  app.get("/api/auth/me", authMiddleware, ah(async (req, res) => {
+    const user = await db.get("SELECT uid, email, displayName, photoURL, isAdmin FROM users WHERE uid = ?", [req.user.uid]);
+    if (!user) {
+       res.status(404).json({ error: "User not found" });
+       return;
+    }
+
+    const isMasterAdmin = user.email === "luclou@gmail.com";
+    const allowed = await db.get("SELECT * FROM allowed_users WHERE email = ?", [user.email]);
+    if (!isMasterAdmin && !allowed) {
+      res.status(403).json({ error: "Acesso revogado." });
+      return;
+    }
+
+    res.json({ user: { ...user, isAdmin: !!user.isAdmin } });
+  }));
+
+  // Data endpoints
+  app.get("/api/lists", authMiddleware, ah(async (req, res) => {
+    const lists = await db.all("SELECT * FROM lists WHERE ownerId = ? ORDER BY createdAt ASC", [req.user.uid]);
+    res.json(lists);
+  }));
+
+  app.post("/api/lists", authMiddleware, ah(async (req, res) => {
+    const list = req.body;
+    const id = generateId();
+    await db.run(
+      "INSERT INTO lists (id, name, ownerId, color, icon, workspaceId, viewType, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, list.name || "Nova Lista", req.user.uid, list.color || "#000000", list.icon || "list", list.workspaceId || "default", list.viewType || "list", Date.now()]
+    );
+    res.json({ ...list, id, ownerId: req.user.uid });
+  }));
+
+  app.put("/api/lists/:id", authMiddleware, ah(async (req, res) => {
+    const { name, color, icon, viewType } = req.body;
+    await db.run(
+      "UPDATE lists SET name = COALESCE(?, name), color = COALESCE(?, color), icon = COALESCE(?, icon), viewType = COALESCE(?, viewType) WHERE id = ? AND ownerId = ?",
+      [name, color, icon, viewType, req.params.id, req.user.uid]
+    );
+    res.json({ success: true });
+  }));
+
+  app.delete("/api/lists/:id", authMiddleware, ah(async (req, res) => {
+    await db.run("DELETE FROM lists WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.get("/api/sections", authMiddleware, ah(async (req, res) => {
+    const { listId } = req.query;
+    let sections;
+    if (listId) {
+      sections = await db.all("SELECT * FROM sections WHERE ownerId = ? AND listId = ? ORDER BY \"order\" ASC", [req.user.uid, listId]);
+    } else {
+      sections = await db.all("SELECT * FROM sections WHERE ownerId = ? ORDER BY \"order\" ASC", [req.user.uid]);
+    }
+    res.json(sections);
+  }));
+
+  app.post("/api/sections", authMiddleware, ah(async (req, res) => {
+    const section = req.body;
+    const id = generateId();
+    await db.run(
+      "INSERT INTO sections (id, name, listId, ownerId, \"order\") VALUES (?, ?, ?, ?, ?)",
+      [id, section.name || "Nova Secção", section.listId || "", req.user.uid, section.order || 0]
+    );
+    res.json({ ...section, id, ownerId: req.user.uid });
+  }));
+
+  app.put("/api/sections/:id", authMiddleware, ah(async (req, res) => {
+    const { name, order } = req.body;
+    await db.run(
+      "UPDATE sections SET name = COALESCE(?, name), \"order\" = COALESCE(?, \"order\") WHERE id = ? AND ownerId = ?",
+      [name, order, req.params.id, req.user.uid]
+    );
+    res.json({ success: true });
+  }));
+
+  app.delete("/api/sections/:id", authMiddleware, ah(async (req, res) => {
+    await db.run("DELETE FROM sections WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.get("/api/tasks", authMiddleware, ah(async (req, res) => {
+    const { listId } = req.query;
+    let tasks;
+    if (listId === "today") {
+      tasks = await db.all("SELECT * FROM tasks WHERE ownerId = ? AND status IN ('pending', 'doing')", [req.user.uid]);
+    } else if (listId) {
+      tasks = await db.all("SELECT * FROM tasks WHERE ownerId = ? AND listId = ?", [req.user.uid, listId]);
+    } else {
+      tasks = await db.all("SELECT * FROM tasks WHERE ownerId = ?", [req.user.uid]);
+    }
+    // Parse JSON labels
+    tasks = tasks.map(t => ({ ...t, labels: t.labels ? JSON.parse(t.labels) : [] }));
+    res.json(tasks);
+  }));
+
+  app.post("/api/tasks", authMiddleware, ah(async (req, res) => {
+    const task = req.body;
+    const id = generateId();
+    await db.run(
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null]
+    );
+    res.json({ ...task, id, ownerId: req.user.uid });
+  }));
+
+  app.put("/api/tasks/:id", authMiddleware, ah(async (req, res) => {
+    const updates = req.body;
+    const t = await db.get("SELECT * FROM tasks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    if (!t) {
+      res.status(404).json({ error: "Not found" }); return;
+    }
+    await db.run(
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ? WHERE id = ? AND ownerId = ?",
+      [
+        updates.title !== undefined ? updates.title : t.title,
+        updates.description !== undefined ? updates.description : t.description,
+        updates.status !== undefined ? updates.status : t.status,
+        updates.priority !== undefined ? updates.priority : t.priority,
+        updates.listId !== undefined ? updates.listId : t.listId,
+        updates.sectionId !== undefined ? updates.sectionId : t.sectionId,
+        updates.dueDate !== undefined ? updates.dueDate : t.dueDate,
+        updates.order !== undefined ? updates.order : t.order,
+        Date.now(),
+        updates.labels !== undefined ? JSON.stringify(updates.labels) : t.labels,
+        updates.parentId !== undefined ? updates.parentId : t.parentId,
+        updates.assigneeId !== undefined ? updates.assigneeId : t.assigneeId,
+        updates.requesterId !== undefined ? updates.requesterId : t.requesterId,
+        req.params.id,
+        req.user.uid
+      ]
+    );
+    res.json({ success: true });
+  }));
+
+  app.delete("/api/tasks/:id", authMiddleware, ah(async (req, res) => {
+    await db.run("DELETE FROM tasks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.get("/api/labels", authMiddleware, ah(async (req, res) => {
+    const labels = await db.all("SELECT * FROM labels WHERE ownerId = ? ORDER BY name ASC", [req.user.uid]);
+    res.json(labels);
+  }));
+
+  app.post("/api/labels", authMiddleware, ah(async (req, res) => {
+    const label = req.body;
+    const id = generateId();
+    await db.run("INSERT INTO labels (id, name, color, ownerId) VALUES (?, ?, ?, ?)", [id, label.name || "Nova Etiqueta", label.color || "#e2e8f0", req.user.uid]);
+    res.json({ ...label, id, ownerId: req.user.uid });
+  }));
+
+  app.delete("/api/labels/:id", authMiddleware, ah(async (req, res) => {
+    await db.run("DELETE FROM labels WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.get("/api/contacts", authMiddleware, ah(async (req, res) => {
+    const contacts = await db.all("SELECT * FROM contacts WHERE ownerId = ? ORDER BY name ASC", [req.user.uid]);
+    res.json(contacts);
+  }));
+
+  app.get("/api/contacts/search", authMiddleware, ah(async (req, res) => {
+    const { email } = req.query;
+    if (!email) { res.status(400).json({ error: "Missing email" }); return; }
+    // Case-insensitive: "Nome@Dominio.pt" and "nome@dominio.pt" are the same
+    // person, and senders arrive with whatever case their client used.
+    const contact = await db.get("SELECT * FROM contacts WHERE ownerId = ? AND LOWER(email) = LOWER(?)", [req.user.uid, email]);
+    if (!contact) { res.status(404).json({ error: "Not found" }); return; }
+    res.json(contact);
+  }));
+
+  app.post("/api/contacts", authMiddleware, ah(async (req, res) => {
+    const contact = req.body;
+    const id = generateId();
+    await db.run("INSERT INTO contacts (id, name, email, avatarUrl, ownerId, createdAt) VALUES (?, ?, ?, ?, ?, ?)", [id, contact.name || "Novo Contacto", contact.email || "", contact.avatarUrl || "", req.user.uid, Date.now()]);
+    res.json({ ...contact, id, ownerId: req.user.uid });
+  }));
+
+  app.put("/api/contacts/:id", authMiddleware, ah(async (req, res) => {
+    const { name, email, avatarUrl } = req.body;
+    await db.run(
+      "UPDATE contacts SET name = COALESCE(?, name), email = COALESCE(?, email), avatarUrl = COALESCE(?, avatarUrl) WHERE id = ? AND ownerId = ?",
+      [name, email, avatarUrl, req.params.id, req.user.uid]
+    );
+    res.json({ success: true });
+  }));
+
+  app.delete("/api/contacts/:id", authMiddleware, ah(async (req, res) => {
+    await db.run("DELETE FROM contacts WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  // Admin routes
+  app.get("/api/admin/users", authMiddleware, requireAdmin, ah(async (req, res) => {
+    const users = await db.all("SELECT id, email, addedAt FROM allowed_users ORDER BY addedAt DESC");
+    res.json(users);
+  }));
+
+  app.post("/api/admin/users", authMiddleware, requireAdmin, ah(async (req, res) => {
+    const { email } = req.body;
+    if (!email) {
+      res.status(400).json({ error: "Missing email" }); return;
+    }
+    const id = generateId();
+    await db.run("INSERT INTO allowed_users (id, email, addedAt) VALUES (?, ?, ?)", [id, email.trim().toLowerCase(), Date.now()]);
+    res.json({ id, email: email.trim().toLowerCase(), addedAt: Date.now() });
+  }));
+
+  app.delete("/api/admin/users/:id", authMiddleware, requireAdmin, ah(async (req, res) => {
+    await db.run("DELETE FROM allowed_users WHERE id = ?", [req.params.id]);
+    res.json({ success: true });
+  }));
+
+  // --- Vite Middleware ---
+  if (process.env.NODE_ENV !== "production") {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    // Unknown API routes should 404 as JSON, not fall through to the SPA shell.
+    app.use("/api", (req, res) => {
+      res.status(404).json({ error: "Not found" });
+    });
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  // Global error handler: turns a thrown/rejected handler into a 500 JSON
+  // response instead of a hung request.
+  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    console.error("Unhandled route error:", err);
+    if (res.headersSent) return next(err);
+    res.status(500).json({ error: "Internal server error" });
+  });
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+// extend express request
+declare global {
+  namespace Express {
+    interface Request {
+      user?: any;
+    }
+  }
+}
+
+startServer().catch(console.error);

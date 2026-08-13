@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="format-detection" content="telephone=no" />
+    <script>
+      // Applied synchronously, before paint, to avoid a flash of the wrong theme.
+      (function () {
+        var stored = localStorage.getItem("flow-theme");
+        var dark = stored === "dark" || (stored !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
+    <!-- iOS "Add to Home Screen": run full-screen like a native app -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Flow" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg width='24' height='24' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Cpath d='M 5 9.5 Q 7 6.5 9.5 9.5 T 14.5 9.5' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M 5 15.5 Q 7 12.5 9.5 15.5 T 14.5 15.5' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <!-- URL-categorisation crawlers rarely run JavaScript: what they see is this
+         file, not the rendered app. Without real copy here the domain reads as
+         empty and gets filed as "Uncategorized", which is what corporate web
+         filters block by default. -->
+    <title>Flow — Gestor de tarefas e projetos</title>
+    <meta name="description" content="Flow é uma aplicação privada de gestão de tarefas e projetos: listas, quadros kanban, etiquetas, contactos e datas de entrega. Serviço pessoal, de utilização restrita aos seus utilizadores registados." />
+    <meta name="keywords" content="gestão de tarefas, produtividade, kanban, listas, projetos, organização" />
+    <meta name="robots" content="index, follow" />
+    <meta name="rating" content="general" />
+    <link rel="canonical" href="https://flow.luclou.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Flow" />
+    <meta property="og:title" content="Flow — Gestor de tarefas e projetos" />
+    <meta property="og:description" content="Aplicação privada de gestão de tarefas e projetos: listas, quadros kanban, etiquetas e contactos." />
+    <meta property="og:url" content="https://flow.luclou.com/" />
+    <meta property="og:image" content="https://flow.luclou.com/icon-512.png" />
+    <meta property="og:locale" content="pt_PT" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <h1>Flow — Gestor de tarefas e projetos</h1>
+      <p>
+        A Flow é uma aplicação privada de produtividade para organizar trabalho pessoal.
+        Permite criar listas de tarefas, quadros kanban, secções, etiquetas, contactos,
+        prioridades e datas de entrega.
+      </p>
+      <p>
+        O acesso é restrito a utilizadores registados e autorizados pelo proprietário.
+        Não há conteúdo público, publicidade, comércio eletrónico, partilha de ficheiros
+        nem conteúdo gerado por terceiros.
+      </p>
+      <p>
+        Categoria adequada para filtros de navegação: software de produtividade /
+        aplicações empresariais (<em>Business</em>, <em>Productivity</em>).
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

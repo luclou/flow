@@ -1,0 +1,10 @@
+node_modules
+data
+backups
+*.sqlite
+*.sqlite-journal
+.git
+.env
+.env.local
+.DS_Store
+npm-debug.log

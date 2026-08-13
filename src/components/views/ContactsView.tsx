@@ -1,0 +1,151 @@
+import React, { useState, useEffect } from "react";
+import { Plus, Trash, UserCircle, Mail, Edit2 } from "lucide-react";
+import { Contact } from "@/src/types";
+import { createContact, subscribeToContacts, deleteContact, updateContact } from "@/src/lib/api";
+import { Button } from "../ui/button";
+
+export const ContactsView = () => {
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [isAdding, setIsAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+
+  useEffect(() => {
+    return subscribeToContacts(setContacts);
+  }, []);
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    await createContact({
+      name: newName.trim(),
+      email: newEmail.trim(),
+    });
+    setNewName("");
+    setNewEmail("");
+    setIsAdding(false);
+  };
+
+  const startEdit = (contact: Contact) => {
+    setEditingId(contact.id);
+    setEditName(contact.name);
+    setEditEmail(contact.email || "");
+  };
+
+  const saveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId || !editName.trim()) return;
+    await updateContact(editingId, {
+      name: editName.trim(),
+      email: editEmail.trim() || undefined,
+    });
+    setEditingId(null);
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto py-6 md:py-10 px-4 md:px-6 lg:px-8">
+      <div className="flex items-center justify-between mb-8">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Diretório</h1>
+        <Button onClick={() => setIsAdding(true)} size="sm" className="gap-2">
+          <Plus size={16} /> Novo Contacto
+        </Button>
+      </div>
+
+      {isAdding && (
+        <form onSubmit={handleAdd} className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm mb-8 flex flex-col gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="ui-eyebrow mb-2 block">Nome</label>
+              <input
+                autoFocus
+                className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm text-slate-900 outline-none focus:border-slate-400 transition-colors dark:bg-slate-800/60 dark:border-slate-700 dark:text-slate-50 dark:focus:border-slate-500"
+                placeholder="Nome do contacto"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="ui-eyebrow mb-2 block">Email</label>
+              <input
+                className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm text-slate-900 outline-none focus:border-slate-400 transition-colors dark:bg-slate-800/60 dark:border-slate-700 dark:text-slate-50 dark:focus:border-slate-500"
+                placeholder="Email do contacto"
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 mt-2">
+            <Button type="button" variant="ghost" onClick={() => setIsAdding(false)}>Cancelar</Button>
+            <Button type="submit" disabled={!newName.trim()}>Guardar</Button>
+          </div>
+        </form>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {contacts.map((contact) => (
+          editingId === contact.id ? (
+            <form key={contact.id} onSubmit={saveEdit} className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col gap-3">
+              <input
+                autoFocus
+                className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm text-slate-900 outline-none focus:border-slate-400 font-semibold dark:bg-slate-800/60 dark:border-slate-700 dark:text-slate-50 dark:focus:border-slate-500"
+                placeholder="Nome do contacto"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+              />
+              <input
+                className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm text-slate-900 outline-none focus:border-slate-400 dark:bg-slate-800/60 dark:border-slate-700 dark:text-slate-50 dark:focus:border-slate-500"
+                placeholder="Email do contacto"
+                type="email"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+              />
+              <div className="flex justify-end gap-2 mt-1">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setEditingId(null)} className="h-7 text-xs px-2">Cancelar</Button>
+                <Button type="submit" size="sm" disabled={!editName.trim()} className="h-7 text-xs px-3">Guardar</Button>
+              </div>
+            </form>
+          ) : (
+            <div key={contact.id} className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-start gap-4 group hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
+              <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-blue-700 dark:text-blue-400 font-bold flex-shrink-0">
+                {contact.name.charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold text-sm truncate text-slate-900 dark:text-slate-50">{contact.name}</h3>
+                {contact.email && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate flex items-center gap-1">
+                    <Mail size={10} /> {contact.email}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button
+                  onClick={() => startEdit(contact)}
+                  className="text-slate-300 hover:text-blue-500 dark:text-slate-600 dark:hover:text-blue-400"
+                >
+                  <Edit2 size={14} />
+                </button>
+                <button
+                  onClick={() => deleteContact(contact.id)}
+                  className="text-slate-300 hover:text-red-500 dark:text-slate-600 dark:hover:text-red-400"
+                >
+                  <Trash size={14} />
+                </button>
+              </div>
+            </div>
+          )
+        ))}
+      </div>
+      {contacts.length === 0 && !isAdding && (
+        <div className="text-center py-16 border border-dashed border-slate-200 rounded-xl bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40">
+          <UserCircle size={32} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
+          <p className="text-sm text-slate-500 dark:text-slate-400">Ainda não tem contactos no diretório.</p>
+        </div>
+      )}
+    </div>
+  );
+}

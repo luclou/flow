@@ -1,0 +1,22 @@
+# dependências
+node_modules/
+
+# build — reconstruído a cada deploy (npm run build → rsync)
+dist/
+
+# dados e cópias de segurança
+data/
+backups/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite-journal
+
+# segredos
+.env
+.env.local
+
+# sistema
+.DS_Store
+*.log
+npm-debug.log*

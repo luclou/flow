@@ -1,0 +1,701 @@
+import React, { useState, useEffect, useMemo } from "react";
+import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, Flag, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2 } from "lucide-react";
+import { List, Section, Task, Contact, Label } from "@/src/types";
+import { subscribeToTasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
+import { Button } from "../ui/button";
+import { cn } from "@/src/lib/utils";
+import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
+import { TaskModal } from "../TaskModal";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+
+export const BoardView = ({ list }: { list: List }) => {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [newSectionName, setNewSectionName] = useState("");
+  const [isAddingSection, setIsAddingSection] = useState(false);
+  const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
+
+  // Filters
+  const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
+  const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
+
+  useEffect(() => {
+    const unsubTasks = subscribeToTasks(list.id, setTasks);
+    const unsubSections = subscribeToSections(list.id, setSections);
+    const unsubContacts = subscribeToContacts(setContacts);
+    const unsubLabels = subscribeToLabels(setLabels);
+    return () => { unsubTasks(); unsubSections(); unsubContacts(); unsubLabels(); };
+  }, [list.id]);
+
+  const handleDragEnd = async (result: DropResult) => {
+    // Disable reordering if not sorting by manual order
+    if (sortBy !== "order") return;
+    
+    const { source, destination, draggableId, type } = result;
+    if (!destination) return;
+    if (source.droppableId === destination.droppableId && source.index === destination.index) return;
+
+    if (type === "section") {
+      const draggedSection = sections.find(s => s.id === draggableId);
+      if (!draggedSection) return;
+
+      const otherSections = sections.filter(s => s.id !== draggableId);
+      
+      let newOrder = 0;
+      if (otherSections.length === 0) {
+        newOrder = Date.now();
+      } else if (destination.index === 0) {
+        newOrder = otherSections[0].order - 1000;
+      } else if (destination.index >= otherSections.length) {
+        newOrder = otherSections[otherSections.length - 1].order + 1000;
+      } else {
+        newOrder = (otherSections[destination.index - 1].order + otherSections[destination.index].order) / 2;
+      }
+
+      setSections(sections.map(s => s.id === draggableId ? { ...s, order: newOrder } : s).sort((a,b) => a.order - b.order));
+      await updateSection(draggedSection.id, { order: newOrder });
+      return;
+    }
+
+    if (type === "task") {
+      // Find the dragged task
+      const task = tasks.find(t => t.id === draggableId);
+      if (!task) return;
+
+      // Filter tasks in destination column
+      const destTasks = tasks.filter(t => (t.sectionId || "unsectioned") === destination.droppableId).sort((a,b) => a.order - b.order);
+      
+      // Calculate new order
+      let newOrder = 0;
+      if (destTasks.length === 0) {
+        newOrder = Date.now();
+      } else if (destination.index === 0) {
+        newOrder = destTasks[0].order - 1000;
+      } else if (destination.index >= destTasks.length) {
+        newOrder = destTasks[destTasks.length - 1].order + 1000;
+      } else {
+        newOrder = (destTasks[destination.index - 1].order + destTasks[destination.index].order) / 2;
+      }
+
+      const destSectionId = destination.droppableId === "unsectioned" ? null : destination.droppableId;
+      
+      // Optimistic update
+      const newTasks = tasks.map(t => t.id === task.id ? { ...t, sectionId: destSectionId, order: newOrder } : t);
+      setTasks(newTasks);
+
+      await updateTask(task.id, {
+        sectionId: destSectionId,
+        order: newOrder
+      });
+    }
+  };
+
+  const handleAddSection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSectionName.trim()) return;
+    await createSection({ name: newSectionName, listId: list.id, order: sections.length * 1000 });
+    setNewSectionName("");
+    setIsAddingSection(false);
+  };
+
+  // Group tasks by section with filters and sort
+  const handleRenameSection = (id: string, name: string) => {
+    setSections(prev => prev.map(s => (s.id === id ? { ...s, name } : s)));
+    updateSection(id, { name }).catch(console.error);
+  };
+
+  const handleDeleteSection = async () => {
+    const section = sectionToDelete;
+    if (!section) return;
+    setSectionToDelete(null);
+
+    // Deleting the section row alone would leave its tasks pointing at a
+    // section that no longer exists: they match no column and vanish from the
+    // board. Move them to "Sem Secção" first — deleting a column must not
+    // delete work.
+    const orphans = tasks.filter(t => t.sectionId === section.id);
+    setTasks(prev => prev.map(t => (t.sectionId === section.id ? { ...t, sectionId: null } : t)));
+    setSections(prev => prev.filter(s => s.id !== section.id));
+
+    try {
+      if (orphans.length) {
+        await updateTasksBatch(orphans.map(t => ({ id: t.id, data: { sectionId: null } })));
+      }
+      await deleteSection(section.id);
+    } catch (err) {
+      console.error("Falhou a eliminar a secção", err);
+    }
+  };
+
+  const getTasksForSection = (sectionId: string | null) => {
+    let result = tasks.filter(t => t.sectionId === sectionId);
+    
+    if (filterAssignee) {
+      if (filterAssignee === "unassigned") {
+        result = result.filter(t => !t.assigneeId);
+      } else {
+        result = result.filter(t => t.assigneeId === filterAssignee);
+      }
+    }
+
+    result.sort((a, b) => {
+      if (sortBy === "dueDate") {
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return a.dueDate - b.dueDate;
+      } else if (sortBy === "alphabetic") {
+        return a.title.localeCompare(b.title);
+      } else {
+        return a.order - b.order;
+      }
+    });
+    
+    return result;
+  };
+
+  const allColumns = [
+    { id: "unsectioned", name: "Sem Secção" },
+    ...sections
+  ];
+
+  return (
+    <div className="h-full flex flex-col">
+      <section className="px-10 py-6 flex justify-between items-center gap-4">
+        <div className="relative w-full max-w-2xl shadow-sm rounded-xl bg-white border border-slate-200 p-1 flex items-center dark:bg-slate-900 dark:border-slate-800">
+          <div className="pl-4 pr-2 text-slate-400 dark:text-slate-500">/</div>
+          <input
+            type="text"
+            placeholder="Adicionar tarefa a este quadro..."
+            className="flex-1 py-3 px-2 outline-none text-sm placeholder-slate-400 bg-transparent text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const title = e.currentTarget.value;
+                if (title.trim()) {
+                  createTask({ title, listId: list.id, sectionId: null });
+                  e.currentTarget.value = "";
+                }
+              }
+            }}
+          />
+          <div className="flex items-center gap-2 pr-2">
+            <span className="px-2 py-1 bg-slate-100 rounded text-2xs text-slate-500 font-mono text-center leading-none dark:bg-slate-800 dark:text-slate-400">⏎</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {(filterAssignee || sortBy !== "order") && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-slate-500 dark:text-slate-400 h-8 px-2"
+              onClick={() => { setFilterAssignee(null); setSortBy("order"); }}
+            >
+              <X size={14} className="mr-1" /> Limpar
+            </Button>
+          )}
+          
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 gap-2 bg-white dark:bg-slate-900">
+                <ListFilter size={14} className="text-slate-500 dark:text-slate-400" />
+                <span className="text-xs">Filtros</span>
+                {filterAssignee && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Responsável</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => setFilterAssignee(null)} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Qualquer</span>
+                  {!filterAssignee && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setFilterAssignee("unassigned")} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Não atribuído</span>
+                  {filterAssignee === "unassigned" && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              {contacts.map(c => (
+                <DropdownMenuItem key={c.id} onClick={() => setFilterAssignee(c.id)} className="text-sm">
+                  <div className="flex w-full items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-2xs font-bold text-blue-700 dark:text-blue-400">
+                        {c.name.charAt(0).toUpperCase()}
+                      </div>
+                      <span className="truncate">{c.name}</span>
+                    </div>
+                    {filterAssignee === c.id && <CheckCircle2 size={14} className="text-blue-500" />}
+                  </div>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 gap-2 bg-white dark:bg-slate-900">
+                <ArrowUpDown size={14} className="text-slate-500 dark:text-slate-400" />
+                <span className="text-xs">Ordenar</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onClick={() => setSortBy("order")} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Manual (Arrastar)</span>
+                  {sortBy === "order" && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSortBy("dueDate")} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Data de Vencimento</span>
+                  {sortBy === "dueDate" && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSortBy("alphabetic")} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Alfabética</span>
+                  {sortBy === "alphabetic" && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </section>
+      
+      <div className="flex-1 overflow-x-auto overflow-y-hidden px-10 pb-10">
+        <DragDropContext onDragEnd={handleDragEnd}>
+          <div className="flex h-full gap-8 items-start">
+            {(() => {
+              const unsectionedTasks = getTasksForSection(null);
+              const showUnsectioned = unsectionedTasks.length > 0 || sections.length === 0;
+              
+              if (!showUnsectioned) return null;
+              
+              return (
+                <div key="unsectioned" className="w-72 shrink-0 max-h-full flex flex-col gap-4">
+                  {/* h-6 matches SectionHeader so every column starts at the same line. */}
+                  <div className="flex h-6 items-center justify-between mb-2">
+                    <h3 className="ui-eyebrow">
+                      Sem Secção <span className="ml-1 font-normal opacity-50">({unsectionedTasks.length})</span>
+                    </h3>
+                  </div>
+                  
+                  <Droppable droppableId="unsectioned" type="task">
+                    {(provided, snapshot) => (
+                      <div 
+                        ref={provided.innerRef} 
+                        {...provided.droppableProps}
+                        className={cn(
+                          "flex-1 overflow-y-auto pb-2 space-y-4 min-h-[50px]",
+                          snapshot.isDraggingOver && "bg-slate-100/50 dark:bg-slate-800/50 rounded-xl"
+                        )}
+                      >
+                        {unsectionedTasks.map((task, index) => (
+                          <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} />
+                        ))}
+                        {provided.placeholder}
+                      </div>
+                    )}
+                  </Droppable>
+
+                  <div className="mt-2">
+                    <AddCardComposer onAdd={(title) => createTask({ title, listId: list.id, sectionId: null })} />
+                  </div>
+                </div>
+              );
+            })()}
+
+            <Droppable droppableId="board" type="section" direction="horizontal">
+              {(provided) => (
+                <div 
+                  ref={provided.innerRef}
+                  {...provided.droppableProps}
+                  className="flex h-full gap-8 items-start"
+                >
+                  {sections.map((col, sectionIndex) => {
+                    const colTasks = getTasksForSection(col.id);
+                    return (
+                      <Draggable key={col.id} draggableId={col.id} index={sectionIndex} isDragDisabled={sortBy !== "order"}>
+                        {(provided, snapshot) => (
+                          <div 
+                            ref={provided.innerRef}
+                            {...provided.draggableProps}
+                            style={provided.draggableProps.style as React.CSSProperties}
+                            className={cn(
+                              "w-72 shrink-0 max-h-full flex flex-col gap-4",
+                              snapshot.isDragging && "opacity-50"
+                            )}
+                          >
+                            <SectionHeader
+                              section={col}
+                              count={colTasks.length}
+                              dragHandleProps={provided.dragHandleProps}
+                              onRename={(name) => handleRenameSection(col.id, name)}
+                              onRequestDelete={() => setSectionToDelete(col)}
+                            />
+                            
+                            <Droppable droppableId={col.id} type="task">
+                              {(provided, snapshot) => (
+                                <div 
+                                  ref={provided.innerRef} 
+                                  {...provided.droppableProps}
+                                  className={cn(
+                                    "flex-1 overflow-y-auto pb-2 space-y-4 min-h-[50px]",
+                                    snapshot.isDraggingOver && "bg-slate-100/50 dark:bg-slate-800/50 rounded-xl"
+                                  )}
+                                >
+                                  {colTasks.map((task, index) => (
+                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} />
+                                  ))}
+                                  {provided.placeholder}
+                                </div>
+                              )}
+                            </Droppable>
+
+                            <div className="mt-2 text-left">
+                              <AddCardComposer onAdd={(title) => createTask({ title, listId: list.id, sectionId: col.id })} />
+                            </div>
+                          </div>
+                        )}
+                      </Draggable>
+                    );
+                  })}
+                  {provided.placeholder}
+                </div>
+              )}
+            </Droppable>
+
+            <div className="w-72 shrink-0 mt-8">
+              {isAddingSection ? (
+                <form onSubmit={handleAddSection} className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 dark:bg-slate-900 dark:border-slate-800">
+                  <input
+                    autoFocus
+                    className="w-full text-sm p-2 bg-slate-50/50 rounded border border-transparent focus:border-slate-200 outline-none mb-3 text-slate-900 dark:bg-slate-800/50 dark:text-slate-50 dark:focus:border-slate-700"
+                    placeholder="Nome da secção"
+                    value={newSectionName}
+                    onChange={e => setNewSectionName(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <Button type="submit" size="sm">Adicionar Secção</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setIsAddingSection(false)}>Cancelar</Button>
+                  </div>
+                </form>
+              ) : (
+                <Button 
+                  variant="ghost" 
+                  className="w-full justify-start text-slate-400 bg-white border border-dashed border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-500 dark:bg-slate-900 dark:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-50 h-14 rounded-xl"
+                  onClick={() => setIsAddingSection(true)}
+                >
+                  <Plus size={16} className="mr-2" /> Adicionar outra secção
+                </Button>
+              )}
+            </div>
+            {/* Spacer */}
+            <div className="w-4 shrink-0" />
+          </div>
+        </DragDropContext>
+      </div>
+
+      <Dialog open={!!sectionToDelete} onOpenChange={(open) => !open && setSectionToDelete(null)}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Eliminar secção</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            A secção <span className="font-medium text-slate-900 dark:text-slate-50">{sectionToDelete?.name}</span> vai ser eliminada.
+            {(() => {
+              const affected = tasks.filter(t => t.sectionId === sectionToDelete?.id).length;
+              return affected === 0
+                ? " Não contém tarefas."
+                : affected === 1
+                  ? " A tarefa que contém passa para “Sem Secção” — nenhuma tarefa é apagada."
+                  : ` As ${affected} tarefas que contém passam para “Sem Secção” — nenhuma tarefa é apagada.`;
+            })()}
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSectionToDelete(null)}>Cancelar</Button>
+            <Button variant="destructive" onClick={handleDeleteSection}>Eliminar secção</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
+/**
+ * Column header: drag handle, inline rename, and the menu that was a dead
+ * button until now.
+ */
+const SectionHeader = ({
+  section,
+  count,
+  dragHandleProps,
+  onRename,
+  onRequestDelete,
+}: {
+  section: Section;
+  count: number;
+  dragHandleProps: any;
+  onRename: (name: string) => void;
+  onRequestDelete: () => void;
+}) => {
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [name, setName] = useState(section.name);
+
+  useEffect(() => { setName(section.name); }, [section.name]);
+
+  const save = () => {
+    setIsRenaming(false);
+    const next = name.trim();
+    if (next && next !== section.name) onRename(next);
+    else setName(section.name);
+  };
+
+  if (isRenaming) {
+    return (
+      <div className="mb-2 flex h-6 items-center">
+        <input
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") { setName(section.name); setIsRenaming(false); }
+          }}
+          aria-label="Nome da secção"
+          className="ui-eyebrow w-full border-b border-slate-300 bg-transparent pb-0.5 text-slate-900 outline-none dark:border-slate-600 dark:text-slate-50"
+        />
+      </div>
+    );
+  }
+
+  return (
+    // The drag handle stays off while renaming, or a click into the field
+    // starts dragging the column instead of placing the caret.
+    <div className="group mb-2 flex h-6 cursor-grab items-center justify-between active:cursor-grabbing" {...dragHandleProps}>
+      <h3 className="ui-eyebrow truncate">
+        {section.name} <span className="ml-1 font-normal opacity-50">({count})</span>
+      </h3>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Opções da secção ${section.name}`}
+            className="h-6 w-6 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+          >
+            <MoreHorizontal size={14} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem onClick={() => setIsRenaming(true)}>
+            <Pencil size={14} className="mr-2 text-slate-400 dark:text-slate-500" /> Mudar nome
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={onRequestDelete}
+            className="text-red-600 focus:bg-red-50 focus:text-red-700 dark:text-red-400 dark:focus:bg-red-500/10 dark:focus:text-red-300"
+          >
+            <Trash2 size={14} className="mr-2" /> Eliminar secção
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+};
+
+const KanbanCard = ({ task, index, contacts, isDragDisabled, labels }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[] }) => {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
+  const [editTitle, setEditTitle] = useState(task.title);
+
+  const toggleStatus = async () => {
+    await updateTask(task.id, { status: task.status === "done" ? "pending" : "done" });
+  };
+
+  const handleSaveTitle = async () => {
+    if (editTitle.trim()) {
+      await updateTask(task.id, { title: editTitle.trim() });
+    }
+    setIsEditingTitleInline(false);
+  };
+
+  const handleDelete = async () => {
+    await deleteTask(task.id);
+  };
+
+  return (
+    <>
+      <Draggable draggableId={task.id} index={index} isDragDisabled={isDragDisabled}>
+        {(provided, snapshot) => (
+          <div
+            ref={provided.innerRef}
+            {...provided.draggableProps}
+            {...provided.dragHandleProps}
+            style={provided.draggableProps.style as React.CSSProperties}
+            className={cn(
+              "bg-white p-4 rounded-xl border border-slate-100 shadow-sm group hover:border-blue-200 transition-all cursor-pointer relative dark:bg-slate-900 dark:border-slate-800 dark:hover:border-blue-800/60",
+              snapshot.isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700"
+            )}
+            onClick={() => setIsModalOpen(true)}
+          >
+            {(task.priority < 4 || (task.labels?.length || 0) > 0) && (
+            <div className="flex gap-1.5 mb-2.5 flex-wrap items-center" onClick={e => e.stopPropagation()}>
+               {task.priority === 1 && <Flag size={12} className="text-red-500 fill-red-500" />}
+               {task.priority === 2 && <Flag size={12} className="text-orange-500 fill-orange-500" />}
+               {task.priority === 3 && <Flag size={12} className="text-blue-500 fill-blue-500" />}
+               {task.labels?.slice(0, 3).map(labelId => {
+                 const label = labels?.find(l => l.id === labelId);
+                 if (!label) return null;
+                 return (
+                   <span key={label.id} className="ui-chip flex gap-1 items-center" style={{ backgroundColor: `${label.color}20`, color: label.color }}>
+                     <div className="w-1 h-1 rounded-full" style={{ backgroundColor: label.color }} />
+                     {label.name}
+                   </span>
+                 );
+               })}
+               {(task.labels?.length || 0) > 3 && (
+                  <span className="ui-chip bg-slate-100 text-slate-500 flex items-center gap-1 dark:bg-slate-800 dark:text-slate-400">
+                    +{(task.labels?.length || 0) - 3}
+                  </span>
+               )}
+            </div>
+            )}
+            <div className="flex items-start gap-3 mb-2">
+               <button onClick={(e) => { e.stopPropagation(); toggleStatus(); }} className={`mt-1 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${task.status === 'done' ? (task.priority === 1 ? 'bg-red-400 border-transparent' : task.priority === 2 ? 'bg-orange-400 border-transparent' : task.priority === 3 ? 'bg-blue-400 border-transparent' : 'bg-slate-300 border-transparent') : (task.priority === 1 ? 'border-red-400 hover:bg-red-50 dark:hover:bg-red-500/10' : task.priority === 2 ? 'border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10' : task.priority === 3 ? 'border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10' : 'border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800')}`}>
+                  {task.status === 'done' && (
+                    <svg className="w-2 h-2 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"></path></svg>
+                  )}
+               </button>
+               <div className="flex-1 min-w-0" onClick={e => {
+                 if (isEditingTitleInline) {
+                   e.stopPropagation();
+                 }
+               }}>
+                 {isEditingTitleInline ? (
+                    <input
+                      autoFocus
+                      className="w-full bg-transparent border-none outline-none text-sm font-medium leading-snug mb-0.5 text-slate-900 dark:text-slate-50"
+                      value={editTitle}
+                      onChange={e => setEditTitle(e.target.value)}
+                      onBlur={handleSaveTitle}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') handleSaveTitle();
+                        if (e.key === 'Escape') {
+                          setEditTitle(task.title);
+                          setIsEditingTitleInline(false);
+                        }
+                      }}
+                    />
+                 ) : (
+                    <div 
+                      className={cn("text-sm font-medium leading-snug inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
+                      onClick={e => {
+                        e.stopPropagation();
+                        setEditTitle(task.title);
+                        setIsEditingTitleInline(true);
+                      }}
+                    >
+                      {task.title}
+                    </div>
+                 )}
+               </div>
+            </div>
+            {task.description && (
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-2 line-clamp-2 ml-7">{task.description}</div>
+            )}
+
+            <div className="flex items-center justify-between mt-4 ml-7 gap-2" onClick={e => e.stopPropagation()}>
+               <div className="flex gap-2">
+                 {task.dueDate && (
+                   <div className={cn("ui-chip flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
+                     <CalendarIcon size={10} /> {formatDue(task.dueDate)}
+                   </div>
+                 )}
+               </div>
+               <div>
+                 <DropdownMenu>
+                   <DropdownMenuTrigger asChild>
+                     <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 text-slate-400 dark:text-slate-500"><MoreHorizontal size={12}/></Button>
+                   </DropdownMenuTrigger>
+                   <DropdownMenuContent align="end" className="w-32">
+                     <DropdownMenuItem onClick={() => setIsModalOpen(true)}>Editar</DropdownMenuItem>
+                     <DropdownMenuItem onClick={handleDelete} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10">Eliminar</DropdownMenuItem>
+                   </DropdownMenuContent>
+                 </DropdownMenu>
+               </div>
+            </div>
+          </div>
+        )}
+      </Draggable>
+
+      {isModalOpen && (
+        <TaskModal 
+          task={task} 
+          contacts={contacts} 
+          isOpen={isModalOpen} 
+          onClose={() => setIsModalOpen(false)} 
+        />
+      )}
+    </>
+  );
+};
+
+/**
+ * Inline "add card" control for a kanban column. Stays open after Enter so a
+ * column can be filled in one pass.
+ */
+const AddCardComposer = ({ onAdd }: { onAdd: (title: string) => void }) => {
+  const [isAdding, setIsAdding] = useState(false);
+  const [title, setTitle] = useState("");
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const next = title.trim();
+    if (!next) return;
+    onAdd(next);
+    setTitle("");
+  };
+
+  if (!isAdding) {
+    return (
+      <Button
+        variant="ghost"
+        className="w-full justify-start text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-500 dark:hover:text-slate-50 dark:hover:bg-slate-800 h-8 px-2 text-sm"
+        onClick={() => setIsAdding(true)}
+      >
+        <Plus size={14} className="mr-2" /> Adicionar cartão
+      </Button>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => { if (e.key === "Escape") { setIsAdding(false); setTitle(""); } }}
+      className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm transition-colors focus-within:border-blue-300 dark:bg-slate-900 dark:border-slate-700 dark:focus-within:border-blue-800/60"
+    >
+      <div className="flex items-start gap-2.5">
+        <div className="mt-1 w-4 h-4 rounded-full border-2 border-dashed border-slate-300 shrink-0 dark:border-slate-600" />
+        <input
+          autoFocus
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={() => { if (!title.trim()) setIsAdding(false); }}
+          placeholder="Nome da tarefa"
+          className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm font-medium leading-snug placeholder-slate-400 text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+        <span className="ui-eyebrow font-mono">↵ guardar</span>
+        <Button type="submit" size="sm" className="h-7 px-2.5 text-xs" disabled={!title.trim()}>Adicionar</Button>
+      </div>
+    </form>
+  );
+};

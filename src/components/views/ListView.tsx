@@ -1,0 +1,542 @@
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { format } from "date-fns";
+import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Trash2, Flag, ListFilter, ArrowUpDown, X } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+import { Task, Contact, List, Section, Label } from "@/src/types";
+import { updateTask, createTask, subscribeToTasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels } from "@/src/lib/api";
+import { cn } from "@/src/lib/utils";
+import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
+import { Button } from "../ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "../ui/dropdown-menu";
+import { TaskDetails } from "../TaskDetails";
+import { DatePicker } from "../ui/date-picker";
+
+interface ListViewProps {
+  listId: string | null;
+  title: string;
+  filter?: "today";
+}
+
+export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [lists, setLists] = useState<List[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [newTaskDesc, setNewTaskDesc] = useState("");
+  const [newTaskDue, setNewTaskDue] = useState<number | null>(null);
+  const [newTaskLabels, setNewTaskLabels] = useState<string[]>([]);
+  const [isAdding, setIsAdding] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  
+  // Sort and Filter state
+  const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
+  const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
+  const [filterSection, setFilterSection] = useState<string | "unsectioned" | null>(null);
+
+  useEffect(() => {
+    const unsubTasks = subscribeToTasks(filter === "today" ? "today" : listId, setTasks);
+    const unsubContacts = subscribeToContacts(setContacts);
+    const unsubLists = subscribeToLists(setLists);
+    const unsubSections = subscribeToAllSections(setSections);
+    const unsubLabels = subscribeToLabels(setLabels);
+    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); };
+  }, [listId, filter]);
+
+  // Optimistic helpers: reflect changes in the UI immediately instead of
+  // waiting up to 5s for the next poll to re-fetch.
+  const applyLocal = (id: string, p: Partial<Task>) =>
+    setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...p, updatedAt: Date.now() } : t)));
+  const removeLocal = (id: string) =>
+    setTasks(prev => prev.filter(t => t.id !== id));
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el?.tagName ?? "")) return;
+      // Don't open a composer hidden behind the search palette or an open menu.
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      e.preventDefault();
+      setIsAdding(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const resetNewTask = () => {
+    setNewTaskTitle("");
+    setNewTaskDesc("");
+    setNewTaskDue(null);
+    setNewTaskLabels([]);
+  };
+
+  const handleAddTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newTaskTitle.trim();
+    if (!title) return;
+    const description = newTaskDesc.trim();
+    // On the "Hoje" view a task with no date would vanish the moment it is
+    // created, so default it to today.
+    const dueDate = newTaskDue ?? (filter === "today" ? Date.now() : null);
+    const taskLabels = newTaskLabels;
+    resetNewTask();
+    titleInputRef.current?.focus();
+    const targetListId = listId || "inbox";
+    const created = await createTask({
+      title,
+      description,
+      listId: targetListId,
+      dueDate,
+      labels: taskLabels,
+    });
+    // Show it right away; the next poll will reconcile with the server.
+    setTasks(prev => {
+      if (prev.some(t => t.id === created.id)) return prev;
+      const now = Date.now();
+      return [...prev, {
+        id: created.id, title, description, status: "pending", priority: 4,
+        listId: targetListId, sectionId: null, ownerId: created.ownerId,
+        dueDate, order: now,
+        createdAt: now, updatedAt: now, labels: taskLabels, parentId: null,
+        assigneeId: null, requesterId: null,
+      }];
+    });
+  };
+
+  const currentListSections = useMemo(() => {
+    return sections.filter(s => s.listId === listId);
+  }, [sections, listId]);
+
+  const filteredAndSortedTasks = useMemo(() => {
+    let result = [...tasks];
+    
+    // Apply filters
+    if (filter === "today") {
+      const endOfToday = new Date().setHours(23,59,59,999);
+      result = result.filter(t => t.dueDate && t.dueDate <= endOfToday);
+    }
+    
+    if (filterAssignee) {
+      if (filterAssignee === "unassigned") {
+        result = result.filter(t => !t.assigneeId);
+      } else {
+        result = result.filter(t => t.assigneeId === filterAssignee);
+      }
+    }
+    
+    if (filterSection && filter !== "today") {
+      if (filterSection === "unsectioned") {
+        result = result.filter(t => !t.sectionId);
+      } else {
+        result = result.filter(t => t.sectionId === filterSection);
+      }
+    }
+
+    // Sort pending tasks
+    const pending = result.filter(t => t.status !== "done");
+    pending.sort((a, b) => {
+      if (sortBy === "dueDate") {
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return a.dueDate - b.dueDate;
+      } else if (sortBy === "alphabetic") {
+        return a.title.localeCompare(b.title);
+      } else {
+        return a.order - b.order;
+      }
+    });
+
+    // Done tasks always sorted by updated/created
+    const done = result.filter(t => t.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
+    
+    return { pending, done };
+  }, [tasks, filterAssignee, filterSection, sortBy, filter]);
+
+  return (
+    <div className="max-w-3xl mx-auto py-6 md:py-12 px-4 md:px-6 lg:px-8">
+      <div className="flex items-center justify-between mb-8">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">{title}</h1>
+
+        <div className="flex items-center gap-2">
+          {(filterAssignee || filterSection || sortBy !== "order") && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-slate-500 dark:text-slate-400 h-8 px-2"
+              onClick={() => { setFilterAssignee(null); setFilterSection(null); setSortBy("order"); }}
+            >
+              <X size={14} className="mr-1" /> Limpar
+            </Button>
+          )}
+          
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 gap-2 bg-white dark:bg-slate-900">
+                <ListFilter size={14} className="text-slate-500 dark:text-slate-400" />
+                <span className="text-xs">Filtros</span>
+                {(filterAssignee || filterSection) && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Responsável</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => setFilterAssignee(null)} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Qualquer</span>
+                  {!filterAssignee && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setFilterAssignee("unassigned")} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Não atribuído</span>
+                  {filterAssignee === "unassigned" && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              {contacts.map(c => (
+                <DropdownMenuItem key={c.id} onClick={() => setFilterAssignee(c.id)} className="text-sm">
+                  <div className="flex w-full items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-2xs font-bold text-blue-700 dark:text-blue-400">
+                        {c.name.charAt(0).toUpperCase()}
+                      </div>
+                      <span className="truncate">{c.name}</span>
+                    </div>
+                    {filterAssignee === c.id && <CheckCircle2 size={14} className="text-blue-500" />}
+                  </div>
+                </DropdownMenuItem>
+              ))}
+
+              {filter !== "today" && currentListSections.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Secção</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => setFilterSection(null)} className="text-sm">
+                    <div className="flex w-full items-center justify-between">
+                      <span>Qualquer</span>
+                      {!filterSection && <CheckCircle2 size={14} className="text-blue-500" />}
+                    </div>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setFilterSection("unsectioned")} className="text-sm">
+                    <div className="flex w-full items-center justify-between">
+                      <span>Sem secção</span>
+                      {filterSection === "unsectioned" && <CheckCircle2 size={14} className="text-blue-500" />}
+                    </div>
+                  </DropdownMenuItem>
+                  {currentListSections.map(s => (
+                    <DropdownMenuItem key={s.id} onClick={() => setFilterSection(s.id)} className="text-sm">
+                      <div className="flex w-full items-center justify-between">
+                        <span className="truncate">{s.name}</span>
+                        {filterSection === s.id && <CheckCircle2 size={14} className="text-blue-500" />}
+                      </div>
+                    </DropdownMenuItem>
+                  ))}
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 gap-2 bg-white dark:bg-slate-900">
+                <ArrowUpDown size={14} className="text-slate-500 dark:text-slate-400" />
+                <span className="text-xs">Ordenar</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onClick={() => setSortBy("order")} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Manual (Arrastar)</span>
+                  {sortBy === "order" && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSortBy("dueDate")} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Data de Vencimento</span>
+                  {sortBy === "dueDate" && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSortBy("alphabetic")} className="text-sm">
+                <div className="flex w-full items-center justify-between">
+                  <span>Alfabética</span>
+                  {sortBy === "alphabetic" && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+      
+      <div className="space-y-4 mb-8">
+        {filteredAndSortedTasks.pending.length === 0 && !isAdding && (
+          <div className="text-center py-12 bg-white/50 rounded-2xl border border-dashed border-slate-200 dark:bg-slate-900/40 dark:border-slate-800">
+             <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Sem tarefas pendentes.</p>
+             <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Crie uma nova tarefa abaixo ou mude de filtro.</p>
+          </div>
+        )}
+        {filteredAndSortedTasks.pending.map(task => (
+           <TaskItem key={task.id} task={task} contacts={contacts} lists={lists} sections={sections} labels={labels} applyLocal={applyLocal} removeLocal={removeLocal} />
+        ))}
+      </div>
+
+      {isAdding ? (
+        <form
+          onSubmit={handleAddTask}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") { setIsAdding(false); resetNewTask(); }
+          }}
+          className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm transition-colors focus-within:border-blue-300 dark:bg-slate-900 dark:border-slate-700 dark:focus-within:border-blue-800/60"
+        >
+          <div className="flex items-start gap-3">
+             <div className="mt-1 w-4 h-4 rounded-full border-2 border-dashed border-slate-300 flex-shrink-0 dark:border-slate-600"></div>
+             <div className="flex-1 min-w-0">
+                <input
+                  autoFocus
+                  ref={titleInputRef}
+                  className="w-full bg-transparent border-none outline-none text-sm font-medium placeholder-slate-400 leading-snug text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
+                  placeholder="Nome da tarefa"
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                />
+                {/* The description only earns its place once there is a task to
+                    describe; showing it upfront made the composer look like a form. */}
+                {newTaskTitle.trim() && (
+                  <input
+                    className="w-full bg-transparent border-none outline-none text-sm placeholder-slate-400 mt-1.5 text-slate-600 dark:text-slate-300 dark:placeholder-slate-500"
+                    placeholder="Descrição"
+                    value={newTaskDesc}
+                    onChange={(e) => setNewTaskDesc(e.target.value)}
+                  />
+                )}
+             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 mt-3 ml-7">
+            <DatePicker value={newTaskDue} onChange={setNewTaskDue}>
+              <button type="button" className="ui-chip border border-slate-200 text-slate-500 flex items-center gap-1 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800">
+                <CalendarIcon size={10} /> {newTaskDue ? format(newTaskDue, "dd MMM") : "Data"}
+              </button>
+            </DatePicker>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className="ui-chip bg-slate-100 text-slate-500 flex items-center gap-1 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700">
+                  <Tag size={10} /> Etiqueta
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                {labels.length === 0 ? (
+                  <div className="text-center py-4 text-xs text-slate-500 dark:text-slate-400">Sem etiquetas criadas</div>
+                ) : labels.map(label => {
+                  const isSelected = newTaskLabels.includes(label.id);
+                  return (
+                    <DropdownMenuItem
+                      key={label.id}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setNewTaskLabels(prev => isSelected ? prev.filter(id => id !== label.id) : [...prev, label.id]);
+                      }}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: label.color }} />
+                          <span className="text-sm">{label.name}</span>
+                        </div>
+                        {isSelected && <CheckCircle2 size={14} className="text-blue-500" />}
+                      </div>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {newTaskLabels.map(labelId => {
+              const label = labels.find(l => l.id === labelId);
+              if (!label) return null;
+              return (
+                <span key={label.id} className="ui-chip flex items-center gap-1.5" style={{ backgroundColor: `${label.color}20`, color: label.color }}>
+                  <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: label.color }} />
+                  {label.name}
+                </span>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 mt-3 pt-3">
+            <span className="hidden sm:block text-xs text-slate-400 dark:text-slate-500">
+              <kbd className="font-sans font-medium">↵</kbd> guardar · <kbd className="font-sans font-medium">esc</kbd> fechar
+            </span>
+            <div className="flex items-center gap-2 ml-auto">
+              <Button type="button" variant="ghost" size="sm" onClick={() => { setIsAdding(false); resetNewTask(); }}>Fechar</Button>
+              <Button type="submit" variant="default" size="sm" disabled={!newTaskTitle.trim()}>Adicionar</Button>
+            </div>
+          </div>
+        </form>
+      ) : (
+        <button
+          onClick={() => setIsAdding(true)}
+          className="flex items-center gap-3 text-slate-400 hover:text-slate-900 dark:text-slate-500 dark:hover:text-slate-50 transition-colors text-sm w-full py-3 group"
+        >
+          <div className="w-4 h-4 rounded-full flex items-center justify-center border-2 border-dashed border-slate-300 group-hover:border-slate-800 group-hover:bg-slate-800 group-hover:text-white dark:border-slate-600 dark:group-hover:border-slate-200 dark:group-hover:bg-slate-200 dark:group-hover:text-slate-900 transition-colors shrink-0">
+            <Plus size={10} />
+          </div>
+          <span className="font-medium">Nova tarefa</span>
+          <span className="ui-eyebrow font-mono ml-auto opacity-0 group-hover:opacity-100 transition-opacity">n</span>
+        </button>
+      )}
+
+      {filteredAndSortedTasks.done.length > 0 && (
+        <div className="mt-12">
+          <h3 className="ui-eyebrow mb-4">Concluídas</h3>
+          <div className="space-y-4">
+            {filteredAndSortedTasks.done.map(task => (
+              <TaskItem key={task.id} task={task} contacts={contacts} lists={lists} sections={sections} labels={labels} applyLocal={applyLocal} removeLocal={removeLocal} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeLocal }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void }) => {
+  const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [editTitle, setEditTitle] = useState(task.title);
+
+  // Update the local list immediately, then persist to the server.
+  const patch = (p: Partial<Task>) => { applyLocal(task.id, p); return updateTask(task.id, p); };
+
+  const toggleStatus = async () => {
+    await patch({ status: task.status === "done" ? "pending" : "done" });
+  };
+
+  const handleSaveTitle = async () => {
+    const next = editTitle.trim();
+    if (next && next !== task.title) {
+      await patch({ title: next });
+    }
+    setIsEditingTitleInline(false);
+  };
+
+  const handleDelete = async () => {
+    removeLocal(task.id);
+    await deleteTask(task.id);
+  };
+
+  return (
+    <div 
+      className={cn(
+        "group bg-white dark:bg-slate-900 rounded-xl border shadow-sm transition-all relative overflow-hidden",
+        task.status === "done" ? "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40" : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "border-slate-100 hover:border-blue-200 cursor-pointer dark:border-slate-800 dark:hover:border-blue-800/60")
+      )}
+      onClick={() => {
+        if (!isExpanded) setIsExpanded(true);
+      }}
+    >
+      <div className="p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <button onClick={(e) => { e.stopPropagation(); toggleStatus(); }} className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${task.status === 'done' ? (task.priority === 1 ? 'bg-red-400 border-transparent' : task.priority === 2 ? 'bg-orange-400 border-transparent' : task.priority === 3 ? 'bg-blue-400 border-transparent' : 'bg-slate-300 border-transparent') : (task.priority === 1 ? 'border-red-400 hover:bg-red-50 dark:hover:bg-red-500/10' : task.priority === 2 ? 'border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10' : task.priority === 3 ? 'border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10' : 'border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800')}`}>
+            {task.status === "done" && (
+              <svg className="w-2 h-2 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"></path></svg>
+            )}
+          </button>
+          
+          <div className="flex-1 min-w-0 flex items-center" onClick={e => {
+             if (isEditingTitleInline) e.stopPropagation();
+          }}>
+            {isEditingTitleInline ? (
+              <input
+                autoFocus
+                className="w-full bg-transparent border-none outline-none text-sm font-medium leading-snug text-slate-900 dark:text-slate-50"
+                value={editTitle}
+                onChange={e => setEditTitle(e.target.value)}
+                onBlur={handleSaveTitle}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') handleSaveTitle();
+                  if (e.key === 'Escape') {
+                    setEditTitle(task.title);
+                    setIsEditingTitleInline(false);
+                  }
+                }}
+              />
+            ) : (
+              <div 
+                className={cn("text-sm font-medium leading-snug transition-all inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text truncate text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
+                onClick={e => {
+                  e.stopPropagation();
+                  setEditTitle(task.title);
+                  setIsEditingTitleInline(true);
+                }}
+              >
+                {task.title}
+              </div>
+            )}
+          </div>
+        </div>
+        
+        {!isExpanded && (
+          <div className="flex items-center gap-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
+            {task.priority === 1 && <Flag size={12} className="text-red-500 fill-red-500" />}
+            {task.priority === 2 && <Flag size={12} className="text-orange-500 fill-orange-500" />}
+            {task.priority === 3 && <Flag size={12} className="text-blue-500 fill-blue-500" />}
+            
+            {task.labels && task.labels.length > 0 && (
+              <span className="flex items-center gap-1">
+                {task.labels.slice(0, 3).map(labelId => {
+                  const label = labels.find(l => l.id === labelId);
+                  if (!label) return null;
+                  return (
+                    <span key={label.id} className="ui-chip hidden sm:flex items-center gap-1" style={{ backgroundColor: `${label.color}20`, color: label.color }}>
+                      <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: label.color }} />
+                      {label.name}
+                    </span>
+                  );
+                })}
+                {task.labels.length > 3 && (
+                   <span className="ui-chip bg-slate-100 text-slate-500 hidden sm:flex items-center gap-1 dark:bg-slate-800 dark:text-slate-400">
+                     +{task.labels.length - 3}
+                   </span>
+                )}
+              </span>
+            )}
+            {task.dueDate && (
+               <span className={cn("ui-chip hidden sm:flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
+                 <CalendarIcon size={10} /> {formatDue(task.dueDate)}
+               </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: "easeInOut" }}
+          >
+            <div className="px-4 md:px-11 pb-4 pt-2 border-t border-slate-50 dark:border-slate-800" onClick={e => e.stopPropagation()}>
+              <TaskDetails
+                task={task}
+                contacts={contacts}
+                lists={lists}
+                sections={sections}
+                labels={labels}
+                onPatch={patch}
+              />
+              
+              <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <Button variant="ghost" size="sm" onClick={handleDelete} className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10 h-8 px-2 text-xs">
+                  <Trash2 size={14} className="mr-1.5" /> Eliminar
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setIsExpanded(false)} className="h-8 text-xs">
+                  Fechar
+                </Button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};

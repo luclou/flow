@@ -1,0 +1,133 @@
+/**
+ * The Flow changelog — the single source of truth for the /changelog page.
+ *
+ * WORKFLOW: every change shipped to the app gets an entry here, in the same
+ * commit/deploy as the change itself. Newest first. Keep entries in the user's
+ * language (pt-PT) and describe what changed *for them*, not the implementation.
+ */
+
+export type ChangeKind = "novo" | "melhoria" | "correção" | "bastidores";
+
+export interface ChangeEntry {
+  /** ISO date, yyyy-mm-dd — the day it went live. */
+  date: string;
+  kind: ChangeKind;
+  title: string;
+  body: string;
+}
+
+export const KIND_META: Record<ChangeKind, { label: string; cssVar: string }> = {
+  novo: { label: "Novo", cssVar: "--kind-novo" },
+  melhoria: { label: "Melhoria", cssVar: "--kind-melhoria" },
+  "correção": { label: "Correção", cssVar: "--kind-correcao" },
+  bastidores: { label: "Bastidores", cssVar: "--kind-bastidores" },
+};
+
+/** Fixed order — the colour of a kind never changes, and never cycles. */
+export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bastidores"];
+
+export const CHANGELOG: ChangeEntry[] = [
+  {
+    date: "2026-08-13",
+    kind: "novo",
+    title: "Esta página",
+    body: "A partir de hoje, tudo o que muda na Flow fica registado aqui — o que é novo, o que melhorou e o que estava partido.",
+  },
+
+  {
+    date: "2026-08-12",
+    kind: "novo",
+    title: "Espaços de trabalho: mudar o nome e eliminar",
+    body: "Cada espaço na barra lateral tem agora um menu próprio. Ao eliminar, escolhe o que acontece às tarefas: passam para a Entrada ou vão com ele.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "correção",
+    title: "Eliminar um espaço já não deixa tarefas presas",
+    body: "Antes apagava-se apenas o espaço e as tarefas ficavam sem casa: invisíveis na aplicação, mas ainda a aparecer na pesquisa. Agora o conteúdo é sempre tratado primeiro.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "melhoria",
+    title: "Cartões do quadro mais limpos",
+    body: "Saiu o botão de atribuir pessoa que ocupava o canto de cada cartão. A atribuição continua a um clique, dentro da tarefa.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "novo",
+    title: "Emails do Outlook sem o passo do meio",
+    body: "Arrastar uma mensagem diretamente do Outlook passa a criar a tarefa, com assunto, remetente e corpo. Já não é preciso guardar o .eml primeiro.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "correção",
+    title: "Arrastar emails deixou de falhar em silêncio",
+    body: "Se o remetente ainda não estivesse no diretório — quase sempre — a tarefa nunca chegava a ser criada, e nada o dizia. Agora funciona, e qualquer falha aparece no ecrã.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "novo",
+    title: "Secções do quadro: mudar o nome e eliminar",
+    body: "O menu no cabeçalho de cada coluna deixou de ser decorativo.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "correção",
+    title: "Tarefas já não desaparecem ao eliminar uma secção",
+    body: "Ficavam agarradas a uma coluna que já não existia e sumiam do quadro. Passam para “Sem Secção” — eliminar uma coluna nunca apaga trabalho.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "melhoria",
+    title: "Datas que se leem de relance",
+    body: "Atrasadas a vermelho, hoje a azul, e “Ontem”, “Hoje” e “Amanhã” por extenso. Uma tarefa concluída nunca aparece como atrasada.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "novo",
+    title: "Menu de conta",
+    body: "O avatar no canto superior direito abre a conta: definições, tema claro/escuro e terminar sessão.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "novo",
+    title: "Página de entrada",
+    body: "A Flow passou a ter uma cara pública, em vez de receber quem chega apenas com um formulário de início de sessão.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "bastidores",
+    title: "Cópias de segurança automáticas",
+    body: "A base de dados passa a ser copiada todas as noites, com verificação de integridade e histórico dos últimos 14 dias. O restauro foi testado, não só a escrita.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "novo",
+    title: "Pesquisa em toda a aplicação",
+    body: "⌘K (ou Ctrl+K) procura em títulos e descrições, ignora acentos e navega com as setas.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "novo",
+    title: "Calendário para escolher datas",
+    body: "O campo de data era só enfeite. Agora abre um calendário, com atalhos para hoje e para remover a data.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "melhoria",
+    title: "Criar tarefas sem fricção",
+    body: "Enter guarda e deixa o campo pronto para a seguinte, a tecla “n” abre o compositor, e a descrição, a data e as etiquetas do formulário passaram a funcionar. No quadro, a janela do browser deu lugar a um cartão que se escreve no sítio.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "correção",
+    title: "O que se escreve fica escrito",
+    body: "Apagar uma descrição não gravava, e um texto demorado a escrever podia ser substituído pela versão antiga enquanto se escrevia.",
+  },
+  {
+    date: "2026-08-12",
+    kind: "melhoria",
+    title: "Tipografia coerente",
+    body: "Os tamanhos de texto passaram a seguir uma escala única em toda a aplicação. O detalhe de uma tarefa é agora o mesmo componente na lista e no quadro, em vez de duas cópias que tinham divergido.",
+  },
+];

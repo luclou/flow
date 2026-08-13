@@ -1,0 +1,16 @@
+# Categorisation crawlers must be able to read the landing page, otherwise the
+# domain stays "Uncategorized" and corporate web filters block it by default.
+# The app itself is behind a login, so there is nothing private to hide here.
+User-agent: *
+Allow: /$
+Allow: /icon-512.png
+Allow: /apple-touch-icon.png
+Allow: /manifest.webmanifest
+Disallow: /api/
+Disallow: /inbox
+Disallow: /today
+Disallow: /contacts
+Disallow: /labels
+Disallow: /settings
+Disallow: /admin
+Disallow: /list/
