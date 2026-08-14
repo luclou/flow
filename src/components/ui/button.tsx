@@ -7,7 +7,7 @@ const buttonVariants = "inline-flex items-center justify-center whitespace-nowra
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   asChild?: boolean
-  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link"
+  variant?: "default" | "accent" | "destructive" | "outline" | "secondary" | "ghost" | "link"
   size?: "default" | "sm" | "lg" | "icon"
 }
 
@@ -17,6 +17,11 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     // Primary is a single near-black (slate-900), inverted to near-white in dark mode; blue is reserved for accents.
     let variantClass = "bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-50 dark:text-slate-900 dark:hover:bg-slate-200"
+    // Brand-forward call to action, for the pages where the primary sits on a
+    // dark canvas and the near-white default reads as a slab competing with the
+    // blue of the logo and icons. Defined here, once, rather than as a colour
+    // override at the call site.
+    if (variant === "accent") variantClass = "bg-blue-600 text-white hover:bg-blue-500"
     if (variant === "destructive") variantClass = "bg-red-600 text-white hover:bg-red-700 dark:hover:bg-red-500"
     if (variant === "outline") variantClass = "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50"
     if (variant === "secondary") variantClass = "bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"

@@ -146,7 +146,15 @@ export const ChangelogPage = () => {
                         >
                           <Icon size={14} />
                         </span>
-                        {!isLast && <span className="mt-1 w-px flex-1 bg-slate-200 dark:bg-slate-800" />}
+                        {/* The rail fades out of the dot it leaves. slate-800 was
+                            invisible against slate-950 — the dots floated with
+                            nothing joining them. */}
+                        {!isLast && (
+                          <span
+                            className="mt-1 w-px flex-1 rounded-full"
+                            style={{ background: `linear-gradient(to bottom, ${kindColor(entry.kind)}, var(--rail))` }}
+                          />
+                        )}
                       </div>
 
                       <div className="flex-1 pb-1">

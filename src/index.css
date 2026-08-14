@@ -47,6 +47,8 @@
    colour with a visible label — identity is never carried by colour alone. */
 
 .viz-root {
+  /* Timeline rail: the tail each connector fades into. */
+  --rail: #e2e8f0;
   --kind-novo: #2a78d6;
   --kind-melhoria: #eb6834;
   --kind-correcao: #1baf7a;
@@ -54,6 +56,7 @@
 }
 
 .dark .viz-root {
+  --rail: #334155;
   --kind-novo: #3987e5;
   --kind-melhoria: #d95926;
   --kind-correcao: #199e70;

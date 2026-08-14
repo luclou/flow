@@ -177,7 +177,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
               disabled={formLoading}
               required
             />
-            <Button type="submit" disabled={formLoading} className="w-full mt-2">
+            <Button type="submit" variant="accent" disabled={formLoading} className="w-full mt-2">
               {formLoading ? "A aguardar..." : (isRegistering ? "Criar conta" : "Iniciar sessão")}
             </Button>
           </form>

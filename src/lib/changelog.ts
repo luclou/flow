@@ -28,6 +28,12 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    date: "2026-08-14",
+    kind: "melhoria",
+    title: "Dois acertos no aspeto",
+    body: "A linha do tempo desta página tinha um fio que desaparecia no tema escuro — agora cada ligação nasce da cor da entrada e desvanece até à seguinte. E o botão de entrar deixou de ser uma mancha branca a competir com a marca: passou ao azul do logótipo.",
+  },
+  {
     date: "2026-08-13",
     kind: "novo",
     title: "Esta página",
