@@ -163,6 +163,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       title: title || "Sem assunto",
       description,
       requesterId,
+      // Keep the subject as the reference so the original message stays findable
+      // even if the task title is later rewritten.
+      reference: title || undefined,
       listId: location.pathname.startsWith("/list/") ? location.pathname.split("/")[2] : "inbox",
     });
   };

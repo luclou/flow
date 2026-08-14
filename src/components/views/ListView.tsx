@@ -447,6 +447,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
 const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeLocal }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
   const [editTitle, setEditTitle] = useState(task.title);
 
   // Update the local list immediately, then persist to the server.
@@ -469,8 +470,41 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
     await deleteTask(task.id);
   };
 
+  // Clicking away closes the panel, the same as the modal on the board.
+  // The card is matched by a data attribute rather than a ref: `contains` on a
+  // ref proved unreliable here, and closest() answers the same question without
+  // depending on when the ref happens to be attached. Menus and the calendar
+  // render in a portal outside the card, so a click inside one of those is not
+  // "outside".
+  useEffect(() => {
+    if (!isExpanded) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.isConnected) return;
+      if (target.closest(`[data-task-card="${task.id}"]`)) return;
+      if (target.closest('[role="menu"],[role="dialog"],[data-radix-popper-content-wrapper]')) return;
+      setIsExpanded(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsExpanded(false);
+    };
+    // Deferred by a tick so the interaction that opened the panel cannot reach
+    // the listener and close it again.
+    const timer = window.setTimeout(() => {
+      document.addEventListener("mousedown", onMouseDown);
+      document.addEventListener("keydown", onKeyDown);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isExpanded, task.id]);
+
   return (
     <div 
+      ref={cardRef}
+      data-task-card={task.id}
       className={cn(
         "group bg-white dark:bg-slate-900 rounded-xl border shadow-sm transition-all relative overflow-hidden",
         task.status === "done" ? "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40" : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "border-slate-100 hover:border-blue-200 cursor-pointer dark:border-slate-800 dark:hover:border-blue-800/60")

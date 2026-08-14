@@ -62,5 +62,7 @@ export interface Task {
   parentId: string | null;
   assigneeId?: string | null;
   requesterId?: string | null;
+  /** Free text: an email subject or a link back to where the task came from. */
+  reference?: string | null;
 }
 

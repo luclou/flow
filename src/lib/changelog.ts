@@ -29,6 +29,24 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 export const CHANGELOG: ChangeEntry[] = [
   {
     date: "2026-08-14",
+    kind: "novo",
+    title: "Campo Referência",
+    body: "Cada tarefa passa a ter uma Referência, logo acima da descrição: o assunto do email, um link, o que ligar a tarefa à sua origem. Tem um botão para copiar o conteúdo a qualquer momento, e um email arrastado para a app preenche-o com o seu assunto.",
+  },
+  {
+    date: "2026-08-14",
+    kind: "correção",
+    title: "A Entrada é um espaço com nome",
+    body: "As tarefas que estão na Entrada mostravam “Desconhecido” no campo Espaço, porque a Entrada não é uma lista como as outras por dentro. Agora diz “Entrada”, e pode ser escolhida como destino.",
+  },
+  {
+    date: "2026-08-14",
+    kind: "melhoria",
+    title: "Clicar fora fecha o detalhe da tarefa",
+    body: "Na vista de lista, o painel de detalhe só fechava pelo botão. Agora fecha ao clicar em qualquer lado fora dele, ou com Esc — como já acontecia no quadro.",
+  },
+  {
+    date: "2026-08-14",
     kind: "correção",
     title: "As datas voltaram ao português",
     body: "Os chips diziam “12 AUG” ao lado de “ONTEM”, porque só o calendário estava traduzido. Agora é tudo pt-PT: “12 AGO”, “12 ago 2026”.",

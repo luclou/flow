@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { AlignLeft, UserPlus, CheckCircle2, Flag, Hash, Columns, LayoutGrid, CalendarIcon } from "lucide-react";
+import { AlignLeft, UserPlus, CheckCircle2, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check } from "lucide-react";
 import { Task, Contact, List, Section, Label } from "@/src/types";
 import {
   DropdownMenu,
@@ -27,18 +27,31 @@ interface TaskDetailsProps {
  * near-identical copies that had drifted apart in type sizes, icon sizes and
  * spacing.
  */
+/**
+ * The inbox is a magic listId, not a row in `lists`, so a task sitting there
+ * used to find no match and render as "Desconhecido". It is a real place to the
+ * person using it, so it gets a real entry here.
+ */
+const INBOX_SPACE = { id: "inbox", name: "Entrada", viewType: "list" as const };
+
 export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, onPatch }) => {
   const [description, setDescription] = useState(task.description || "");
+  const [reference, setReference] = useState(task.reference || "");
+  const [copied, setCopied] = useState(false);
   const isEditingDescription = useRef(false);
+  const isEditingReference = useRef(false);
 
   const assignee = contacts?.find((c) => c.id === task.assigneeId);
   const requester = contacts?.find((c) => c.id === task.requesterId);
-  const list = lists?.find((l) => l.id === task.listId);
+  const spaces = [INBOX_SPACE, ...(lists ?? []).filter((l) => l.id !== "inbox")];
+  const list = spaces.find((l) => l.id === task.listId);
   const section = sections?.find((s) => s.id === task.sectionId);
 
   // Show a different task's description when the panel is reused.
   useEffect(() => {
     setDescription(task.description || "");
+    setReference(task.reference || "");
+    setCopied(false);
   }, [task.id]);
 
   // Tasks are re-fetched every 5s. Adopting the server's value while the user is
@@ -47,6 +60,28 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   useEffect(() => {
     if (!isEditingDescription.current) setDescription(task.description || "");
   }, [task.description]);
+
+  useEffect(() => {
+    if (!isEditingReference.current) setReference(task.reference || "");
+  }, [task.reference]);
+
+  const saveReference = () => {
+    isEditingReference.current = false;
+    const next = reference.trim();
+    if (next !== (task.reference || "")) onPatch({ reference: next });
+  };
+
+  const copyReference = async () => {
+    const value = reference.trim();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch (err) {
+      console.error("Não consegui copiar a referência", err);
+    }
+  };
 
   const saveDescription = () => {
     isEditingDescription.current = false;
@@ -68,6 +103,30 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           used to leave ~300px of nothing under the description. */}
       <div className="flex-1 min-w-0 flex flex-col">
         <div className="ui-eyebrow flex items-center gap-1.5 mb-2">
+          <Link2 size={12} /> Referência
+        </div>
+        <div className="mb-4 flex items-center gap-1.5">
+          <input
+            className="min-w-0 flex-1 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-300 focus:bg-white dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:border-slate-600 dark:focus:bg-slate-800"
+            placeholder="Assunto de email ou ligação"
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+            onFocus={() => { isEditingReference.current = true; }}
+            onBlur={saveReference}
+          />
+          <button
+            type="button"
+            onClick={copyReference}
+            disabled={!reference.trim()}
+            title={copied ? "Copiado" : "Copiar referência"}
+            aria-label={copied ? "Copiado" : "Copiar referência"}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40 disabled:hover:bg-transparent dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+          >
+            {copied ? <Check size={14} className="text-green-600 dark:text-green-400" /> : <Copy size={14} />}
+          </button>
+        </div>
+
+        <div className="ui-eyebrow flex items-center gap-1.5 mb-2">
           <AlignLeft size={12} /> Descrição
         </div>
         <textarea
@@ -87,7 +146,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             <DropdownMenuTrigger asChild>
               <div className="flex items-center gap-2 cursor-pointer p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
                 <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center text-slate-500 shrink-0 dark:bg-slate-800 dark:text-slate-400">
-                  <LayoutGrid size={12} />
+                  {task.listId === "inbox" ? <Inbox size={12} /> : <LayoutGrid size={12} />}
                 </div>
                 <span
                   className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate min-w-0"
@@ -99,13 +158,15 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               </div>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto">
-              {lists?.map((l) => (
+              {spaces.map((l) => (
                 <React.Fragment key={l.id}>
                   <DropdownMenuItem onClick={() => onPatch({ listId: l.id, sectionId: null })}>
                     <div className="flex items-center gap-2 font-medium w-full">
-                      {l.viewType === "kanban"
-                        ? <Columns size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
-                        : <Hash size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />}
+                      {l.id === "inbox"
+                        ? <Inbox size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
+                        : l.viewType === "kanban"
+                          ? <Columns size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
+                          : <Hash size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />}
                       <span className={task.listId === l.id && !task.sectionId ? "text-blue-600 dark:text-blue-400 truncate" : "truncate"}>{l.name}</span>
                     </div>
                   </DropdownMenuItem>

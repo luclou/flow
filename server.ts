@@ -70,7 +70,8 @@ async function setupDatabase() {
       labels TEXT, -- JSON array
       parentId TEXT,
       assigneeId TEXT,
-      requesterId TEXT
+      requesterId TEXT,
+      reference TEXT
     );
     CREATE TABLE IF NOT EXISTS labels (
       id TEXT PRIMARY KEY,
@@ -89,6 +90,12 @@ async function setupDatabase() {
   `);
 
   // Create default admin user if allowed users is empty
+  const taskColumns = await db.all(`PRAGMA table_info(tasks)`);
+  if (!taskColumns.some((c: any) => c.name === "reference")) {
+    await db.exec(`ALTER TABLE tasks ADD COLUMN reference TEXT`);
+    console.log("migração: coluna tasks.reference adicionada");
+  }
+
   const allowedCount = await db.get(`SELECT COUNT(*) as c FROM allowed_users`);
   if (allowedCount.c === 0) {
     await db.run(`INSERT INTO allowed_users (id, email, addedAt) VALUES (?, ?, ?)`, ["default", "luclou@gmail.com", Date.now()]);
@@ -357,8 +364,8 @@ async function startServer() {
     const task = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null]
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null]
     );
     res.json({ ...task, id, ownerId: req.user.uid });
   }));
@@ -370,7 +377,7 @@ async function startServer() {
       res.status(404).json({ error: "Not found" }); return;
     }
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -385,6 +392,7 @@ async function startServer() {
         updates.parentId !== undefined ? updates.parentId : t.parentId,
         updates.assigneeId !== undefined ? updates.assigneeId : t.assigneeId,
         updates.requesterId !== undefined ? updates.requesterId : t.requesterId,
+        updates.reference !== undefined ? updates.reference : t.reference,
         req.params.id,
         req.user.uid
       ]
