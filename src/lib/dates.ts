@@ -1,4 +1,5 @@
 import { format, isToday, isTomorrow, isYesterday, startOfDay } from "date-fns";
+import { pt } from "date-fns/locale";
 
 export type DueState = "overdue" | "today" | "upcoming";
 
@@ -17,7 +18,9 @@ export const formatDue = (dueDate: number, pattern = "dd MMM") => {
   if (isYesterday(dueDate)) return "Ontem";
   if (isToday(dueDate)) return "Hoje";
   if (isTomorrow(dueDate)) return "Amanhã";
-  return format(dueDate, pattern);
+  // Without the locale date-fns falls back to English, which put "12 AUG"
+  // next to "ONTEM" in the same row of chips.
+  return format(dueDate, pattern, { locale: pt });
 };
 
 /** Chip colours per state, shared by the list rows and the kanban cards. */

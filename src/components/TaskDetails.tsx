@@ -64,12 +64,14 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
 
   return (
     <div className="flex flex-col md:flex-row gap-6 md:gap-8">
-      <div className="flex-1 min-w-0">
+      {/* flex-col + a growing textarea: the right column has six fields and
+          used to leave ~300px of nothing under the description. */}
+      <div className="flex-1 min-w-0 flex flex-col">
         <div className="ui-eyebrow flex items-center gap-1.5 mb-2">
           <AlignLeft size={12} /> Descrição
         </div>
         <textarea
-          className="w-full min-h-[100px] bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm text-slate-900 outline-none focus:bg-white focus:border-slate-300 transition-colors resize-none placeholder-slate-400 dark:bg-slate-800/60 dark:border-slate-800 dark:text-slate-50 dark:focus:bg-slate-800 dark:focus:border-slate-600 dark:placeholder-slate-500"
+          className="w-full flex-1 min-h-[100px] bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm text-slate-900 outline-none focus:bg-white focus:border-slate-300 transition-colors resize-none placeholder-slate-400 dark:bg-slate-800/60 dark:border-slate-800 dark:text-slate-50 dark:focus:bg-slate-800 dark:focus:border-slate-600 dark:placeholder-slate-500"
           placeholder="Adicione uma descrição mais detalhada..."
           value={description}
           onChange={(e) => setDescription(e.target.value)}
@@ -78,7 +80,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
         />
       </div>
 
-      <div className="w-full md:w-48 md:shrink-0 space-y-4">
+      <div className="w-full md:w-56 md:shrink-0 space-y-4">
         <div>
           <div className="ui-eyebrow mb-2">Espaço</div>
           <DropdownMenu>

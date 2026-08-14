@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { format } from "date-fns";
-import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Trash2, Flag, ListFilter, ArrowUpDown, X } from "lucide-react";
+import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Trash2, ListFilter, ArrowUpDown, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Task, Contact, List, Section, Label } from "@/src/types";
 import { updateTask, createTask, subscribeToTasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels } from "@/src/lib/api";
@@ -19,6 +19,7 @@ interface ListViewProps {
 
 export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [lists, setLists] = useState<List[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
@@ -36,7 +37,11 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const [filterSection, setFilterSection] = useState<string | "unsectioned" | null>(null);
 
   useEffect(() => {
-    const unsubTasks = subscribeToTasks(filter === "today" ? "today" : listId, setTasks);
+    setHasLoaded(false);
+    const unsubTasks = subscribeToTasks(filter === "today" ? "today" : listId, (next) => {
+      setTasks(next);
+      setHasLoaded(true);
+    });
     const unsubContacts = subscribeToContacts(setContacts);
     const unsubLists = subscribeToLists(setLists);
     const unsubSections = subscribeToAllSections(setSections);
@@ -154,11 +159,35 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     return { pending, done };
   }, [tasks, filterAssignee, filterSection, sortBy, filter]);
 
+  /**
+   * The board shows a workspace's sections; the list used to flatten them, so
+   * the same tasks had structure in one view and none in the other. Views that
+   * span several lists ("Hoje", "Entrada") have no sections to group by.
+   */
+  const groups = useMemo(() => {
+    const { pending } = filteredAndSortedTasks;
+    if (filter === "today" || currentListSections.length === 0) {
+      return [{ id: "all", name: "", tasks: pending }];
+    }
+    const out: { id: string; name: string; tasks: Task[] }[] = [];
+    const loose = pending.filter(t => !t.sectionId);
+    if (loose.length) out.push({ id: "unsectioned", name: "Sem secção", tasks: loose });
+    for (const section of [...currentListSections].sort((a, b) => a.order - b.order)) {
+      const inSection = pending.filter(t => t.sectionId === section.id);
+      if (inSection.length) out.push({ id: section.id, name: section.name, tasks: inSection });
+    }
+    return out;
+  }, [filteredAndSortedTasks, currentListSections, filter]);
+
+  const renderTask = (task: Task) => (
+    <TaskItem key={task.id} task={task} contacts={contacts} lists={lists} sections={sections} labels={labels} applyLocal={applyLocal} removeLocal={removeLocal} />
+  );
+
   return (
     <div className="max-w-3xl mx-auto py-6 md:py-12 px-4 md:px-6 lg:px-8">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">{title}</h1>
-
+      {/* The title lives in the top bar; repeating it here put the same words
+          twice on screen, inches apart. */}
+      <div className="flex items-center justify-end mb-6">
         <div className="flex items-center gap-2">
           {(filterAssignee || filterSection || sortBy !== "order") && (
             <Button
@@ -270,15 +299,33 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       </div>
       
       <div className="space-y-4 mb-8">
-        {filteredAndSortedTasks.pending.length === 0 && !isAdding && (
+        {/* Until the first fetch answers, saying "no pending tasks" is a claim
+            we cannot make yet — it used to flash on every view change. */}
+        {!hasLoaded ? (
+          [90, 65, 80].map((width, i) => (
+            <div key={i} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 flex items-center gap-3">
+              <span className="w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-800 shrink-0" />
+              <span className="h-3 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" style={{ width: `${width * 0.5}%` }} />
+            </div>
+          ))
+        ) : filteredAndSortedTasks.pending.length === 0 && !isAdding ? (
           <div className="text-center py-12 bg-white/50 rounded-2xl border border-dashed border-slate-200 dark:bg-slate-900/40 dark:border-slate-800">
              <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Sem tarefas pendentes.</p>
              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Crie uma nova tarefa abaixo ou mude de filtro.</p>
           </div>
+        ) : (
+          groups.map(group => (
+            <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
+              {group.name && (
+                <h3 className="ui-eyebrow flex items-center gap-2">
+                  {group.name}
+                  <span className="font-normal opacity-60">{group.tasks.length}</span>
+                </h3>
+              )}
+              {group.tasks.map(renderTask)}
+            </div>
+          ))
         )}
-        {filteredAndSortedTasks.pending.map(task => (
-           <TaskItem key={task.id} task={task} contacts={contacts} lists={lists} sections={sections} labels={labels} applyLocal={applyLocal} removeLocal={removeLocal} />
-        ))}
       </div>
 
       {isAdding ? (
@@ -474,11 +521,10 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
         </div>
         
         {!isExpanded && (
-          <div className="flex items-center gap-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
-            {task.priority === 1 && <Flag size={12} className="text-red-500 fill-red-500" />}
-            {task.priority === 2 && <Flag size={12} className="text-orange-500 fill-orange-500" />}
-            {task.priority === 3 && <Flag size={12} className="text-blue-500 fill-blue-500" />}
-            
+          // No stopPropagation here any more: nothing in this strip is
+          // interactive since the flag and the assignee button went, and it was
+          // swallowing clicks meant to open the task.
+          <div className="flex items-center gap-2 flex-shrink-0">
             {task.labels && task.labels.length > 0 && (
               <span className="flex items-center gap-1">
                 {task.labels.slice(0, 3).map(labelId => {

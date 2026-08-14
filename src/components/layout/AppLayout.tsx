@@ -366,7 +366,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               <Menu size={18} />
             </Button>
             <div className="flex items-center gap-4">
-              <h2 className="text-lg font-semibold tracking-tight hidden md:block">
+              <h2 className="text-lg font-semibold tracking-tight truncate">
                 {location.pathname.startsWith('/list/') 
                     ? lists.find(l => l.id === location.pathname.split('/')[2])?.name || "Quadro" 
                     : navItems.find(i => i.path === location.pathname)?.name || "Flow"
@@ -462,7 +462,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             </DropdownMenu>
           </div>
         </header>
-        <div className="flex-1 overflow-x-auto overflow-y-auto relative bg-slate-50/50 dark:bg-slate-950 pb-[env(safe-area-inset-bottom)]">
+        {/* scrollbar-gutter stops the page jumping sideways when a task expands
+            and the content outgrows the viewport. */}
+        <div className="flex-1 overflow-x-auto overflow-y-auto [scrollbar-gutter:stable] relative bg-slate-50/50 dark:bg-slate-950 pb-[env(safe-area-inset-bottom)]">
           {children}
         </div>
       </main>

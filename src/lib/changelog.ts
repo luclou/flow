@@ -29,6 +29,36 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 export const CHANGELOG: ChangeEntry[] = [
   {
     date: "2026-08-14",
+    kind: "correção",
+    title: "As datas voltaram ao português",
+    body: "Os chips diziam “12 AUG” ao lado de “ONTEM”, porque só o calendário estava traduzido. Agora é tudo pt-PT: “12 AGO”, “12 ago 2026”.",
+  },
+  {
+    date: "2026-08-14",
+    kind: "correção",
+    title: "A lista já não diz que está vazia enquanto carrega",
+    body: "Ao entrar num espaço ou mudar de vista, a lista afirmava “Sem tarefas pendentes” durante o tempo do primeiro pedido. Passa a mostrar o contorno das linhas até haver resposta.",
+  },
+  {
+    date: "2026-08-14",
+    kind: "correção",
+    title: "A linha inteira abre a tarefa",
+    body: "Clicar do meio para a direita — em cima das etiquetas ou da data — não fazia nada. Agora qualquer ponto da linha abre.",
+  },
+  {
+    date: "2026-08-14",
+    kind: "melhoria",
+    title: "A lista mostra as secções do quadro",
+    body: "O mesmo espaço tinha secções no quadro e uma lista plana na vista de lista. As tarefas passam a aparecer agrupadas nos dois sítios.",
+  },
+  {
+    date: "2026-08-14",
+    kind: "melhoria",
+    title: "Menos repetição no ecrã",
+    body: "Saiu a bandeirinha de prioridade das linhas e dos cartões — o círculo de concluir já tem a cor da prioridade. O nome do espaço deixou de aparecer duas vezes, o painel de detalhe já não tem uma coluna vazia, e a página deixou de saltar ao abrir uma tarefa.",
+  },
+  {
+    date: "2026-08-14",
     kind: "melhoria",
     title: "Dois acertos no aspeto",
     body: "A linha do tempo desta página tinha um fio que desaparecia no tema escuro — agora cada ligação nasce da cor da entrada e desvanece até à seguinte. E o botão de entrar deixou de ser uma mancha branca a competir com a marca: passou ao azul do logótipo.",

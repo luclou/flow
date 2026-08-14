@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
-import { Plus, MoreHorizontal, Calendar as CalendarIcon, Flag, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2 } from "lucide-react";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2 } from "lucide-react";
 import { List, Section, Task, Contact, Label } from "@/src/types";
 import { subscribeToTasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
 import { Button } from "../ui/button";
@@ -545,11 +545,10 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels }: { task: T
             )}
             onClick={() => setIsModalOpen(true)}
           >
-            {(task.priority < 4 || (task.labels?.length || 0) > 0) && (
-            <div className="flex gap-1.5 mb-2.5 flex-wrap items-center" onClick={e => e.stopPropagation()}>
-               {task.priority === 1 && <Flag size={12} className="text-red-500 fill-red-500" />}
-               {task.priority === 2 && <Flag size={12} className="text-orange-500 fill-orange-500" />}
-               {task.priority === 3 && <Flag size={12} className="text-blue-500 fill-blue-500" />}
+            {/* The priority flag went: the completion circle already carries the
+                priority colour, so the flag repeated it. */}
+            {(task.labels?.length || 0) > 0 && (
+            <div className="flex gap-1.5 mb-2.5 flex-wrap items-center">
                {task.labels?.slice(0, 3).map(labelId => {
                  const label = labels?.find(l => l.id === labelId);
                  if (!label) return null;

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
+import { pt } from "date-fns/locale";
 import { Search, CornerDownLeft, Calendar as CalendarIcon, Hash, Columns } from "lucide-react";
 import { Task, List } from "@/src/types";
 import { subscribeToTasks, subscribeToLists } from "@/src/lib/api";
@@ -133,7 +134,7 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({ open, onOpenChange
                       </span>
                       {task.dueDate && (
                         <span className="flex items-center gap-1">
-                          <CalendarIcon size={11} /> {format(task.dueDate, "dd MMM")}
+                          <CalendarIcon size={11} /> {format(task.dueDate, "dd MMM", { locale: pt })}
                         </span>
                       )}
                     </div>
