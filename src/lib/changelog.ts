@@ -1,19 +1,33 @@
 /**
- * The Flow changelog — the single source of truth for the /changelog page.
+ * The Flow changelog — the single source of truth for the /changelog page and
+ * for the version shown in the account menu.
  *
  * WORKFLOW: every change shipped to the app gets an entry here, in the same
- * commit/deploy as the change itself. Newest first. Keep entries in the user's
- * language (pt-PT) and describe what changed *for them*, not the implementation.
+ * commit/deploy as the change itself. Entries are user-facing pt-PT prose: say
+ * what changed *for the person using it*, not how it was implemented.
+ *
+ * VERSIONING: one release per deploy, newest first, and the number follows the
+ * weight of what went out:
+ *   major — changes how the app is used (nothing yet)
+ *   minor — brings something that did not exist before (a `novo` entry)
+ *   patch — fixes and polish only (`correção`, `melhoria`, `bastidores`)
+ * Work that a user could never notice (docs, tooling) ships without a release.
  */
 
 export type ChangeKind = "novo" | "melhoria" | "correção" | "bastidores";
 
 export interface ChangeEntry {
-  /** ISO date, yyyy-mm-dd — the day it went live. */
-  date: string;
   kind: ChangeKind;
   title: string;
   body: string;
+}
+
+export interface Release {
+  /** Semantic-ish version — see the rule above. */
+  version: string;
+  /** ISO date, yyyy-mm-dd — the day it went live. */
+  date: string;
+  entries: ChangeEntry[];
 }
 
 export const KIND_META: Record<ChangeKind, { label: string; cssVar: string }> = {
@@ -26,192 +40,218 @@ export const KIND_META: Record<ChangeKind, { label: string; cssVar: string }> = 
 /** Fixed order — the colour of a kind never changes, and never cycles. */
 export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bastidores"];
 
-export const CHANGELOG: ChangeEntry[] = [
+export const RELEASES: Release[] = [
   {
+    version: "1.3.0",
     date: "2026-08-15",
-    kind: "correção",
-    title: "No telemóvel já se vê o que interessa",
-    body: "As datas das tarefas estavam escondidas em ecrãs estreitos — era preciso abrir cada uma para saber se estava atrasada, o que tornava inútil o realce dos atrasos. E a barra do quadro transbordava, com o botão de ordenar cortado fora do ecrã.",
+    entries: [
+      {
+        kind: "novo",
+        title: "A Flow passou a ter versões",
+        body: "Cada conjunto de alterações que vai para o ar ganha um número. O menu da tua conta mostra a versão que estás a usar, e esta página passa a estar organizada por versão em vez de por dia. O número diz o peso do que mudou: o do meio sobe quando aparece algo novo, o último quando são só correções e acabamentos.",
+      },
+      {
+        kind: "melhoria",
+        title: "Barra lateral mais curta",
+        body: "Definições e Administração saíram da barra lateral — estavam nos dois sítios desde que o menu da conta apareceu. A barra fica para onde se trabalha: Entrada, Hoje, Diretório, Etiquetas e os espaços.",
+      },
+    ],
   },
   {
+    version: "1.2.1",
     date: "2026-08-15",
-    kind: "correção",
-    title: "Uma tarefa nova no quadro pode ser cancelada",
-    body: "Depois de escrever um título, não havia saída: não existia botão para desistir e clicar fora não fazia nada. Agora há Cancelar, e clicar fora ou premir Esc fecha. Já agora, o botão passou a dizer “Adicionar tarefa” em vez de “cartão”, como no resto da aplicação.",
+    entries: [
+      {
+        kind: "correção",
+        title: "No telemóvel já se vê o que interessa",
+        body: "As datas das tarefas estavam escondidas em ecrãs estreitos — era preciso abrir cada uma para saber se estava atrasada, o que tornava inútil o realce dos atrasos. E a barra do quadro transbordava, com o botão de ordenar cortado fora do ecrã.",
+      },
+      {
+        kind: "correção",
+        title: "Uma tarefa nova no quadro pode ser cancelada",
+        body: "Depois de escrever um título, não havia saída: não existia botão para desistir e clicar fora não fazia nada. Agora há Cancelar, e clicar fora ou premir Esc fecha. Já agora, o botão passou a dizer “Adicionar tarefa” em vez de “cartão”, como no resto da aplicação.",
+      },
+      {
+        kind: "correção",
+        title: "A Administração mostrava o mesmo utilizador duas vezes",
+        body: "O administrador aparecia numa linha fixa e outra vez na lista, com uma contagem que só via a segunda. Passa a aparecer uma vez, e a contagem bate certo.",
+      },
+      {
+        kind: "melhoria",
+        title: "Um título por ecrã",
+        body: "Definições, Diretório, Etiquetas e Administração repetiam o nome do ecrã na barra e logo abaixo. Fica só o da barra, como já acontecia nas listas.",
+      },
+      {
+        kind: "melhoria",
+        title: "Saber quanto se usa antes de apagar",
+        body: "Cada etiqueta mostra em quantas tarefas está, e cada contacto quantas tarefas abertas tem. Também: terminar sessão deixou de viver numa “Zona de Perigo” a vermelho, o nome do espaço já não aparece cortado na barra lateral, e a gaveta fecha com Esc.",
+      },
+    ],
   },
   {
-    date: "2026-08-15",
-    kind: "correção",
-    title: "A Administração mostrava o mesmo utilizador duas vezes",
-    body: "O administrador aparecia numa linha fixa e outra vez na lista, com uma contagem que só via a segunda. Passa a aparecer uma vez, e a contagem bate certo.",
-  },
-  {
-    date: "2026-08-15",
-    kind: "melhoria",
-    title: "Um título por ecrã",
-    body: "Definições, Diretório, Etiquetas e Administração repetiam o nome do ecrã na barra e logo abaixo. Fica só o da barra, como já acontecia nas listas.",
-  },
-  {
-    date: "2026-08-15",
-    kind: "melhoria",
-    title: "Saber quanto se usa antes de apagar",
-    body: "Cada etiqueta mostra em quantas tarefas está, e cada contacto quantas tarefas abertas tem. Também: terminar sessão deixou de viver numa “Zona de Perigo” a vermelho, o nome do espaço já não aparece cortado na barra lateral, e a gaveta fecha com Esc.",
-  },
-  {
+    version: "1.2.0",
     date: "2026-08-14",
-    kind: "novo",
-    title: "Campo Referência",
-    body: "Cada tarefa passa a ter uma Referência, logo acima da descrição: o assunto do email, um link, o que ligar a tarefa à sua origem. Tem um botão para copiar o conteúdo a qualquer momento, e um email arrastado para a app preenche-o com o seu assunto.",
+    entries: [
+      {
+        kind: "novo",
+        title: "Campo Referência",
+        body: "Cada tarefa passa a ter uma Referência, logo acima da descrição: o assunto do email, um link, o que ligar a tarefa à sua origem. Tem um botão para copiar o conteúdo a qualquer momento, e um email arrastado para a app preenche-o com o seu assunto.",
+      },
+      {
+        kind: "correção",
+        title: "A Entrada é um espaço com nome",
+        body: "As tarefas que estão na Entrada mostravam “Desconhecido” no campo Espaço, porque a Entrada não é uma lista como as outras por dentro. Agora diz “Entrada”, e pode ser escolhida como destino.",
+      },
+      {
+        kind: "melhoria",
+        title: "Clicar fora fecha o detalhe da tarefa",
+        body: "Na vista de lista, o painel de detalhe só fechava pelo botão. Agora fecha ao clicar em qualquer lado fora dele, ou com Esc — como já acontecia no quadro.",
+      },
+    ],
   },
   {
+    version: "1.1.2",
     date: "2026-08-14",
-    kind: "correção",
-    title: "A Entrada é um espaço com nome",
-    body: "As tarefas que estão na Entrada mostravam “Desconhecido” no campo Espaço, porque a Entrada não é uma lista como as outras por dentro. Agora diz “Entrada”, e pode ser escolhida como destino.",
+    entries: [
+      {
+        kind: "correção",
+        title: "As datas voltaram ao português",
+        body: "Os chips diziam “12 AUG” ao lado de “ONTEM”, porque só o calendário estava traduzido. Agora é tudo pt-PT: “12 AGO”, “12 ago 2026”.",
+      },
+      {
+        kind: "correção",
+        title: "A lista já não diz que está vazia enquanto carrega",
+        body: "Ao entrar num espaço ou mudar de vista, a lista afirmava “Sem tarefas pendentes” durante o tempo do primeiro pedido. Passa a mostrar o contorno das linhas até haver resposta.",
+      },
+      {
+        kind: "correção",
+        title: "A linha inteira abre a tarefa",
+        body: "Clicar do meio para a direita — em cima das etiquetas ou da data — não fazia nada. Agora qualquer ponto da linha abre.",
+      },
+      {
+        kind: "melhoria",
+        title: "A lista mostra as secções do quadro",
+        body: "O mesmo espaço tinha secções no quadro e uma lista plana na vista de lista. As tarefas passam a aparecer agrupadas nos dois sítios.",
+      },
+      {
+        kind: "melhoria",
+        title: "Menos repetição no ecrã",
+        body: "Saiu a bandeirinha de prioridade das linhas e dos cartões — o círculo de concluir já tem a cor da prioridade. O nome do espaço deixou de aparecer duas vezes, o painel de detalhe já não tem uma coluna vazia, e a página deixou de saltar ao abrir uma tarefa.",
+      },
+    ],
   },
   {
+    version: "1.1.1",
     date: "2026-08-14",
-    kind: "melhoria",
-    title: "Clicar fora fecha o detalhe da tarefa",
-    body: "Na vista de lista, o painel de detalhe só fechava pelo botão. Agora fecha ao clicar em qualquer lado fora dele, ou com Esc — como já acontecia no quadro.",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Dois acertos no aspeto",
+        body: "A linha do tempo desta página tinha um fio que desaparecia no tema escuro — agora cada ligação nasce da cor da entrada e desvanece até à seguinte. E o botão de entrar deixou de ser uma mancha branca a competir com a marca: passou ao azul do logótipo.",
+      },
+    ],
   },
   {
-    date: "2026-08-14",
-    kind: "correção",
-    title: "As datas voltaram ao português",
-    body: "Os chips diziam “12 AUG” ao lado de “ONTEM”, porque só o calendário estava traduzido. Agora é tudo pt-PT: “12 AGO”, “12 ago 2026”.",
-  },
-  {
-    date: "2026-08-14",
-    kind: "correção",
-    title: "A lista já não diz que está vazia enquanto carrega",
-    body: "Ao entrar num espaço ou mudar de vista, a lista afirmava “Sem tarefas pendentes” durante o tempo do primeiro pedido. Passa a mostrar o contorno das linhas até haver resposta.",
-  },
-  {
-    date: "2026-08-14",
-    kind: "correção",
-    title: "A linha inteira abre a tarefa",
-    body: "Clicar do meio para a direita — em cima das etiquetas ou da data — não fazia nada. Agora qualquer ponto da linha abre.",
-  },
-  {
-    date: "2026-08-14",
-    kind: "melhoria",
-    title: "A lista mostra as secções do quadro",
-    body: "O mesmo espaço tinha secções no quadro e uma lista plana na vista de lista. As tarefas passam a aparecer agrupadas nos dois sítios.",
-  },
-  {
-    date: "2026-08-14",
-    kind: "melhoria",
-    title: "Menos repetição no ecrã",
-    body: "Saiu a bandeirinha de prioridade das linhas e dos cartões — o círculo de concluir já tem a cor da prioridade. O nome do espaço deixou de aparecer duas vezes, o painel de detalhe já não tem uma coluna vazia, e a página deixou de saltar ao abrir uma tarefa.",
-  },
-  {
-    date: "2026-08-14",
-    kind: "melhoria",
-    title: "Dois acertos no aspeto",
-    body: "A linha do tempo desta página tinha um fio que desaparecia no tema escuro — agora cada ligação nasce da cor da entrada e desvanece até à seguinte. E o botão de entrar deixou de ser uma mancha branca a competir com a marca: passou ao azul do logótipo.",
-  },
-  {
+    version: "1.1.0",
     date: "2026-08-13",
-    kind: "novo",
-    title: "Esta página",
-    body: "A partir de hoje, tudo o que muda na Flow fica registado aqui — o que é novo, o que melhorou e o que estava partido.",
-  },
-
-  {
-    date: "2026-08-12",
-    kind: "novo",
-    title: "Espaços de trabalho: mudar o nome e eliminar",
-    body: "Cada espaço na barra lateral tem agora um menu próprio. Ao eliminar, escolhe o que acontece às tarefas: passam para a Entrada ou vão com ele.",
+    entries: [
+      {
+        kind: "novo",
+        title: "Esta página",
+        body: "A partir de hoje, tudo o que muda na Flow fica registado aqui — o que é novo, o que melhorou e o que estava partido.",
+      },
+    ],
   },
   {
+    version: "1.0.0",
     date: "2026-08-12",
-    kind: "correção",
-    title: "Eliminar um espaço já não deixa tarefas presas",
-    body: "Antes apagava-se apenas o espaço e as tarefas ficavam sem casa: invisíveis na aplicação, mas ainda a aparecer na pesquisa. Agora o conteúdo é sempre tratado primeiro.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "melhoria",
-    title: "Cartões do quadro mais limpos",
-    body: "Saiu o botão de atribuir pessoa que ocupava o canto de cada cartão. A atribuição continua a um clique, dentro da tarefa.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "novo",
-    title: "Emails do Outlook sem o passo do meio",
-    body: "Arrastar uma mensagem diretamente do Outlook passa a criar a tarefa, com assunto, remetente e corpo. Já não é preciso guardar o .eml primeiro.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "correção",
-    title: "Arrastar emails deixou de falhar em silêncio",
-    body: "Se o remetente ainda não estivesse no diretório — quase sempre — a tarefa nunca chegava a ser criada, e nada o dizia. Agora funciona, e qualquer falha aparece no ecrã.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "novo",
-    title: "Secções do quadro: mudar o nome e eliminar",
-    body: "O menu no cabeçalho de cada coluna deixou de ser decorativo.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "correção",
-    title: "Tarefas já não desaparecem ao eliminar uma secção",
-    body: "Ficavam agarradas a uma coluna que já não existia e sumiam do quadro. Passam para “Sem Secção” — eliminar uma coluna nunca apaga trabalho.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "melhoria",
-    title: "Datas que se leem de relance",
-    body: "Atrasadas a vermelho, hoje a azul, e “Ontem”, “Hoje” e “Amanhã” por extenso. Uma tarefa concluída nunca aparece como atrasada.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "novo",
-    title: "Menu de conta",
-    body: "O avatar no canto superior direito abre a conta: definições, tema claro/escuro e terminar sessão.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "novo",
-    title: "Página de entrada",
-    body: "A Flow passou a ter uma cara pública, em vez de receber quem chega apenas com um formulário de início de sessão.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "bastidores",
-    title: "Cópias de segurança automáticas",
-    body: "A base de dados passa a ser copiada todas as noites, com verificação de integridade e histórico dos últimos 14 dias. O restauro foi testado, não só a escrita.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "novo",
-    title: "Pesquisa em toda a aplicação",
-    body: "⌘K (ou Ctrl+K) procura em títulos e descrições, ignora acentos e navega com as setas.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "novo",
-    title: "Calendário para escolher datas",
-    body: "O campo de data era só enfeite. Agora abre um calendário, com atalhos para hoje e para remover a data.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "melhoria",
-    title: "Criar tarefas sem fricção",
-    body: "Enter guarda e deixa o campo pronto para a seguinte, a tecla “n” abre o compositor, e a descrição, a data e as etiquetas do formulário passaram a funcionar. No quadro, a janela do browser deu lugar a um cartão que se escreve no sítio.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "correção",
-    title: "O que se escreve fica escrito",
-    body: "Apagar uma descrição não gravava, e um texto demorado a escrever podia ser substituído pela versão antiga enquanto se escrevia.",
-  },
-  {
-    date: "2026-08-12",
-    kind: "melhoria",
-    title: "Tipografia coerente",
-    body: "Os tamanhos de texto passaram a seguir uma escala única em toda a aplicação. O detalhe de uma tarefa é agora o mesmo componente na lista e no quadro, em vez de duas cópias que tinham divergido.",
+    entries: [
+      {
+        kind: "novo",
+        title: "Espaços de trabalho: mudar o nome e eliminar",
+        body: "Cada espaço na barra lateral tem agora um menu próprio. Ao eliminar, escolhe o que acontece às tarefas: passam para a Entrada ou vão com ele.",
+      },
+      {
+        kind: "correção",
+        title: "Eliminar um espaço já não deixa tarefas presas",
+        body: "Antes apagava-se apenas o espaço e as tarefas ficavam sem casa: invisíveis na aplicação, mas ainda a aparecer na pesquisa. Agora o conteúdo é sempre tratado primeiro.",
+      },
+      {
+        kind: "melhoria",
+        title: "Cartões do quadro mais limpos",
+        body: "Saiu o botão de atribuir pessoa que ocupava o canto de cada cartão. A atribuição continua a um clique, dentro da tarefa.",
+      },
+      {
+        kind: "novo",
+        title: "Emails do Outlook sem o passo do meio",
+        body: "Arrastar uma mensagem diretamente do Outlook passa a criar a tarefa, com assunto, remetente e corpo. Já não é preciso guardar o .eml primeiro.",
+      },
+      {
+        kind: "correção",
+        title: "Arrastar emails deixou de falhar em silêncio",
+        body: "Se o remetente ainda não estivesse no diretório — quase sempre — a tarefa nunca chegava a ser criada, e nada o dizia. Agora funciona, e qualquer falha aparece no ecrã.",
+      },
+      {
+        kind: "novo",
+        title: "Secções do quadro: mudar o nome e eliminar",
+        body: "O menu no cabeçalho de cada coluna deixou de ser decorativo.",
+      },
+      {
+        kind: "correção",
+        title: "Tarefas já não desaparecem ao eliminar uma secção",
+        body: "Ficavam agarradas a uma coluna que já não existia e sumiam do quadro. Passam para “Sem Secção” — eliminar uma coluna nunca apaga trabalho.",
+      },
+      {
+        kind: "melhoria",
+        title: "Datas que se leem de relance",
+        body: "Atrasadas a vermelho, hoje a azul, e “Ontem”, “Hoje” e “Amanhã” por extenso. Uma tarefa concluída nunca aparece como atrasada.",
+      },
+      {
+        kind: "novo",
+        title: "Menu de conta",
+        body: "O avatar no canto superior direito abre a conta: definições, tema claro/escuro e terminar sessão.",
+      },
+      {
+        kind: "novo",
+        title: "Página de entrada",
+        body: "A Flow passou a ter uma cara pública, em vez de receber quem chega apenas com um formulário de início de sessão.",
+      },
+      {
+        kind: "bastidores",
+        title: "Cópias de segurança automáticas",
+        body: "A base de dados passa a ser copiada todas as noites, com verificação de integridade e histórico dos últimos 14 dias. O restauro foi testado, não só a escrita.",
+      },
+      {
+        kind: "novo",
+        title: "Pesquisa em toda a aplicação",
+        body: "⌘K (ou Ctrl+K) procura em títulos e descrições, ignora acentos e navega com as setas.",
+      },
+      {
+        kind: "novo",
+        title: "Calendário para escolher datas",
+        body: "O campo de data era só enfeite. Agora abre um calendário, com atalhos para hoje e para remover a data.",
+      },
+      {
+        kind: "melhoria",
+        title: "Criar tarefas sem fricção",
+        body: "Enter guarda e deixa o campo pronto para a seguinte, a tecla “n” abre o compositor, e a descrição, a data e as etiquetas do formulário passaram a funcionar. No quadro, a janela do browser deu lugar a um cartão que se escreve no sítio.",
+      },
+      {
+        kind: "correção",
+        title: "O que se escreve fica escrito",
+        body: "Apagar uma descrição não gravava, e um texto demorado a escrever podia ser substituído pela versão antiga enquanto se escrevia.",
+      },
+      {
+        kind: "melhoria",
+        title: "Tipografia coerente",
+        body: "Os tamanhos de texto passaram a seguir uma escala única em toda a aplicação. O detalhe de uma tarefa é agora o mesmo componente na lista e no quadro, em vez de duas cópias que tinham divergido.",
+      },
+    ],
   },
 ];
+
+/** What the account menu shows. */
+export const APP_VERSION = RELEASES[0].version;
+
+/** Every entry, newest first — for counting and for the distribution bar. */
+export const ALL_ENTRIES: ChangeEntry[] = RELEASES.flatMap((r) => r.entries);

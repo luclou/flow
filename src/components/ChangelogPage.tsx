@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { pt } from "date-fns/locale";
 import { ArrowLeft, Sparkles, Wand2, Bug, Server } from "lucide-react";
-import { CHANGELOG, KIND_META, KIND_ORDER, type ChangeEntry, type ChangeKind } from "@/src/lib/changelog";
+import { RELEASES, ALL_ENTRIES, KIND_META, KIND_ORDER, type ChangeEntry, type ChangeKind } from "@/src/lib/changelog";
 import { Logo } from "./ui/logo";
 
 const KIND_ICON: Record<ChangeKind, typeof Sparkles> = {
@@ -32,22 +32,12 @@ const WaveDivider = () => (
 );
 
 export const ChangelogPage = () => {
-  const { byDay, counts, days } = useMemo(() => {
-    const sorted = [...CHANGELOG].sort((a, b) => b.date.localeCompare(a.date));
-    const byDay = new Map<string, ChangeEntry[]>();
-    for (const entry of sorted) {
-      const list = byDay.get(entry.date) ?? [];
-      list.push(entry);
-      byDay.set(entry.date, list);
-    }
-    const counts = KIND_ORDER.map((kind) => ({
-      kind,
-      count: sorted.filter((e) => e.kind === kind).length,
-    }));
-    return { byDay, counts, days: byDay.size };
-  }, []);
+  const counts = useMemo(
+    () => KIND_ORDER.map((kind) => ({ kind, count: ALL_ENTRIES.filter((e) => e.kind === kind).length })),
+    [],
+  );
 
-  const total = CHANGELOG.length;
+  const total = ALL_ENTRIES.length;
 
   return (
     <div className="viz-root min-h-dvh bg-[#fdfdfd] font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-50">
@@ -85,8 +75,8 @@ export const ChangelogPage = () => {
                 <div className="ui-eyebrow mt-0.5">alterações</div>
               </div>
               <div>
-                <div className="text-3xl font-semibold tracking-tight tabular-nums">{days}</div>
-                <div className="ui-eyebrow mt-0.5">{days === 1 ? "dia" : "dias"}</div>
+                <div className="text-3xl font-semibold tracking-tight tabular-nums">{RELEASES.length}</div>
+                <div className="ui-eyebrow mt-0.5">{RELEASES.length === 1 ? "versão" : "versões"}</div>
               </div>
             </div>
 
@@ -117,16 +107,19 @@ export const ChangelogPage = () => {
         </div>
 
         <div className="space-y-14">
-          {[...byDay.entries()].map(([date, entries], dayIndex) => (
-            <section key={date}>
-              <div className="mb-6 flex items-center gap-4">
-                <h2 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-                  {format(parseISO(date), "d 'de' MMMM 'de' yyyy", { locale: pt })}
+          {RELEASES.map((release, releaseIndex) => (
+            <section key={release.version}>
+              <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h2 className="font-mono text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+                  v{release.version}
                 </h2>
+                <span className="text-xs text-slate-400 dark:text-slate-500">
+                  {format(parseISO(release.date), "d 'de' MMMM 'de' yyyy", { locale: pt })}
+                </span>
                 <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-                {dayIndex === 0 && (
+                {releaseIndex === 0 && (
                   <span className="ui-chip bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400">
-                    mais recente
+                    atual
                   </span>
                 )}
               </div>
@@ -134,9 +127,9 @@ export const ChangelogPage = () => {
               {/* Timeline: the rail is drawn by the items themselves so it stops
                   exactly at the last dot instead of dangling. */}
               <ol className="space-y-6">
-                {entries.map((entry, i) => {
+                {release.entries.map((entry, i) => {
                   const Icon = KIND_ICON[entry.kind];
-                  const isLast = i === entries.length - 1;
+                  const isLast = i === release.entries.length - 1;
                   return (
                     <li key={entry.title} className="relative flex gap-4">
                       <div className="flex flex-col items-center">

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Inbox, Sun, Search, Plus, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Inbox, Sun, Search, Plus, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
+import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
 import { useAuth } from "@/src/lib/auth-provider";
 import { subscribeToLists, createContact, createTask, getContactByEmail, createList, updateList, countListTasks, deleteListWithContents } from "@/src/lib/api";
@@ -115,17 +116,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     updateList(id, { viewType }).catch(console.error);
   };
 
+  // Definições e Administração ficam só no menu do avatar: estavam nos dois
+  // sítios, e a barra lateral é para onde se trabalha, não para a configuração.
   const navItems = [
     { name: "Entrada", path: "/inbox", icon: Inbox },
     { name: "Hoje", path: "/today", icon: Sun },
     { name: "Diretório", path: "/contacts", icon: BookUser },
     { name: "Etiquetas", path: "/labels", icon: Tags },
-    { name: "Definições", path: "/settings", icon: Settings2 },
   ];
-
-  if (isAdmin) {
-    navItems.push({ name: "Administração", path: "/admin", icon: ShieldCheck });
-  }
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -440,6 +438,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                   )}
                   <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{user?.email || "Sessão iniciada"}</div>
                 </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link to="/changelog" className="cursor-pointer">
+                    <FileClock size={14} className="mr-2 text-slate-400 dark:text-slate-500" />
+                    <span className="flex-1">Novidades</span>
+                    <span className="ml-2 font-mono text-xs text-slate-400 dark:text-slate-500">v{APP_VERSION}</span>
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate("/settings")}>
                   <Settings2 size={14} className="mr-2 text-slate-400 dark:text-slate-500" /> Definições
