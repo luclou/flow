@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { format } from "date-fns";
 import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Trash2, ListFilter, ArrowUpDown, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { Task, Contact, List, Section, Label } from "@/src/types";
 import { updateTask, createTask, subscribeToTasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
@@ -179,9 +180,73 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     return out;
   }, [filteredAndSortedTasks, currentListSections, filter]);
 
-  const renderTask = (task: Task) => (
-    <TaskItem key={task.id} task={task} contacts={contacts} lists={lists} sections={sections} labels={labels} applyLocal={applyLocal} removeLocal={removeLocal} />
-  );
+  /**
+   * The sort menu offered "Manual (Arrastar)" as the default, but the list had
+   * no drag at all — only the board did. Order is a float between neighbours,
+   * the same scheme the board uses, so a move never has to renumber the rest.
+   */
+  const handleDragEnd = async (result: DropResult) => {
+    if (sortBy !== "order") return;
+    const { source, destination, draggableId } = result;
+    if (!destination) return;
+    if (source.droppableId === destination.droppableId && source.index === destination.index) return;
+
+    const task = tasks.find(t => t.id === draggableId);
+    if (!task) return;
+
+    const destGroup = groups.find(g => g.id === destination.droppableId);
+    if (!destGroup) return;
+    // The dragged task still occupies its old slot in the source list.
+    const neighbours = destGroup.tasks.filter(t => t.id !== task.id);
+
+    let newOrder: number;
+    if (neighbours.length === 0) newOrder = Date.now();
+    else if (destination.index === 0) newOrder = neighbours[0].order - 1000;
+    else if (destination.index >= neighbours.length) newOrder = neighbours[neighbours.length - 1].order + 1000;
+    else newOrder = (neighbours[destination.index - 1].order + neighbours[destination.index].order) / 2;
+
+    // Dropping into another section's group moves the task there too.
+    const destSectionId =
+      destGroup.id === "unsectioned" || destGroup.id === "all" || destGroup.id === "pending"
+        ? null
+        : destGroup.id;
+
+    const patch: Partial<Task> = { order: newOrder };
+    if (destSectionId !== task.sectionId && currentListSections.length > 0) patch.sectionId = destSectionId;
+
+    applyLocal(task.id, patch);
+    await updateTask(task.id, patch);
+  };
+
+  const renderTask = (task: Task, index?: number) => {
+    const item = (dragHandleProps?: any, isDragging?: boolean) => (
+      <TaskItem
+        task={task}
+        contacts={contacts}
+        lists={lists}
+        sections={sections}
+        labels={labels}
+        applyLocal={applyLocal}
+        removeLocal={removeLocal}
+        dragHandleProps={dragHandleProps}
+        isDragging={isDragging}
+      />
+    );
+
+    // Done tasks and the non-manual sorts are not reorderable, so they render
+    // outside a Draggable entirely.
+    if (index === undefined) return <div key={task.id}>{item()}</div>;
+
+    return (
+      <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={sortBy !== "order"}>
+        {(provided, snapshot) => (
+          <div ref={provided.innerRef} {...provided.draggableProps} style={provided.draggableProps.style as React.CSSProperties}>
+            {item(provided.dragHandleProps, snapshot.isDragging)}
+          </div>
+        )}
+      </Draggable>
+    );
+  };
 
   return (
     <div className="max-w-3xl mx-auto py-6 md:py-12 px-4 md:px-6 lg:px-8">
@@ -314,17 +379,33 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Crie uma nova tarefa abaixo ou mude de filtro.</p>
           </div>
         ) : (
-          groups.map(group => (
-            <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
-              {group.name && (
-                <h3 className="ui-eyebrow flex items-center gap-2">
-                  {group.name}
-                  <span className="font-normal opacity-60">{group.tasks.length}</span>
-                </h3>
-              )}
-              {group.tasks.map(renderTask)}
-            </div>
-          ))
+          <DragDropContext onDragEnd={handleDragEnd}>
+            {groups.map(group => (
+              <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
+                {group.name && (
+                  <h3 className="ui-eyebrow flex items-center gap-2">
+                    {group.name}
+                    <span className="font-normal opacity-60">{group.tasks.length}</span>
+                  </h3>
+                )}
+                <Droppable droppableId={group.id} type="task">
+                  {(provided, snapshot) => (
+                    <div
+                      ref={provided.innerRef}
+                      {...provided.droppableProps}
+                      className={cn(
+                        "space-y-4 rounded-xl transition-colors",
+                        snapshot.isDraggingOver && "bg-blue-50/60 dark:bg-blue-500/5",
+                      )}
+                    >
+                      {group.tasks.map((task, index) => renderTask(task, index))}
+                      {provided.placeholder}
+                    </div>
+                  )}
+                </Droppable>
+              </div>
+            ))}
+          </DragDropContext>
         )}
       </div>
 
@@ -432,9 +513,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         <div className="mt-12">
           <h3 className="ui-eyebrow mb-4">Concluídas</h3>
           <div className="space-y-4">
-            {filteredAndSortedTasks.done.map(task => (
-              <TaskItem key={task.id} task={task} contacts={contacts} lists={lists} sections={sections} labels={labels} applyLocal={applyLocal} removeLocal={removeLocal} />
-            ))}
+            {filteredAndSortedTasks.done.map(task => renderTask(task))}
           </div>
         </div>
       )}
@@ -442,7 +521,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   );
 };
 
-const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeLocal }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void }) => {
+const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeLocal, dragHandleProps, isDragging }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -505,13 +584,14 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
       data-task-card={task.id}
       className={cn(
         "group bg-white dark:bg-slate-900 rounded-xl border shadow-sm transition-all relative overflow-hidden",
+        isDragging && "shadow-lg ring-2 ring-blue-200 dark:ring-blue-800/60 rotate-[0.4deg]",
         task.status === "done" ? "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40" : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "border-slate-100 hover:border-blue-200 cursor-pointer dark:border-slate-800 dark:hover:border-blue-800/60")
       )}
       onClick={() => {
         if (!isExpanded) setIsExpanded(true);
       }}
     >
-      <div className="p-4 flex items-center justify-between gap-3">
+      <div className="p-4 flex items-center justify-between gap-3" {...(isExpanded ? {} : dragHandleProps)}>
         <div className="flex items-center gap-3 flex-1 min-w-0">
           <button onClick={(e) => { e.stopPropagation(); toggleStatus(); }} className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${task.status === 'done' ? (task.priority === 1 ? 'bg-red-400 border-transparent' : task.priority === 2 ? 'bg-orange-400 border-transparent' : task.priority === 3 ? 'bg-blue-400 border-transparent' : 'bg-slate-300 border-transparent') : (task.priority === 1 ? 'border-red-400 hover:bg-red-50 dark:hover:bg-red-500/10' : task.priority === 2 ? 'border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10' : task.priority === 3 ? 'border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10' : 'border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800')}`}>
             {task.status === "done" && (

@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.0",
+    date: "2026-08-15",
+    entries: [
+      {
+        kind: "novo",
+        title: "Arrastar tarefas na vista de lista",
+        body: "A ordenação “Manual (Arrastar)” estava lá desde sempre, e era a que vinha por omissão — mas arrastar só funcionava no quadro. Agora funciona também na lista: pega numa tarefa pela sua linha e larga onde quiseres, incluindo noutra secção, que a tarefa muda de secção com o movimento. As concluídas não se arrastam, e com outra ordenação escolhida o arrastamento fica desligado, porque a posição passaria a ser decidida pela ordenação e não por ti.",
+      },
+    ],
+  },
+  {
     version: "1.3.0",
     date: "2026-08-15",
     entries: [
