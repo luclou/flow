@@ -187,7 +187,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     <div className="max-w-3xl mx-auto py-6 md:py-12 px-4 md:px-6 lg:px-8">
       {/* The title lives in the top bar; repeating it here put the same words
           twice on screen, inches apart. */}
-      <div className="flex items-center justify-end mb-6">
+      <div className="flex items-center mb-6">
         <div className="flex items-center gap-2">
           {(filterAssignee || filterSection || sortBy !== "order") && (
             <Button
@@ -420,11 +420,9 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       ) : (
         <button
           onClick={() => setIsAdding(true)}
-          className="flex items-center gap-3 text-slate-400 hover:text-slate-900 dark:text-slate-500 dark:hover:text-slate-50 transition-colors text-sm w-full py-3 group"
+          className="group flex w-full items-center gap-2.5 rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:bg-slate-900 dark:hover:text-slate-50"
         >
-          <div className="w-4 h-4 rounded-full flex items-center justify-center border-2 border-dashed border-slate-300 group-hover:border-slate-800 group-hover:bg-slate-800 group-hover:text-white dark:border-slate-600 dark:group-hover:border-slate-200 dark:group-hover:bg-slate-200 dark:group-hover:text-slate-900 transition-colors shrink-0">
-            <Plus size={10} />
-          </div>
+          <Plus size={16} className="shrink-0" />
           <span className="font-medium">Nova tarefa</span>
           <span className="ui-eyebrow font-mono ml-auto opacity-0 group-hover:opacity-100 transition-opacity">n</span>
         </button>
@@ -579,7 +577,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
               </span>
             )}
             {task.dueDate && (
-               <span className={cn("ui-chip hidden sm:flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
+               <span className={cn("ui-chip flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
                  <CalendarIcon size={10} /> {formatDue(task.dueDate)}
                </span>
             )}
@@ -605,7 +603,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
                 onPatch={patch}
               />
               
-              <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="sticky bottom-0 -mx-4 md:-mx-11 mt-4 flex items-center justify-between border-t border-slate-100 bg-white/95 px-4 pt-4 pb-1 backdrop-blur-sm md:px-11 dark:border-slate-800 dark:bg-slate-900/95">
                 <Button variant="ghost" size="sm" onClick={handleDelete} className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10 h-8 px-2 text-xs">
                   <Trash2 size={14} className="mr-1.5" /> Eliminar
                 </Button>

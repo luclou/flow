@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Plus, Tag, Trash2, Edit2, CheckCircle2, X } from "lucide-react";
 import { Label } from "@/src/types";
-import { subscribeToLabels, createLabel, updateLabel, deleteLabel } from "@/src/lib/api";
+import { subscribeToLabels, createLabel, updateLabel, deleteLabel, subscribeToTasks } from "@/src/lib/api";
+import { Task } from "@/src/types";
 import { Button } from "../ui/button";
 
 const PRESET_COLORS = [
@@ -19,10 +20,22 @@ export const LabelsView = () => {
   const [editName, setEditName] = useState("");
   const [editColor, setEditColor] = useState("");
 
+  const [tasks, setTasks] = useState<Task[]>([]);
+
   useEffect(() => {
-    const unsub = subscribeToLabels(setLabels);
-    return () => unsub();
+    const unsubLabels = subscribeToLabels(setLabels);
+    // Only polled while this screen is open: knowing a label is unused is what
+    // makes it safe to delete.
+    const unsubTasks = subscribeToTasks(null, setTasks);
+    return () => { unsubLabels(); unsubTasks(); };
   }, []);
+
+  const usage = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of tasks)
+      for (const id of task.labels ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [tasks]);
 
   const handleCreateLabel = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,8 +61,7 @@ export const LabelsView = () => {
 
   return (
     <div className="max-w-3xl mx-auto py-6 md:py-10 px-4 md:px-6 lg:px-8">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Etiquetas</h1>
+      <div className="flex items-center justify-end mb-6">
         <Button onClick={() => setIsAdding(true)} size="sm" className="gap-2">
           <Plus size={16} />
           Nova Etiqueta
@@ -136,6 +148,9 @@ export const LabelsView = () => {
                 <div className="flex items-center gap-3">
                   <div className="w-4 h-4 rounded-full" style={{ backgroundColor: label.color }} />
                   <span className="font-medium text-slate-700 dark:text-slate-300 text-sm">{label.name}</span>
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                    {usage.get(label.id) ?? 0} {(usage.get(label.id) ?? 0) === 1 ? "tarefa" : "tarefas"}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300" onClick={() => startEdit(label)}>

@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Plus, Trash, UserCircle, Mail, Edit2 } from "lucide-react";
 import { Contact } from "@/src/types";
-import { createContact, subscribeToContacts, deleteContact, updateContact } from "@/src/lib/api";
+import { createContact, subscribeToContacts, deleteContact, updateContact, subscribeToTasks } from "@/src/lib/api";
+import { Task } from "@/src/types";
 import { Button } from "../ui/button";
 
 export const ContactsView = () => {
@@ -14,9 +15,22 @@ export const ContactsView = () => {
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
 
+  const [tasks, setTasks] = useState<Task[]>([]);
+
   useEffect(() => {
-    return subscribeToContacts(setContacts);
+    const unsubContacts = subscribeToContacts(setContacts);
+    const unsubTasks = subscribeToTasks(null, setTasks);
+    return () => { unsubContacts(); unsubTasks(); };
   }, []);
+
+  const assigned = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of tasks) {
+      if (task.status === "done" || !task.assigneeId) continue;
+      counts.set(task.assigneeId, (counts.get(task.assigneeId) ?? 0) + 1);
+    }
+    return counts;
+  }, [tasks]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,8 +62,7 @@ export const ContactsView = () => {
 
   return (
     <div className="max-w-4xl mx-auto py-6 md:py-10 px-4 md:px-6 lg:px-8">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Diretório</h1>
+      <div className="flex items-center justify-end mb-6">
         <Button onClick={() => setIsAdding(true)} size="sm" className="gap-2">
           <Plus size={16} /> Novo Contacto
         </Button>
@@ -116,6 +129,9 @@ export const ContactsView = () => {
               </div>
               <div className="flex-1 min-w-0">
                 <h3 className="font-semibold text-sm truncate text-slate-900 dark:text-slate-50">{contact.name}</h3>
+                <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
+                  {assigned.get(contact.id) ?? 0} {(assigned.get(contact.id) ?? 0) === 1 ? "tarefa aberta" : "tarefas abertas"}
+                </p>
                 {contact.email && (
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate flex items-center gap-1">
                     <Mail size={10} /> {contact.email}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2 } from "lucide-react";
 import { List, Section, Task, Contact, Label } from "@/src/types";
@@ -164,8 +164,8 @@ export const BoardView = ({ list }: { list: List }) => {
 
   return (
     <div className="h-full flex flex-col">
-      <section className="px-10 py-6 flex justify-between items-center gap-4">
-        <div className="relative w-full max-w-2xl shadow-sm rounded-xl bg-white border border-slate-200 p-1 flex items-center dark:bg-slate-900 dark:border-slate-800">
+      <section className="px-4 md:px-10 py-4 md:py-6 flex flex-wrap justify-between items-center gap-3">
+        <div className="relative w-full sm:flex-1 sm:max-w-2xl shadow-sm rounded-xl bg-white border border-slate-200 p-1 flex items-center dark:bg-slate-900 dark:border-slate-800">
           <div className="pl-4 pr-2 text-slate-400 dark:text-slate-500">/</div>
           <input
             type="text"
@@ -186,7 +186,7 @@ export const BoardView = ({ list }: { list: List }) => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 ml-auto">
           {(filterAssignee || sortBy !== "order") && (
             <Button
               variant="ghost"
@@ -267,7 +267,7 @@ export const BoardView = ({ list }: { list: List }) => {
         </div>
       </section>
       
-      <div className="flex-1 overflow-x-auto overflow-y-hidden px-10 pb-10">
+      <div className="flex-1 overflow-x-auto overflow-y-hidden px-4 md:px-10 pb-10">
         <DragDropContext onDragEnd={handleDragEnd}>
           <div className="flex h-full gap-8 items-start">
             {(() => {
@@ -653,6 +653,26 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels }: { task: T
 const AddCardComposer = ({ onAdd }: { onAdd: (title: string) => void }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [title, setTitle] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const cancel = () => { setIsAdding(false); setTitle(""); };
+
+  // With text typed, blur alone no longer closed the composer and there was no
+  // way out: clicking away did nothing and there was no cancel button.
+  useEffect(() => {
+    if (!isAdding) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.isConnected) return;
+      if (formRef.current?.contains(target)) return;
+      cancel();
+    };
+    const timer = window.setTimeout(() => document.addEventListener("mousedown", onMouseDown), 0);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("mousedown", onMouseDown);
+    };
+  }, [isAdding]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -669,15 +689,16 @@ const AddCardComposer = ({ onAdd }: { onAdd: (title: string) => void }) => {
         className="w-full justify-start text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-500 dark:hover:text-slate-50 dark:hover:bg-slate-800 h-8 px-2 text-sm"
         onClick={() => setIsAdding(true)}
       >
-        <Plus size={14} className="mr-2" /> Adicionar cartão
+        <Plus size={14} className="mr-2" /> Adicionar tarefa
       </Button>
     );
   }
 
   return (
     <form
+      ref={formRef}
       onSubmit={submit}
-      onKeyDown={(e) => { if (e.key === "Escape") { setIsAdding(false); setTitle(""); } }}
+      onKeyDown={(e) => { if (e.key === "Escape") cancel(); }}
       className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm transition-colors focus-within:border-blue-300 dark:bg-slate-900 dark:border-slate-700 dark:focus-within:border-blue-800/60"
     >
       <div className="flex items-start gap-2.5">
@@ -686,14 +707,16 @@ const AddCardComposer = ({ onAdd }: { onAdd: (title: string) => void }) => {
           autoFocus
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          onBlur={() => { if (!title.trim()) setIsAdding(false); }}
           placeholder="Nome da tarefa"
           className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm font-medium leading-snug placeholder-slate-400 text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
         />
       </div>
       <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
-        <span className="ui-eyebrow font-mono">↵ guardar</span>
-        <Button type="submit" size="sm" className="h-7 px-2.5 text-xs" disabled={!title.trim()}>Adicionar</Button>
+        <span className="ui-eyebrow font-mono hidden sm:block">↵ guardar · esc sair</span>
+        <div className="ml-auto flex items-center gap-1">
+          <Button type="button" variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={cancel}>Cancelar</Button>
+          <Button type="submit" size="sm" className="h-7 px-2.5 text-xs" disabled={!title.trim()}>Adicionar</Button>
+        </div>
       </div>
     </form>
   );

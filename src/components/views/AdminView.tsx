@@ -8,6 +8,11 @@ export const AdminView = () => {
   const { isAdmin } = useAuth();
   const [allowedUsers, setAllowedUsers] = useState<any[]>([]);
   const [newEmail, setNewEmail] = useState("");
+  // luclou@gmail.com is hardcoded as the master admin *and* seeded into
+  // allowed_users, so it used to render twice — once as the permanent row and
+  // once as an ordinary one, with a count that ignored the first.
+  const MASTER_ADMIN = "luclou@gmail.com";
+  const invitedUsers = allowedUsers.filter(u => (u.email || "").toLowerCase() !== MASTER_ADMIN);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -54,10 +59,7 @@ export const AdminView = () => {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       <div className="flex-1 overflow-y-auto px-4 md:px-6 lg:px-8 py-6 md:py-10 max-w-5xl mx-auto w-full">
-        <div className="mb-8">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Administração de Acessos</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">Gira os utilizadores autorizados a aceder à plataforma.</p>
-        </div>
+        <p className="mb-8 text-slate-500 dark:text-slate-400">Gira os utilizadores autorizados a aceder à plataforma.</p>
 
         <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden mb-8">
           <div className="p-6 border-b border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -91,7 +93,7 @@ export const AdminView = () => {
           <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center gap-2">
               <Users size={18} className="text-slate-500 dark:text-slate-400" />
-              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">Utilizadores Autorizados ({allowedUsers.length})</h3>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">Utilizadores Autorizados ({invitedUsers.length + 1})</h3>
             </div>
           </div>
           <div className="divide-y divide-slate-100 bg-white dark:divide-slate-800 dark:bg-slate-900">
@@ -108,7 +110,7 @@ export const AdminView = () => {
                   {/* Master Admin Always Permitted */}
                   <tr className="bg-white border-b hover:bg-slate-50/50 transition-colors dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800/50">
                     <td className="px-6 py-4 font-medium text-slate-900 whitespace-nowrap dark:text-slate-50">
-                      luclou@gmail.com <span className="ml-2 inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-500/10 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-400/10">Administrador</span>
+                      {MASTER_ADMIN} <span className="ml-2 inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-500/10 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-400/10">Administrador</span>
                     </td>
                     <td className="px-6 py-4">-</td>
                     <td className="px-6 py-4 text-right">
@@ -116,7 +118,7 @@ export const AdminView = () => {
                     </td>
                   </tr>
 
-                  {allowedUsers.map((u) => (
+                  {invitedUsers.map((u) => (
                     <tr key={u.id} className="bg-white border-b hover:bg-slate-50/50 transition-colors dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800/50">
                       <td className="px-6 py-4 font-medium text-slate-900 whitespace-nowrap dark:text-slate-50">{u.email}</td>
                       <td className="px-6 py-4">{u.addedAt ? new Date(u.addedAt).toLocaleDateString('pt-PT') : "-"}</td>

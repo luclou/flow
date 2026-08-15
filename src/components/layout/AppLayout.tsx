@@ -80,6 +80,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     }
   };
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") setSidebarOpen(false); };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen]);
+
   // ⌘K / Ctrl+K opens search from anywhere, the shortcut the sidebar advertises.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -637,11 +644,10 @@ const WorkspaceRow = ({
 
   return (
     <div className="group relative">
-      {/* pr-9 keeps the name clear of the menu button that sits on top of it. */}
       <Link
         to={`/list/${list.id}`}
         onClick={onNavigate}
-        className={`flex items-center gap-3 rounded-lg px-3 py-2 pr-9 text-sm transition-colors ${
+        className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
           isActive
             ? "bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-50"
             : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
@@ -654,7 +660,10 @@ const WorkspaceRow = ({
         <DropdownMenuTrigger asChild>
           <button
             aria-label={`Opções de ${list.name}`}
-            className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 opacity-0 transition-opacity hover:bg-slate-200 hover:text-slate-600 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 dark:text-slate-500 dark:hover:bg-slate-700 dark:hover:text-slate-300"
+            // Reserving room for this button truncated the workspace name even on
+            // a phone, where it never appears (no hover). It now overlays the end
+            // of the name only while visible.
+            className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-white text-slate-400 opacity-0 shadow-[-10px_0_10px_-4px_white] transition-opacity hover:bg-slate-200 hover:text-slate-600 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 dark:bg-slate-900 dark:text-slate-500 dark:shadow-[-10px_0_10px_-4px_#0f172a] dark:hover:bg-slate-700 dark:hover:text-slate-300"
           >
             <MoreHorizontal size={14} />
           </button>

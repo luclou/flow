@@ -17,10 +17,7 @@ export const SettingsView = () => {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       <div className="flex-1 overflow-y-auto px-4 md:px-6 lg:px-8 py-6 md:py-10 max-w-3xl mx-auto w-full">
-        <div className="mb-8">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Definições</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">Gira as opções da sua conta e preferências da aplicação.</p>
-        </div>
+        <p className="mb-8 text-slate-500 dark:text-slate-400">Gira as opções da sua conta e preferências da aplicação.</p>
 
         <div className="space-y-8">
           {/* Perfil */}
@@ -32,7 +29,7 @@ export const SettingsView = () => {
               <div className="flex-1">
                 <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 mb-1">Perfil de Utilizador</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">A sua conta conectada atualmente.</p>
-                <div className="bg-white dark:bg-slate-950 border text-sm border-slate-200 dark:border-slate-800 rounded-lg p-3 w-full sm:w-80 truncate text-slate-700 dark:text-slate-300">
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-50 truncate">
                   {user?.email || "Sem e-mail"}
                 </div>
               </div>
@@ -72,18 +69,17 @@ export const SettingsView = () => {
             </div>
           </section>
 
-           {/* Conta */}
-           <section className="bg-red-50/50 dark:bg-red-500/5 rounded-2xl p-6 border border-red-100 dark:border-red-500/20 mt-12">
+           {/* Sessão — terminar sessão não destrói nada, por isso não leva o
+               tratamento visual de uma ação destrutiva. */}
+           <section className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800">
             <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 dark:bg-red-500/20 dark:text-red-400 flex items-center justify-center shrink-0">
-                <Shield size={20} />
+              <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 flex items-center justify-center shrink-0">
+                <LogOut size={20} />
               </div>
               <div className="flex-1">
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 mb-1 flex items-center gap-2">
-                  Zona de Perigo
-                </h3>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 mb-1">Sessão</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">Termine a sessão em segurança neste dispositivo.</p>
-                <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:border-red-500/30 dark:hover:bg-red-500/10 dark:hover:text-red-300" onClick={logout}>
+                <Button variant="outline" onClick={logout}>
                   <LogOut size={16} className="mr-2" />
                   Terminar Sessão
                 </Button>

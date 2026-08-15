@@ -28,6 +28,36 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const CHANGELOG: ChangeEntry[] = [
   {
+    date: "2026-08-15",
+    kind: "correção",
+    title: "No telemóvel já se vê o que interessa",
+    body: "As datas das tarefas estavam escondidas em ecrãs estreitos — era preciso abrir cada uma para saber se estava atrasada, o que tornava inútil o realce dos atrasos. E a barra do quadro transbordava, com o botão de ordenar cortado fora do ecrã.",
+  },
+  {
+    date: "2026-08-15",
+    kind: "correção",
+    title: "Uma tarefa nova no quadro pode ser cancelada",
+    body: "Depois de escrever um título, não havia saída: não existia botão para desistir e clicar fora não fazia nada. Agora há Cancelar, e clicar fora ou premir Esc fecha. Já agora, o botão passou a dizer “Adicionar tarefa” em vez de “cartão”, como no resto da aplicação.",
+  },
+  {
+    date: "2026-08-15",
+    kind: "correção",
+    title: "A Administração mostrava o mesmo utilizador duas vezes",
+    body: "O administrador aparecia numa linha fixa e outra vez na lista, com uma contagem que só via a segunda. Passa a aparecer uma vez, e a contagem bate certo.",
+  },
+  {
+    date: "2026-08-15",
+    kind: "melhoria",
+    title: "Um título por ecrã",
+    body: "Definições, Diretório, Etiquetas e Administração repetiam o nome do ecrã na barra e logo abaixo. Fica só o da barra, como já acontecia nas listas.",
+  },
+  {
+    date: "2026-08-15",
+    kind: "melhoria",
+    title: "Saber quanto se usa antes de apagar",
+    body: "Cada etiqueta mostra em quantas tarefas está, e cada contacto quantas tarefas abertas tem. Também: terminar sessão deixou de viver numa “Zona de Perigo” a vermelho, o nome do espaço já não aparece cortado na barra lateral, e a gaveta fecha com Esc.",
+  },
+  {
     date: "2026-08-14",
     kind: "novo",
     title: "Campo Referência",
