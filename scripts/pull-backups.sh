@@ -9,13 +9,14 @@
 set -eu
 
 DEST="${1:-$HOME/Backups/flow}"
-PI=luclou@192.168.1.132
-KEY="$HOME/.ssh/pi"
+# flow-pi goes through the Cloudflare tunnel and works from anywhere; on the
+# local network flow-pi-lan is faster and skips the Access login. See README.
+PI="${PI_HOST:-flow-pi}"
 
 mkdir -p "$DEST"
-rsync -a --stats \
-  -e "ssh -o IdentitiesOnly=yes -o ConnectTimeout=10 -i $KEY" \
-  "$PI:~/flow/backups/" "$DEST/" | grep -E "Number of regular files transferred|Total file size"
+rsync -a --stats -e ssh "$PI:~/flow/backups/" "$DEST/" \
+  | grep -E "Number of regular files transferred|Total file size"
 
 echo "$(date -Iseconds) — $(ls -1 "$DEST"/flow-*.sqlite.gz 2>/dev/null | wc -l | tr -d ' ') snapshots em $DEST"
 echo "mais recente: $(ls -1t "$DEST"/flow-*.sqlite.gz 2>/dev/null | head -1)"
+echo "config:       $(ls -1t "$DEST"/config-*.tar.gz 2>/dev/null | head -1)"
