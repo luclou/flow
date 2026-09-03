@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.1",
+    date: "2026-09-03",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Referência ao criar uma tarefa",
+        body: "O campo Referência já existia ao abrir uma tarefa, mas só dava para preencher depois de a criar. Agora a caixa de criar tarefa também tem o chip Referência, ao lado da Data e da Etiqueta.",
+      },
+      {
+        kind: "melhoria",
+        title: "Concluídas agrupadas e escondidas",
+        body: "Tanto na lista como no quadro, as tarefas concluídas ficam agora reunidas à parte, fechadas por omissão — um clique no cabeçalho “Concluídas” mostra-as. No quadro isto vale por coluna, para não haver tarefas feitas a ocupar espaço entre as que ainda estão por fazer.",
+      },
+    ],
+  },
+  {
     version: "1.4.0",
     date: "2026-08-15",
     entries: [

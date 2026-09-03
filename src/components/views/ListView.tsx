@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { format } from "date-fns";
-import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Trash2, ListFilter, ArrowUpDown, X } from "lucide-react";
+import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
 import { Task, Contact, List, Section, Label } from "@/src/types";
@@ -29,7 +29,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const [newTaskDesc, setNewTaskDesc] = useState("");
   const [newTaskDue, setNewTaskDue] = useState<number | null>(null);
   const [newTaskLabels, setNewTaskLabels] = useState<string[]>([]);
+  const [newTaskReference, setNewTaskReference] = useState("");
+  const [showReferenceInput, setShowReferenceInput] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+  const [showDone, setShowDone] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   
   // Sort and Filter state
@@ -76,6 +79,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     setNewTaskDesc("");
     setNewTaskDue(null);
     setNewTaskLabels([]);
+    setNewTaskReference("");
+    setShowReferenceInput(false);
   };
 
   const handleAddTask = async (e: React.FormEvent) => {
@@ -87,6 +92,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     // created, so default it to today.
     const dueDate = newTaskDue ?? (filter === "today" ? Date.now() : null);
     const taskLabels = newTaskLabels;
+    const reference = newTaskReference.trim();
     resetNewTask();
     titleInputRef.current?.focus();
     const targetListId = listId || "inbox";
@@ -96,6 +102,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       listId: targetListId,
       dueDate,
       labels: taskLabels,
+      reference,
     });
     // Show it right away; the next poll will reconcile with the server.
     setTasks(prev => {
@@ -106,7 +113,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         listId: targetListId, sectionId: null, ownerId: created.ownerId,
         dueDate, order: now,
         createdAt: now, updatedAt: now, labels: taskLabels, parentId: null,
-        assigneeId: null, requesterId: null,
+        assigneeId: null, requesterId: null, reference,
       }];
     });
   };
@@ -446,6 +453,27 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                 <CalendarIcon size={10} /> {newTaskDue ? format(newTaskDue, "dd MMM") : "Data"}
               </button>
             </DatePicker>
+            {showReferenceInput ? (
+              <input
+                autoFocus
+                className="ui-chip w-32 border border-slate-200 bg-white text-slate-600 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                placeholder="Referência"
+                value={newTaskReference}
+                onChange={(e) => setNewTaskReference(e.target.value)}
+                onBlur={() => { if (!newTaskReference.trim()) setShowReferenceInput(false); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowReferenceInput(true)}
+                className="ui-chip border border-slate-200 text-slate-500 flex items-center gap-1 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800"
+              >
+                <Link2 size={10} /> {newTaskReference.trim() || "Referência"}
+              </button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="ui-chip bg-slate-100 text-slate-500 flex items-center gap-1 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700">
@@ -511,10 +539,19 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
 
       {filteredAndSortedTasks.done.length > 0 && (
         <div className="mt-12">
-          <h3 className="ui-eyebrow mb-4">Concluídas</h3>
-          <div className="space-y-4">
-            {filteredAndSortedTasks.done.map(task => renderTask(task))}
-          </div>
+          <button
+            onClick={() => setShowDone(v => !v)}
+            className="ui-eyebrow mb-4 flex items-center gap-1.5 hover:text-slate-600 dark:hover:text-slate-300"
+          >
+            <ChevronRight size={12} className={cn("transition-transform", showDone && "rotate-90")} />
+            Concluídas
+            <span className="font-normal opacity-60">{filteredAndSortedTasks.done.length}</span>
+          </button>
+          {showDone && (
+            <div className="space-y-4">
+              {filteredAndSortedTasks.done.map(task => renderTask(task))}
+            </div>
+          )}
         </div>
       )}
     </div>

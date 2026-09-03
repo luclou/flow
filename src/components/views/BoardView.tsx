@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
-import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2 } from "lucide-react";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight } from "lucide-react";
 import { List, Section, Task, Contact, Label } from "@/src/types";
 import { subscribeToTasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
 import { Button } from "../ui/button";
@@ -18,6 +18,14 @@ export const BoardView = ({ list }: { list: List }) => {
   const [newSectionName, setNewSectionName] = useState("");
   const [isAddingSection, setIsAddingSection] = useState(false);
   const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
+  const [expandedDone, setExpandedDone] = useState<Set<string>>(new Set());
+  const toggleDone = (columnId: string) => {
+    setExpandedDone(prev => {
+      const next = new Set(prev);
+      if (next.has(columnId)) next.delete(columnId); else next.add(columnId);
+      return next;
+    });
+  };
 
   // Filters
   const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
@@ -66,8 +74,9 @@ export const BoardView = ({ list }: { list: List }) => {
       const task = tasks.find(t => t.id === draggableId);
       if (!task) return;
 
-      // Filter tasks in destination column
-      const destTasks = tasks.filter(t => (t.sectionId || "unsectioned") === destination.droppableId).sort((a,b) => a.order - b.order);
+      // Filter tasks in destination column. Done tasks sit outside the
+      // droppable in their own collapsed group, so they play no part in index math.
+      const destTasks = tasks.filter(t => (t.sectionId || "unsectioned") === destination.droppableId && t.status !== "done").sort((a,b) => a.order - b.order);
       
       // Calculate new order
       let newOrder = 0;
@@ -131,9 +140,11 @@ export const BoardView = ({ list }: { list: List }) => {
     }
   };
 
+  // Completed tasks are grouped into their own collapsed section per column
+  // (see DoneSection) rather than sorted in among the pending ones.
   const getTasksForSection = (sectionId: string | null) => {
     let result = tasks.filter(t => t.sectionId === sectionId);
-    
+
     if (filterAssignee) {
       if (filterAssignee === "unassigned") {
         result = result.filter(t => !t.assigneeId);
@@ -142,7 +153,8 @@ export const BoardView = ({ list }: { list: List }) => {
       }
     }
 
-    result.sort((a, b) => {
+    const pending = result.filter(t => t.status !== "done");
+    pending.sort((a, b) => {
       if (sortBy === "dueDate") {
         if (!a.dueDate) return 1;
         if (!b.dueDate) return -1;
@@ -153,8 +165,10 @@ export const BoardView = ({ list }: { list: List }) => {
         return a.order - b.order;
       }
     });
-    
-    return result;
+
+    const done = result.filter(t => t.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
+
+    return { pending, done };
   };
 
   const allColumns = [
@@ -271,31 +285,31 @@ export const BoardView = ({ list }: { list: List }) => {
         <DragDropContext onDragEnd={handleDragEnd}>
           <div className="flex h-full gap-8 items-start">
             {(() => {
-              const unsectionedTasks = getTasksForSection(null);
-              const showUnsectioned = unsectionedTasks.length > 0 || sections.length === 0;
-              
+              const { pending: unsectionedPending, done: unsectionedDone } = getTasksForSection(null);
+              const showUnsectioned = unsectionedPending.length > 0 || unsectionedDone.length > 0 || sections.length === 0;
+
               if (!showUnsectioned) return null;
-              
+
               return (
                 <div key="unsectioned" className="w-72 shrink-0 max-h-full flex flex-col gap-4">
                   {/* h-6 matches SectionHeader so every column starts at the same line. */}
                   <div className="flex h-6 items-center justify-between mb-2">
                     <h3 className="ui-eyebrow">
-                      Sem Secção <span className="ml-1 font-normal opacity-50">({unsectionedTasks.length})</span>
+                      Sem Secção <span className="ml-1 font-normal opacity-50">({unsectionedPending.length})</span>
                     </h3>
                   </div>
-                  
+
                   <Droppable droppableId="unsectioned" type="task">
                     {(provided, snapshot) => (
-                      <div 
-                        ref={provided.innerRef} 
+                      <div
+                        ref={provided.innerRef}
                         {...provided.droppableProps}
                         className={cn(
                           "flex-1 overflow-y-auto pb-2 space-y-4 min-h-[50px]",
                           snapshot.isDraggingOver && "bg-slate-100/50 dark:bg-slate-800/50 rounded-xl"
                         )}
                       >
-                        {unsectionedTasks.map((task, index) => (
+                        {unsectionedPending.map((task, index) => (
                           <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} />
                         ))}
                         {provided.placeholder}
@@ -306,6 +320,15 @@ export const BoardView = ({ list }: { list: List }) => {
                   <div className="mt-2">
                     <AddCardComposer onAdd={(title) => createTask({ title, listId: list.id, sectionId: null })} />
                   </div>
+
+                  <DoneSection
+                    columnId="unsectioned"
+                    tasks={unsectionedDone}
+                    contacts={contacts}
+                    labels={labels}
+                    isExpanded={expandedDone.has("unsectioned")}
+                    onToggle={() => toggleDone("unsectioned")}
+                  />
                 </div>
               );
             })()}
@@ -318,11 +341,11 @@ export const BoardView = ({ list }: { list: List }) => {
                   className="flex h-full gap-8 items-start"
                 >
                   {sections.map((col, sectionIndex) => {
-                    const colTasks = getTasksForSection(col.id);
+                    const { pending: colPending, done: colDone } = getTasksForSection(col.id);
                     return (
                       <Draggable key={col.id} draggableId={col.id} index={sectionIndex} isDragDisabled={sortBy !== "order"}>
                         {(provided, snapshot) => (
-                          <div 
+                          <div
                             ref={provided.innerRef}
                             {...provided.draggableProps}
                             style={provided.draggableProps.style as React.CSSProperties}
@@ -333,23 +356,23 @@ export const BoardView = ({ list }: { list: List }) => {
                           >
                             <SectionHeader
                               section={col}
-                              count={colTasks.length}
+                              count={colPending.length}
                               dragHandleProps={provided.dragHandleProps}
                               onRename={(name) => handleRenameSection(col.id, name)}
                               onRequestDelete={() => setSectionToDelete(col)}
                             />
-                            
+
                             <Droppable droppableId={col.id} type="task">
                               {(provided, snapshot) => (
-                                <div 
-                                  ref={provided.innerRef} 
+                                <div
+                                  ref={provided.innerRef}
                                   {...provided.droppableProps}
                                   className={cn(
                                     "flex-1 overflow-y-auto pb-2 space-y-4 min-h-[50px]",
                                     snapshot.isDraggingOver && "bg-slate-100/50 dark:bg-slate-800/50 rounded-xl"
                                   )}
                                 >
-                                  {colTasks.map((task, index) => (
+                                  {colPending.map((task, index) => (
                                     <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} />
                                   ))}
                                   {provided.placeholder}
@@ -360,6 +383,15 @@ export const BoardView = ({ list }: { list: List }) => {
                             <div className="mt-2 text-left">
                               <AddCardComposer onAdd={(title) => createTask({ title, listId: list.id, sectionId: col.id })} />
                             </div>
+
+                            <DoneSection
+                              columnId={col.id}
+                              tasks={colDone}
+                              contacts={contacts}
+                              labels={labels}
+                              isExpanded={expandedDone.has(col.id)}
+                              onToggle={() => toggleDone(col.id)}
+                            />
                           </div>
                         )}
                       </Draggable>
@@ -510,7 +542,35 @@ const SectionHeader = ({
   );
 };
 
-const KanbanCard = ({ task, index, contacts, isDragDisabled, labels }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[] }) => {
+/**
+ * A column's completed tasks, collapsed by default: they're kept for record
+ * but crowd out the pending work above if left inline. Not part of the
+ * column's Droppable — they don't reorder or move between columns.
+ */
+const DoneSection = ({ columnId, tasks, contacts, labels, isExpanded, onToggle }: { columnId: string, tasks: Task[], contacts: Contact[], labels: Label[], isExpanded: boolean, onToggle: () => void }) => {
+  if (tasks.length === 0) return null;
+  return (
+    <div className="mt-1">
+      <button
+        onClick={onToggle}
+        className="ui-eyebrow flex items-center gap-1.5 hover:text-slate-600 dark:hover:text-slate-300"
+      >
+        <ChevronRight size={12} className={cn("transition-transform", isExpanded && "rotate-90")} />
+        Concluídas
+        <span className="font-normal opacity-60">{tasks.length}</span>
+      </button>
+      {isExpanded && (
+        <div className="space-y-4 mt-2">
+          {tasks.map((task, index) => (
+            <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled labels={labels} draggable={false} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable = true }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], draggable?: boolean }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
@@ -530,18 +590,20 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels }: { task: T
     await deleteTask(task.id);
   };
 
-  return (
-    <>
-      <Draggable draggableId={task.id} index={index} isDragDisabled={isDragDisabled}>
-        {(provided, snapshot) => (
+  const renderCard = (
+    innerRef?: (element: HTMLElement | null) => void,
+    draggableProps?: any,
+    dragHandleProps?: any,
+    isDragging?: boolean,
+  ) => (
           <div
-            ref={provided.innerRef}
-            {...provided.draggableProps}
-            {...provided.dragHandleProps}
-            style={provided.draggableProps.style as React.CSSProperties}
+            ref={innerRef}
+            {...draggableProps}
+            {...dragHandleProps}
+            style={draggableProps?.style as React.CSSProperties}
             className={cn(
               "bg-white p-4 rounded-xl border border-slate-100 shadow-sm group hover:border-blue-200 transition-all cursor-pointer relative dark:bg-slate-900 dark:border-slate-800 dark:hover:border-blue-800/60",
-              snapshot.isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700"
+              isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700"
             )}
             onClick={() => setIsModalOpen(true)}
           >
@@ -631,15 +693,24 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels }: { task: T
                </div>
             </div>
           </div>
-        )}
-      </Draggable>
+  );
+
+  return (
+    <>
+      {draggable ? (
+        <Draggable draggableId={task.id} index={index} isDragDisabled={isDragDisabled}>
+          {(provided, snapshot) => renderCard(provided.innerRef, provided.draggableProps, provided.dragHandleProps, snapshot.isDragging)}
+        </Draggable>
+      ) : (
+        renderCard()
+      )}
 
       {isModalOpen && (
-        <TaskModal 
-          task={task} 
-          contacts={contacts} 
-          isOpen={isModalOpen} 
-          onClose={() => setIsModalOpen(false)} 
+        <TaskModal
+          task={task}
+          contacts={contacts}
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
         />
       )}
     </>
