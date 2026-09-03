@@ -430,7 +430,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                 <input
                   autoFocus
                   ref={titleInputRef}
-                  className="w-full bg-transparent border-none outline-none text-sm font-medium placeholder-slate-400 leading-snug text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
+                  className="w-full bg-transparent border-none outline-none text-sm font-normal placeholder-slate-400 leading-normal text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
                   placeholder="Nome da tarefa"
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
@@ -642,7 +642,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
             {isEditingTitleInline ? (
               <input
                 autoFocus
-                className="w-full bg-transparent border-none outline-none text-sm font-medium leading-snug text-slate-900 dark:text-slate-50"
+                className="w-full bg-transparent border-none outline-none text-sm font-normal leading-normal text-slate-900 dark:text-slate-50"
                 value={editTitle}
                 onChange={e => setEditTitle(e.target.value)}
                 onBlur={handleSaveTitle}
@@ -656,7 +656,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
               />
             ) : (
               <div 
-                className={cn("text-sm font-medium leading-snug transition-all inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text truncate text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
+                className={cn("text-sm font-normal leading-normal transition-all inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text truncate text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
                 onClick={e => {
                   e.stopPropagation();
                   setEditTitle(task.title);

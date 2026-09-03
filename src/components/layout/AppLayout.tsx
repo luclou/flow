@@ -258,6 +258,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       return;
     }
 
+    // The new Outlook for Windows (the WebView2-based redesign) doesn't put
+    // readable text/html or text/plain on the drag at all — dragging out of it
+    // only ever offers its own internal row marker plus Chromium's cross-process
+    // placeholder, neither of which carry the message. Classic Outlook and
+    // Outlook on the Web both still offer real content, so say so instead of
+    // leaving "não recebi nada" to look like a Flow bug.
+    if (payload.types.some(t => t === "maillistrow" || t.startsWith("chromium/x-drag-id"))) {
+      notify("error", "O Outlook novo não deixa arrastar o conteúdo do email para fora dele. Tenta a partir do Outlook na Web, ou grava o email como ficheiro (.eml) e arrasta esse.");
+      return;
+    }
+
     // Listing the formats turns "não funciona" into something diagnosable.
     notify("error", `Não recebi nada que conseguisse ler${payload.types.length ? ` (o que chegou: ${payload.types.join(", ")})` : ""}.`);
   };

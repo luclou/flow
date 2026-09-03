@@ -80,7 +80,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
             <DialogTitle className="sr-only">Editar tarefa</DialogTitle>
             <input
               aria-label="Nome da tarefa"
-              className={`flex-1 min-w-0 text-lg font-semibold tracking-tight border-none outline-none bg-transparent placeholder-slate-300 dark:placeholder-slate-600 transition-all ${
+              className={`flex-1 min-w-0 text-lg font-medium border-none outline-none bg-transparent placeholder-slate-300 dark:placeholder-slate-600 transition-all ${
                 task.status === "done" ? "line-through text-slate-400 dark:text-slate-500" : "text-slate-900 dark:text-slate-50"
               }`}
               value={title}

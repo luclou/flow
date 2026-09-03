@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.2",
+    date: "2026-09-03",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Aviso claro ao arrastar do Outlook novo",
+        body: "O Outlook novo do Windows não deixa arrastar o conteúdo de um email para fora dele — a Flow não recebe texto nenhum. Em vez do aviso genérico, diz-se agora isso mesmo, com as alternativas que funcionam: arrastar do Outlook na Web, ou gravar o email como .eml e arrastar o ficheiro.",
+      },
+      {
+        kind: "melhoria",
+        title: "Nomes das tarefas menos carregados",
+        body: "O nome das tarefas — na lista, no quadro e ao abrir o detalhe — estava a negrito e com as linhas apertadas, o que dava um ar denso. Passa a peso normal, com mais espaço entre linhas, e o título do detalhe perde o aperto entre letras.",
+      },
+    ],
+  },
+  {
     version: "1.4.1",
     date: "2026-09-03",
     entries: [

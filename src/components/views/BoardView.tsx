@@ -642,7 +642,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
                  {isEditingTitleInline ? (
                     <input
                       autoFocus
-                      className="w-full bg-transparent border-none outline-none text-sm font-medium leading-snug mb-0.5 text-slate-900 dark:text-slate-50"
+                      className="w-full bg-transparent border-none outline-none text-sm font-normal leading-normal mb-0.5 text-slate-900 dark:text-slate-50"
                       value={editTitle}
                       onChange={e => setEditTitle(e.target.value)}
                       onBlur={handleSaveTitle}
@@ -656,7 +656,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
                     />
                  ) : (
                     <div 
-                      className={cn("text-sm font-medium leading-snug inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
+                      className={cn("text-sm font-normal leading-normal inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
                       onClick={e => {
                         e.stopPropagation();
                         setEditTitle(task.title);
@@ -779,7 +779,7 @@ const AddCardComposer = ({ onAdd }: { onAdd: (title: string) => void }) => {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Nome da tarefa"
-          className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm font-medium leading-snug placeholder-slate-400 text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
+          className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm font-normal leading-normal placeholder-slate-400 text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
         />
       </div>
       <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
