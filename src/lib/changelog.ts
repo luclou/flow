@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.4.3",
+    date: "2026-09-04",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Texto com o aspeto do sistema",
+        body: "A Flow deixa de carregar um tipo de letra próprio e passa a usar o do sistema — San Francisco no Mac e no iPhone, Segoe UI no Windows. É o mesmo que aplicações como o Todoist fazem: o sistema ajusta o desenho das letras ao tamanho a que estão a ser lidas, o que dá um texto mais nítido nos tamanhos pequenos e igual ao do resto do aparelho. Também deixa de haver aquele salto do texto ao abrir a app, e os emojis nos nomes das tarefas passam a ter um tipo de letra definido.",
+      },
+      {
+        kind: "bastidores",
+        title: "Menos 139 KB para carregar",
+        body: "Com o tipo de letra do sistema, deixam de ser transferidos os quatro ficheiros de fonte que a Flow trazia. A app abre com menos peso, o que se nota sobretudo no telemóvel.",
+      },
+    ],
+  },
+  {
     version: "1.4.2",
     date: "2026-09-03",
     entries: [

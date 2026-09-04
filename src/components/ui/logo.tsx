@@ -34,7 +34,7 @@ export function Logo({ className = "w-8 h-8", textClassName = "text-xl" }: { cla
           strokeLinejoin="round" 
         />
       </svg>
-      <span className={`font-semibold tracking-[-0.03em] text-[#141414] dark:text-white ${textClassName}`} style={{ fontFamily: '"Geist Sans", sans-serif' }}>
+      <span className={`font-semibold tracking-[-0.03em] text-[#141414] dark:text-white ${textClassName}`}>
         Flow
       </span>
     </div>
