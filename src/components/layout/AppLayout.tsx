@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Inbox, Sun, Search, Plus, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock } from "lucide-react";
+import { Inbox, Sun, Search, Plus, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
@@ -14,6 +14,8 @@ import { Logo } from "../ui/logo";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { useTheme, Theme } from "@/src/lib/theme-provider";
+import { useEncryption } from "@/src/lib/encryption-provider";
+import { setupEncryption } from "@/src/lib/crypto";
 
 const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Claro", icon: Sun },
@@ -37,6 +39,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const [isNewListDialogOpen, setIsNewListDialogOpen] = useState(false);
   const [newListName, setNewListName] = useState("");
   const [newListType, setNewListType] = useState<"list" | "kanban">("list");
+  const [newListEncrypted, setNewListEncrypted] = useState(false);
+  const [newListPassphrase, setNewListPassphrase] = useState("");
+  const [newListPassphraseConfirm, setNewListPassphraseConfirm] = useState("");
+  const [isCreatingList, setIsCreatingList] = useState(false);
+  const { registerKey } = useEncryption();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [dropMessage, setDropMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   // Dragging inside the app (selected text, a link) must not raise the drop overlay.
@@ -554,7 +561,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isNewListDialogOpen} onOpenChange={setIsNewListDialogOpen}>
+      <Dialog
+        open={isNewListDialogOpen}
+        onOpenChange={(open) => {
+          setIsNewListDialogOpen(open);
+          if (!open) {
+            setNewListName("");
+            setNewListEncrypted(false);
+            setNewListPassphrase("");
+            setNewListPassphraseConfirm("");
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Criar Novo Espaço</DialogTitle>
@@ -589,17 +607,81 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                 </button>
               </div>
             </div>
+            <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setNewListEncrypted((v) => !v)}
+                className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-slate-50"
+              >
+                <span
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${newListEncrypted ? "border-slate-900 bg-slate-900 dark:border-slate-50 dark:bg-slate-50" : "border-slate-300 dark:border-slate-600"}`}
+                >
+                  {newListEncrypted && <Check size={11} className="text-white dark:text-slate-900" />}
+                </span>
+                <Lock size={14} className="text-slate-400 dark:text-slate-500" />
+                Cifrado (frase-passe)
+              </button>
+              {newListEncrypted && (
+                <div className="ml-6 flex flex-col gap-2">
+                  <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    Esta frase-passe nunca sai do teu aparelho — não é enviada nem guardada. Se a esqueceres, o conteúdo deste espaço fica permanentemente ilegível.
+                  </p>
+                  <input
+                    type="password"
+                    className="w-full rounded-md border border-slate-200 p-2 text-sm outline-none focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:focus:border-slate-500"
+                    placeholder="Frase-passe (mín. 8 caracteres)"
+                    value={newListPassphrase}
+                    onChange={(e) => setNewListPassphrase(e.target.value)}
+                  />
+                  <input
+                    type="password"
+                    className="w-full rounded-md border border-slate-200 p-2 text-sm outline-none focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:focus:border-slate-500"
+                    placeholder="Confirmar frase-passe"
+                    value={newListPassphraseConfirm}
+                    onChange={(e) => setNewListPassphraseConfirm(e.target.value)}
+                  />
+                  {newListPassphrase && newListPassphrase.length < 8 && (
+                    <p className="text-xs text-red-600 dark:text-red-400">Mínimo 8 caracteres.</p>
+                  )}
+                  {newListPassphraseConfirm && newListPassphrase !== newListPassphraseConfirm && (
+                    <p className="text-xs text-red-600 dark:text-red-400">As frases-passe não coincidem.</p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setIsNewListDialogOpen(false)}>Cancelar</Button>
-            <Button 
-             
-              disabled={!newListName.trim()}
+            <Button
+              disabled={
+                !newListName.trim() ||
+                isCreatingList ||
+                (newListEncrypted && (newListPassphrase.length < 8 || newListPassphrase !== newListPassphraseConfirm))
+              }
               onClick={async () => {
-                if (newListName.trim()) {
-                  await createList({ name: newListName.trim(), viewType: newListType });
+                if (!newListName.trim()) return;
+                setIsCreatingList(true);
+                try {
+                  if (newListEncrypted) {
+                    const { salt, check, key } = await setupEncryption(newListPassphrase);
+                    const created = await createList({
+                      name: newListName.trim(),
+                      viewType: newListType,
+                      encrypted: true,
+                      encSalt: salt,
+                      encCheck: check,
+                    });
+                    registerKey(created.id, key);
+                  } else {
+                    await createList({ name: newListName.trim(), viewType: newListType });
+                  }
                   setNewListName("");
+                  setNewListEncrypted(false);
+                  setNewListPassphrase("");
+                  setNewListPassphraseConfirm("");
                   setIsNewListDialogOpen(false);
+                } finally {
+                  setIsCreatingList(false);
                 }
               }}
             >
@@ -629,6 +711,7 @@ const WorkspaceRow = ({
   const [isRenaming, setIsRenaming] = useState(false);
   const [name, setName] = useState(list.name);
   const Icon = list.viewType === "kanban" ? Columns : Hash;
+  const { isUnlocked } = useEncryption();
 
   useEffect(() => { setName(list.name); }, [list.name]);
 
@@ -672,6 +755,13 @@ const WorkspaceRow = ({
       >
         <Icon size={16} className={`shrink-0 ${isActive ? "text-slate-900 dark:text-slate-50" : "text-slate-400 dark:text-slate-500"}`} />
         <span className="truncate">{list.name}</span>
+        {list.encrypted && (
+          <Lock
+            size={12}
+            className={`ml-auto shrink-0 ${isUnlocked(list.id) ? "text-slate-400 dark:text-slate-500" : "text-amber-500 dark:text-amber-400"}`}
+            aria-label={isUnlocked(list.id) ? "Espaço cifrado, desbloqueado" : "Espaço cifrado, bloqueado"}
+          />
+        )}
       </Link>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

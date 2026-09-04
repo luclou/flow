@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { format } from "date-fns";
-import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight } from "lucide-react";
+import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight, LockOpen } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
@@ -13,6 +13,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { TaskDetails } from "../TaskDetails";
 import { TaskReference } from "../TaskReference";
 import { DatePicker } from "../ui/date-picker";
+import { EncryptedListLock } from "../EncryptedListLock";
+import { useEncryption } from "@/src/lib/encryption-provider";
+import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
 
 interface ListViewProps {
   listId: string | null;
@@ -36,6 +39,22 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const [isAdding, setIsAdding] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const { isUnlocked, getKey, lock } = useEncryption();
+  const currentList = listId ? lists.find(l => l.id === listId) : undefined;
+  const encryptKey = currentList?.encrypted ? getKey(currentList.id) : undefined;
+
+  // Raw `tasks` may be ciphertext for an encrypted list; this is the plaintext
+  // view everything below renders from. Decryption is async so it lives in an
+  // effect, not the poller callback — that also lets it react to `lists`
+  // resolving after the first task fetch, not just before it.
+  const [displayTasks, setDisplayTasks] = useState<Task[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    decryptTasksForDisplay(tasks, lists, getKey).then((result) => {
+      if (!cancelled) setDisplayTasks(result);
+    });
+    return () => { cancelled = true; };
+  }, [tasks, lists, getKey]);
   
   // Sort and Filter state
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
@@ -98,9 +117,14 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     resetNewTask();
     titleInputRef.current?.focus();
     const targetListId = listId || "inbox";
+    // Encrypt only what crosses the wire; the optimistic push below keeps the
+    // plaintext so the just-created task reads normally without a round trip.
+    const targetKey = currentList?.id === targetListId ? encryptKey : undefined;
+    const payload = targetKey
+      ? await encryptTaskFields({ title, description }, targetKey)
+      : { title, description };
     const created = await createTask({
-      title,
-      description,
+      ...payload,
       listId: targetListId,
       dueDate,
       labels: taskLabels,
@@ -125,7 +149,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   }, [sections, listId]);
 
   const filteredAndSortedTasks = useMemo(() => {
-    let result = [...tasks];
+    let result = [...displayTasks];
     
     // Apply filters
     if (filter === "today") {
@@ -167,7 +191,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const done = result.filter(t => t.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
     
     return { pending, done };
-  }, [tasks, filterAssignee, filterSection, sortBy, filter]);
+  }, [displayTasks, filterAssignee, filterSection, sortBy, filter]);
 
   /**
    * The board shows a workspace's sections; the list used to flatten them, so
@@ -200,7 +224,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     if (!destination) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
 
-    const task = tasks.find(t => t.id === draggableId);
+    const task = displayTasks.find(t => t.id === draggableId);
     if (!task) return;
 
     const destGroup = groups.find(g => g.id === destination.droppableId);
@@ -257,12 +281,31 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     );
   };
 
+  if (currentList?.encrypted && !isUnlocked(currentList.id)) {
+    return (
+      <div className="max-w-3xl mx-auto py-6 md:py-12 px-4 md:px-6 lg:px-8">
+        <EncryptedListLock list={currentList} />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-3xl mx-auto py-6 md:py-12 px-4 md:px-6 lg:px-8">
       {/* The title lives in the top bar; repeating it here put the same words
           twice on screen, inches apart. */}
       <div className="flex items-center mb-6">
         <div className="flex items-center gap-2">
+          {currentList?.encrypted && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-slate-500 dark:text-slate-400 h-8 px-2 gap-1.5"
+              onClick={() => lock(currentList.id)}
+              title="Bloquear este espaço"
+            >
+              <LockOpen size={14} /> Bloquear
+            </Button>
+          )}
           {(filterAssignee || filterSection || sortBy !== "order") && (
             <Button
               variant="ghost"
@@ -573,7 +616,14 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
   const [editTitle, setEditTitle] = useState(task.title);
 
   // Update the local list immediately, then persist to the server.
-  const patch = (p: Partial<Task>) => { applyLocal(task.id, p); return updateTask(task.id, p); };
+  const { getKey } = useEncryption();
+  // Optimistic UI always gets the plaintext patch; only what reaches the
+  // server for an encrypted list's task is encrypted first.
+  const patch = async (p: Partial<Task>) => {
+    applyLocal(task.id, p);
+    const key = getKey(task.listId);
+    return updateTask(task.id, key ? await encryptTaskFields(p, key) : p);
+  };
 
   const toggleStatus = async () => {
     await patch({ status: task.status === "done" ? "pending" : "done" });

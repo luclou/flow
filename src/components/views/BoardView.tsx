@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight } from "lucide-react";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen } from "lucide-react";
 import { List, Section, Task, Contact, Label } from "@/src/types";
 import { subscribeToTasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
 import { Button } from "../ui/button";
@@ -10,6 +10,9 @@ import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
+import { EncryptedListLock } from "../EncryptedListLock";
+import { useEncryption } from "@/src/lib/encryption-provider";
+import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 
 export const BoardView = ({ list }: { list: List }) => {
@@ -33,6 +36,9 @@ export const BoardView = ({ list }: { list: List }) => {
   const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
 
+  const { isUnlocked, getKey, lock } = useEncryption();
+  const encryptKey = list.encrypted ? getKey(list.id) : undefined;
+
   useEffect(() => {
     const unsubTasks = subscribeToTasks(list.id, setTasks);
     const unsubSections = subscribeToSections(list.id, setSections);
@@ -40,6 +46,23 @@ export const BoardView = ({ list }: { list: List }) => {
     const unsubLabels = subscribeToLabels(setLabels);
     return () => { unsubTasks(); unsubSections(); unsubContacts(); unsubLabels(); };
   }, [list.id]);
+
+  // See ListView for why this lives in an effect rather than the poller
+  // callback: decryption is async, and it must react to `list` too (unlocking
+  // mid-session should decrypt immediately, not wait for the next poll).
+  const [displayTasks, setDisplayTasks] = useState<Task[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    decryptTasksForDisplay(tasks, [list], getKey).then((result) => {
+      if (!cancelled) setDisplayTasks(result);
+    });
+    return () => { cancelled = true; };
+  }, [tasks, list, getKey]);
+
+  const createTaskEncrypted = async (payload: Partial<Task>) => {
+    const p = encryptKey ? await encryptTaskFields(payload, encryptKey) : payload;
+    return createTask(p);
+  };
 
   const handleDragEnd = async (result: DropResult) => {
     // Disable reordering if not sorting by manual order
@@ -145,7 +168,7 @@ export const BoardView = ({ list }: { list: List }) => {
   // Completed tasks are grouped into their own collapsed section per column
   // (see DoneSection) rather than sorted in among the pending ones.
   const getTasksForSection = (sectionId: string | null) => {
-    let result = tasks.filter(t => t.sectionId === sectionId);
+    let result = displayTasks.filter(t => t.sectionId === sectionId);
 
     if (filterAssignee) {
       if (filterAssignee === "unassigned") {
@@ -178,6 +201,14 @@ export const BoardView = ({ list }: { list: List }) => {
     ...sections
   ];
 
+  if (list.encrypted && !isUnlocked(list.id)) {
+    return (
+      <div className="h-full flex flex-col">
+        <EncryptedListLock list={list} />
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex flex-col">
       <section className="px-4 md:px-10 py-4 md:py-6 flex flex-wrap justify-between items-center gap-3">
@@ -191,7 +222,7 @@ export const BoardView = ({ list }: { list: List }) => {
               if (e.key === 'Enter') {
                 const title = e.currentTarget.value;
                 if (title.trim()) {
-                  createTask({ title, listId: list.id, sectionId: null });
+                  createTaskEncrypted({ title, listId: list.id, sectionId: null });
                   e.currentTarget.value = "";
                 }
               }
@@ -203,6 +234,17 @@ export const BoardView = ({ list }: { list: List }) => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0 ml-auto">
+          {list.encrypted && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-slate-500 dark:text-slate-400 h-8 px-2 gap-1.5"
+              onClick={() => lock(list.id)}
+              title="Bloquear este espaço"
+            >
+              <LockOpen size={14} /> Bloquear
+            </Button>
+          )}
           {(filterAssignee || sortBy !== "order") && (
             <Button
               variant="ghost"
@@ -326,7 +368,7 @@ export const BoardView = ({ list }: { list: List }) => {
                   </Droppable>
 
                   <div className="mt-2">
-                    <AddCardComposer onAdd={(title) => createTask({ title, listId: list.id, sectionId: null })} />
+                    <AddCardComposer onAdd={(title) => createTaskEncrypted({ title, listId: list.id, sectionId: null })} />
                   </div>
 
                   <DoneSection
@@ -389,7 +431,7 @@ export const BoardView = ({ list }: { list: List }) => {
                             </Droppable>
 
                             <div className="mt-2 text-left">
-                              <AddCardComposer onAdd={(title) => createTask({ title, listId: list.id, sectionId: col.id })} />
+                              <AddCardComposer onAdd={(title) => createTaskEncrypted({ title, listId: list.id, sectionId: col.id })} />
                             </div>
 
                             <DoneSection
@@ -582,6 +624,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
+  const { getKey } = useEncryption();
 
   const toggleStatus = async () => {
     await updateTask(task.id, { status: task.status === "done" ? "pending" : "done" });
@@ -589,7 +632,9 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
 
   const handleSaveTitle = async () => {
     if (editTitle.trim()) {
-      await updateTask(task.id, { title: editTitle.trim() });
+      const key = getKey(task.listId);
+      const title = editTitle.trim();
+      await updateTask(task.id, key ? await encryptTaskFields({ title }, key) : { title });
     }
     setIsEditingTitleInline(false);
   };

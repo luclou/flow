@@ -42,9 +42,14 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
-    version: "1.5.0",
+    version: "1.6.0",
     date: "2026-09-04",
     entries: [
+      {
+        kind: "novo",
+        title: "Espaços cifrados",
+        body: "Ao criar um espaço, há agora a opção \"Cifrado (frase-passe)\". O nome e a descrição das suas tarefas passam a ser cifrados no telemóvel ou computador antes de saírem de lá — o servidor só guarda texto ilegível, e a frase-passe nunca é enviada nem guardada em lado nenhum. Um espaço cifrado começa fechado sempre que a Flow é aberta; introduzir a frase-passe desbloqueia-o para essa sessão, e o botão \"Bloquear\" fecha-o outra vez sem esperar por isso. Não há forma de recuperar uma frase-passe esquecida — é assim que se garante que mais ninguém consegue.",
+      },
       {
         kind: "correção",
         title: "Clicar num cartão ou numa linha já não falha",

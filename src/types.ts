@@ -19,6 +19,15 @@ export interface List {
   workspaceId: string;
   viewType: "list" | "kanban";
   createdAt: number;
+  /**
+   * Client-side (zero-knowledge) encryption for this workspace's task
+   * title/description. Set only at creation — the server never sees the
+   * passphrase, only a random salt and a verification blob it cannot invert.
+   * See src/lib/crypto.ts.
+   */
+  encrypted?: boolean;
+  encSalt?: string | null;
+  encCheck?: string | null;
 }
 
 export interface Section {

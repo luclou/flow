@@ -4,6 +4,8 @@ import { updateTask, deleteTask, subscribeToLists, subscribeToAllSections, subsc
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TaskDetails } from "@/src/components/TaskDetails";
 import { Button } from "@/src/components/ui/button";
+import { useEncryption } from "@/src/lib/encryption-provider";
+import { encryptTaskFields } from "@/src/lib/task-crypto";
 
 interface TaskModalProps {
   task: Task;
@@ -18,6 +20,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
   const [sections, setSections] = useState<Section[]>([]);
   const [allLabels, setAllLabels] = useState<Label[]>([]);
   const isEditingTitle = useRef(false);
+  const { getKey } = useEncryption();
+  // Optimistic UI stays plaintext; only what's sent to updateTask is
+  // encrypted, same boundary as ListView/BoardView.
+  const patch = async (p: Partial<Task>) => {
+    const key = getKey(task.listId);
+    return updateTask(task.id, key ? await encryptTaskFields(p, key) : p);
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -41,7 +50,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
     isEditingTitle.current = false;
     const next = title.trim();
     if (next && next !== task.title) {
-      await updateTask(task.id, { title: next });
+      await patch({ title: next });
     } else if (!next) {
       setTitle(task.title);
     }
@@ -105,7 +114,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
               lists={lists}
               sections={sections}
               labels={allLabels}
-              onPatch={(patch) => updateTask(task.id, patch)}
+              onPatch={patch}
             />
 
             <div className="pt-4 mt-6 border-t border-slate-100 dark:border-slate-800 flex justify-end">

@@ -7,6 +7,8 @@ import { Task, List } from "@/src/types";
 import { subscribeToTasks, subscribeToLists } from "@/src/lib/api";
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { cn } from "@/src/lib/utils";
+import { useEncryption } from "@/src/lib/encryption-provider";
+import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 
 interface SearchPaletteProps {
   open: boolean;
@@ -26,6 +28,7 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({ open, onOpenChange
   const [lists, setLists] = useState<List[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const { getKey } = useEncryption();
 
   // Only poll while the palette is open — this fetches every task, and the
   // server is a Raspberry Pi.
@@ -36,6 +39,18 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({ open, onOpenChange
     return () => { unsubTasks(); unsubLists(); };
   }, [open]);
 
+  // Locked-encrypted tasks get a "🔒 Tarefa cifrada" placeholder here (see
+  // decryptTasksForDisplay), so they never match a query by their real title
+  // and never render raw ciphertext if they did.
+  const [displayTasks, setDisplayTasks] = useState<Task[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    decryptTasksForDisplay(tasks, lists, getKey).then((result) => {
+      if (!cancelled) setDisplayTasks(result);
+    });
+    return () => { cancelled = true; };
+  }, [tasks, lists, getKey]);
+
   useEffect(() => {
     if (open) { setQuery(""); setActiveIndex(0); }
   }, [open]);
@@ -43,13 +58,13 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({ open, onOpenChange
   const results = useMemo(() => {
     const q = fold(query.trim());
     const pool = q
-      ? tasks.filter(t => fold(t.title).includes(q) || fold(t.description || "").includes(q))
-      : [...tasks].sort((a, b) => b.updatedAt - a.updatedAt);
+      ? displayTasks.filter(t => fold(t.title).includes(q) || fold(t.description || "").includes(q))
+      : [...displayTasks].sort((a, b) => b.updatedAt - a.updatedAt);
     // Pending first: a search is nearly always for something still to do.
     return [...pool]
       .sort((a, b) => Number(a.status === "done") - Number(b.status === "done"))
       .slice(0, MAX_RESULTS);
-  }, [query, tasks]);
+  }, [query, displayTasks]);
 
   useEffect(() => { setActiveIndex(0); }, [query]);
 

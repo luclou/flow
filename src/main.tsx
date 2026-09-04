@@ -4,6 +4,7 @@ import App from './App.tsx';
 import './index.css';
 import { AuthProvider } from './lib/auth-provider';
 import { ThemeProvider } from './lib/theme-provider';
+import { EncryptionProvider } from './lib/encryption-provider';
 import { BrowserRouter } from 'react-router-dom';
 
 createRoot(document.getElementById('root')!).render(
@@ -11,7 +12,9 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <EncryptionProvider>
+            <App />
+          </EncryptionProvider>
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>

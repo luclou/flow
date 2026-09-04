@@ -45,7 +45,10 @@ async function setupDatabase() {
       icon TEXT,
       workspaceId TEXT,
       viewType TEXT,
-      createdAt INTEGER
+      createdAt INTEGER,
+      encrypted BOOLEAN DEFAULT 0,
+      encSalt TEXT,
+      encCheck TEXT
     );
     CREATE TABLE IF NOT EXISTS sections (
       id TEXT PRIMARY KEY,
@@ -94,6 +97,16 @@ async function setupDatabase() {
   if (!taskColumns.some((c: any) => c.name === "reference")) {
     await db.exec(`ALTER TABLE tasks ADD COLUMN reference TEXT`);
     console.log("migração: coluna tasks.reference adicionada");
+  }
+
+  const listColumns = await db.all(`PRAGMA table_info(lists)`);
+  if (!listColumns.some((c: any) => c.name === "encrypted")) {
+    await db.exec(`
+      ALTER TABLE lists ADD COLUMN encrypted BOOLEAN DEFAULT 0;
+      ALTER TABLE lists ADD COLUMN encSalt TEXT;
+      ALTER TABLE lists ADD COLUMN encCheck TEXT;
+    `);
+    console.log("migração: colunas lists.encrypted/encSalt/encCheck adicionadas");
   }
 
   const allowedCount = await db.get(`SELECT COUNT(*) as c FROM allowed_users`);
@@ -289,9 +302,11 @@ async function startServer() {
   app.post("/api/lists", authMiddleware, ah(async (req, res) => {
     const list = req.body;
     const id = generateId();
+    // encSalt/encCheck are opaque to the server — a random salt and a blob it
+    // cannot decrypt without the passphrase, which never leaves the browser.
     await db.run(
-      "INSERT INTO lists (id, name, ownerId, color, icon, workspaceId, viewType, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      [id, list.name || "Nova Lista", req.user.uid, list.color || "#000000", list.icon || "list", list.workspaceId || "default", list.viewType || "list", Date.now()]
+      "INSERT INTO lists (id, name, ownerId, color, icon, workspaceId, viewType, createdAt, encrypted, encSalt, encCheck) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, list.name || "Nova Lista", req.user.uid, list.color || "#000000", list.icon || "list", list.workspaceId || "default", list.viewType || "list", Date.now(), list.encrypted ? 1 : 0, list.encSalt || null, list.encCheck || null]
     );
     res.json({ ...list, id, ownerId: req.user.uid });
   }));
