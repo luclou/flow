@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { format } from "date-fns";
 import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
+import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
+import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { Task, Contact, List, Section, Label } from "@/src/types";
 import { updateTask, createTask, subscribeToTasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
@@ -387,7 +388,13 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Crie uma nova tarefa abaixo ou mude de filtro.</p>
           </div>
         ) : (
-          <DragDropContext onDragEnd={handleDragEnd}>
+          // Same tolerant mouse sensor as the board: a list row is a click
+          // target too, so it had the same swallowed-click problem.
+          <DragDropContext
+            onDragEnd={handleDragEnd}
+            enableDefaultSensors={false}
+            sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
+          >
             {groups.map(group => (
               <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
                 {group.name && (

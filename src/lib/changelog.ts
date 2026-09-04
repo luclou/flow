@@ -46,6 +46,21 @@ export const RELEASES: Release[] = [
     date: "2026-09-04",
     entries: [
       {
+        kind: "correção",
+        title: "Clicar num cartão ou numa linha já não falha",
+        body: "Se o rato se mexesse um bocadinho entre carregar e largar — coisa banal num trackpad — o clique era engolido e a tarefa não abria. Dava a sensação de que grande parte do cartão estava morta. A tolerância passou de 5 para 12 pixéis: o clique regista, e arrastar continua a funcionar sem pausa.",
+      },
+      {
+        kind: "correção",
+        title: "A base do cartão no quadro voltou a responder",
+        body: "A faixa de baixo dos cartões do quadro, onde estão a data e a referência, não reagia a cliques em lado nenhum — cerca de um quarto da altura do cartão. Clicar aí abre agora a tarefa, como no resto do cartão.",
+      },
+      {
+        kind: "melhoria",
+        title: "Cartões do quadro mais limpos",
+        body: "Os cartões do quadro deixam de mostrar a descrição da tarefa. A descrição continua no detalhe, ao abrir a tarefa.",
+      },
+      {
         kind: "novo",
         title: "Referência à vista na lista e no quadro",
         body: "A referência de uma tarefa — o assunto do email ou a ligação — deixa de estar escondida no detalhe. Aparece agora na própria linha da lista e no cartão do quadro, discreta: só se mostra quando se passa o rato por cima. No telemóvel, onde não há rato, está sempre visível.",

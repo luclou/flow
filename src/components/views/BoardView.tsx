@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
+import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
+import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight } from "lucide-react";
 import { List, Section, Task, Contact, Label } from "@/src/types";
 import { subscribeToTasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
@@ -283,7 +284,13 @@ export const BoardView = ({ list }: { list: List }) => {
       </section>
       
       <div className="flex-1 overflow-x-auto overflow-y-hidden px-4 md:px-10 pb-10">
-        <DragDropContext onDragEnd={handleDragEnd}>
+        {/* Custom mouse sensor only — keyboard and touch keep the stock ones.
+            See dnd-mouse-sensor.ts for why the built-in mouse sensor is out. */}
+        <DragDropContext
+          onDragEnd={handleDragEnd}
+          enableDefaultSensors={false}
+          sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
+        >
           <div className="flex h-full gap-8 items-start">
             {(() => {
               const { pending: unsectionedPending, done: unsectionedDone } = getTasksForSection(null);
@@ -669,11 +676,10 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
                  )}
                </div>
             </div>
-            {task.description && (
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-2 line-clamp-2 ml-7">{task.description}</div>
-            )}
-
-            <div className="flex items-center justify-between mt-4 ml-7 gap-2" onClick={e => e.stopPropagation()}>
+            {/* No blanket stopPropagation here: it made this whole strip — a
+                quarter of the card's height — dead to clicks that should open
+                the task. The two interactive children stop their own. */}
+            <div className="flex items-center justify-between mt-4 ml-7 gap-2">
                <div className="flex items-center gap-2 min-w-0">
                  {task.dueDate && (
                    <div className={cn("ui-chip flex items-center gap-1 shrink-0", dueChipClass[dueState(task.dueDate, task.status)])}>
@@ -682,7 +688,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
                  )}
                  <TaskReference reference={task.reference} />
                </div>
-               <div>
+               <div onClick={e => e.stopPropagation()}>
                  <DropdownMenu>
                    <DropdownMenuTrigger asChild>
                      <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 text-slate-400 dark:text-slate-500"><MoreHorizontal size={12}/></Button>
