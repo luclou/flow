@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.5.0",
+    date: "2026-09-04",
+    entries: [
+      {
+        kind: "novo",
+        title: "Referência à vista na lista e no quadro",
+        body: "A referência de uma tarefa — o assunto do email ou a ligação — deixa de estar escondida no detalhe. Aparece agora na própria linha da lista e no cartão do quadro, discreta: só se mostra quando se passa o rato por cima. No telemóvel, onde não há rato, está sempre visível.",
+      },
+      {
+        kind: "novo",
+        title: "Clicar na referência abre ou copia",
+        body: "Se a referência for um endereço, clicar abre-o num separador novo do browser. Se for outro texto, como o assunto de um email, clicar copia-o para a área de transferência — pronto a colar na pesquisa do correio. Nomes de ficheiro como \"fatura.pdf\" são tratados como texto, não como endereços.",
+      },
+      {
+        kind: "correção",
+        title: "Copiar a referência já funciona na rede local",
+        body: "O botão de copiar no detalhe da tarefa não fazia nada quando a Flow era aberta pelo endereço da rede local. Passa a funcionar nos dois casos.",
+      },
+    ],
+  },
+  {
     version: "1.4.3",
     date: "2026-09-04",
     entries: [

@@ -8,6 +8,7 @@ import { cn } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
+import { TaskReference } from "../TaskReference";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 
 export const BoardView = ({ list }: { list: List }) => {
@@ -673,12 +674,13 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
             )}
 
             <div className="flex items-center justify-between mt-4 ml-7 gap-2" onClick={e => e.stopPropagation()}>
-               <div className="flex gap-2">
+               <div className="flex items-center gap-2 min-w-0">
                  {task.dueDate && (
-                   <div className={cn("ui-chip flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
+                   <div className={cn("ui-chip flex items-center gap-1 shrink-0", dueChipClass[dueState(task.dueDate, task.status)])}>
                      <CalendarIcon size={10} /> {formatDue(task.dueDate)}
                    </div>
                  )}
+                 <TaskReference reference={task.reference} />
                </div>
                <div>
                  <DropdownMenu>

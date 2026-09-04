@@ -10,6 +10,7 @@ import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "../ui/dropdown-menu";
 import { TaskDetails } from "../TaskDetails";
+import { TaskReference } from "../TaskReference";
 import { DatePicker } from "../ui/date-picker";
 
 interface ListViewProps {
@@ -670,10 +671,11 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
         </div>
         
         {!isExpanded && (
-          // No stopPropagation here any more: nothing in this strip is
-          // interactive since the flag and the assignee button went, and it was
-          // swallowing clicks meant to open the task.
+          // The reference is interactive and stops propagation itself; the rest
+          // of the strip is inert, so this stays without a blanket handler —
+          // one used to live here and swallowed clicks meant to open the task.
           <div className="flex items-center gap-2 flex-shrink-0">
+            <TaskReference reference={task.reference} />
             {task.labels && task.labels.length > 0 && (
               <span className="flex items-center gap-1">
                 {task.labels.slice(0, 3).map(labelId => {

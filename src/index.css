@@ -45,6 +45,28 @@
   @apply text-2xs font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md;
 }
 
+/* A secondary affordance that stays out of the way until you go looking for it:
+   hidden until the enclosing `.group` is hovered. Only pointer devices get the
+   reveal — a touch screen never fires :hover, so hiding by default there would
+   make the element permanently invisible. Keyboard focus reveals it too, or it
+   would be unreachable by tab. */
+@utility ui-hover-reveal {
+  opacity: 1;
+  transition: opacity 150ms ease;
+
+  @media (hover: hover) {
+    opacity: 0;
+
+    .group:hover & {
+      opacity: 1;
+    }
+
+    &:focus-visible {
+      opacity: 1;
+    }
+  }
+}
+
 /* --- Changelog category colours ------------------------------------------
    Slots 1–4 of the dataviz reference categorical palette, in fixed order:
    novo / melhoria / correção / bastidores. A kind's hue never changes and the

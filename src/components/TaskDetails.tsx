@@ -9,7 +9,7 @@ import {
 } from "@/src/components/ui/dropdown-menu";
 import { DatePicker } from "@/src/components/ui/date-picker";
 import { dueState, formatDue } from "@/src/lib/dates";
-import { cn } from "@/src/lib/utils";
+import { cn, copyToClipboard } from "@/src/lib/utils";
 
 interface TaskDetailsProps {
   task: Task;
@@ -74,13 +74,11 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   const copyReference = async () => {
     const value = reference.trim();
     if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch (err) {
-      console.error("Não consegui copiar a referência", err);
-    }
+    // Shared helper: navigator.clipboard is undefined over plain http, which is
+    // how the app is reached on the LAN.
+    if (!(await copyToClipboard(value))) return;
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
   };
 
   const saveDescription = () => {
