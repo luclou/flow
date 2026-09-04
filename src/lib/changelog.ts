@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.1",
+    date: "2026-09-04",
+    entries: [
+      {
+        kind: "correção",
+        title: "Um \"0\" a mais junto ao nome dos espaços",
+        body: "Todos os espaços não cifrados ganharam um \"0\" solto ao lado do nome, na barra lateral, e outro antes do botão \"Filtros\" no quadro — efeito secundário de trazer os espaços cifrados. Já não aparece.",
+      },
+    ],
+  },
+  {
     version: "1.6.0",
     date: "2026-09-04",
     entries: [
