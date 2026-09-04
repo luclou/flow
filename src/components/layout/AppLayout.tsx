@@ -755,7 +755,7 @@ const WorkspaceRow = ({
       >
         <Icon size={16} className={`shrink-0 ${isActive ? "text-slate-900 dark:text-slate-50" : "text-slate-400 dark:text-slate-500"}`} />
         <span className="truncate">{list.name}</span>
-        {list.encrypted && (
+        {!!list.encrypted && (
           <Lock
             size={12}
             className={`ml-auto shrink-0 ${isUnlocked(list.id) ? "text-slate-400 dark:text-slate-500" : "text-amber-500 dark:text-amber-400"}`}

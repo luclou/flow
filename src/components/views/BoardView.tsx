@@ -234,7 +234,7 @@ export const BoardView = ({ list }: { list: List }) => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0 ml-auto">
-          {list.encrypted && (
+          {!!list.encrypted && (
             <Button
               variant="ghost"
               size="sm"

@@ -295,7 +295,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
           twice on screen, inches apart. */}
       <div className="flex items-center mb-6">
         <div className="flex items-center gap-2">
-          {currentList?.encrypted && (
+          {!!currentList?.encrypted && (
             <Button
               variant="ghost"
               size="sm"
