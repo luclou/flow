@@ -1,4 +1,4 @@
-import { List, Task, Section, Label, Contact } from "../types";
+import { List, Task, Section, Label, Contact, Area } from "../types";
 
 const API_URL = "";
 
@@ -221,6 +221,21 @@ export const deleteLabel = async (labelId: string) => {
 
 export const subscribeToLabels = (callback: (labels: Label[]) => void) =>
   createPoller(() => "/api/labels", callback);
+
+export const createArea = async (area: Partial<Area>) => {
+  return mutate(() => fetchApi("/api/areas", { method: "POST", body: JSON.stringify(area) }));
+};
+
+export const updateArea = async (areaId: string, data: Partial<Area>) => {
+  return mutate(() => fetchApi(`/api/areas/${areaId}`, { method: "PUT", body: JSON.stringify(data) }));
+};
+
+export const deleteArea = async (areaId: string) => {
+  return mutate(() => fetchApi(`/api/areas/${areaId}`, { method: "DELETE" }));
+};
+
+export const subscribeToAreas = (callback: (areas: Area[]) => void) =>
+  createPoller(() => "/api/areas", callback);
 
 export const createContact = async (contact: Partial<Contact>) => {
   return mutate(() => fetchApi("/api/contacts", { method: "POST", body: JSON.stringify(contact) }));

@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.0",
+    date: "2026-09-08",
+    entries: [
+      {
+        kind: "novo",
+        title: "Roda de responsabilidade",
+        body: "Uma vista nova, na barra lateral. As fatias são as tuas áreas de trabalho e os anéis são o grau de responsabilidade — quanto mais perto do centro, mais a execução depende de ti. Cada tarefa é um ponto, e vê-se de relance onde está a carga e o que está atrasado. Passa o rato por uma célula para saber quantas tarefas tem, e clica para filtrar a lista ao lado.",
+      },
+      {
+        kind: "novo",
+        title: "Classificar tarefas arrastando",
+        body: "Tudo o que ainda não tem área nem grau fica numa bandeja \"Não classificadas\", ao lado da roda. Arrasta uma tarefa da bandeja para uma célula para a classificar — ou clica na tarefa e depois na célula, se preferires, o que também funciona no telemóvel. Não há nenhuma regra automática a adivinhar por ti: uma tarefa só sai da bandeja quando tu a colocas.",
+      },
+      {
+        kind: "novo",
+        title: "Áreas de trabalho",
+        body: "Uma secção nova para criar as áreas que dividem a roda, cada uma com o seu nome e cor, e a contagem de tarefas que a usam. A ordem em que aparecem é a ordem por que são desenhadas. Apagar uma área nunca apaga tarefas: as que a usavam voltam simplesmente a ficar por classificar.",
+      },
+      {
+        kind: "correção",
+        title: "Arrastar dentro da app já não cria tarefas indesejadas",
+        body: "A Flow cria uma tarefa quando se lhe arrasta um email de fora. Só que qualquer arrastamento largado na janela era tratado como tal — incluindo os que começam dentro da própria app. Passou despercebido até agora porque nenhum arrastamento interno chegava a esse ponto. Já só reage a coisas vindas de fora.",
+      },
+    ],
+  },
+  {
     version: "1.6.3",
     date: "2026-09-08",
     entries: [

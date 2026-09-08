@@ -73,5 +73,33 @@ export interface Task {
   requesterId?: string | null;
   /** Free text: an email subject or a link back to where the task came from. */
   reference?: string | null;
+  /**
+   * Responsibility wheel: which slice (area) and which ring the task sits in.
+   * Both null until the user classifies it by hand — there is deliberately no
+   * rule that fills them in, so anything unclassified stays in the tray.
+   */
+  areaId?: string | null;
+  responsibility?: Responsibility | null;
+}
+
+/** Ring index, from the centre out. 0 is where the work is most yours. */
+export type Responsibility = 0 | 1 | 2 | 3;
+
+export const RESPONSIBILITY_RINGS: { value: Responsibility; name: string }[] = [
+  { value: 0, name: "Executo" },
+  { value: 1, name: "Decido com outros" },
+  { value: 2, name: "Delego" },
+  { value: 3, name: "Acompanho" },
+];
+
+/** A slice of the wheel: an area of work, ordered by `order`. */
+export interface Area {
+  id: string;
+  name: string;
+  /** Hex, from the same palette as labels — the slice fill derives from it. */
+  color: string;
+  ownerId: string;
+  order: number;
+  createdAt: number;
 }
 

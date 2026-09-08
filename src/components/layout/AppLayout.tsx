@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Inbox, Sun, Search, Plus, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock } from "lucide-react";
+import { Inbox, Sun, Search, Plus, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
@@ -128,8 +128,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const navItems = [
     { name: "Entrada", path: "/inbox", icon: Inbox },
     { name: "Hoje", path: "/today", icon: Sun },
+    { name: "Roda", path: "/roda", icon: PieChart },
     { name: "Diretório", path: "/contacts", icon: BookUser },
     { name: "Etiquetas", path: "/labels", icon: Tags },
+    { name: "Áreas", path: "/areas", icon: Shapes },
   ];
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -197,9 +199,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     e.preventDefault();
     setIsDraggingFile(false);
 
+    // A drag that started inside the app is never an incoming email: it is the
+    // wheel's tray handing a task id to a cell, or similar. handleDragOver
+    // already skipped those, but this handler used to reset the flag and carry
+    // on regardless, so a native internal drag still created a junk task named
+    // after whatever it was carrying. It only stayed hidden because the kanban
+    // drags with mouse events and never fires a native drop.
+    const wasInternal = internalDrag.current;
+    internalDrag.current = false;
+    if (wasInternal) return;
+
     // Read everything up front: the browser neuters the DataTransfer the moment
     // this handler awaits, and getData() then returns "".
-    internalDrag.current = false;
     const payload = readDropPayload(e.dataTransfer);
 
     const emls = payload.files.filter(f => /\.eml$/i.test(f.name));

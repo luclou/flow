@@ -109,6 +109,28 @@ async function setupDatabase() {
     console.log("migração: colunas lists.encrypted/encSalt/encCheck adicionadas");
   }
 
+  // Roda de responsabilidade: área (fatia) e grau de responsabilidade (anel).
+  // Ambas nullable — uma tarefa sem elas fica na bandeja "por classificar", e
+  // não há regra automática que as preencha (decisão do utilizador).
+  if (!taskColumns.some((c: any) => c.name === "areaId")) {
+    await db.exec(`
+      ALTER TABLE tasks ADD COLUMN areaId TEXT;
+      ALTER TABLE tasks ADD COLUMN responsibility INTEGER;
+    `);
+    console.log("migração: colunas tasks.areaId/responsibility adicionadas");
+  }
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS areas (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      color TEXT,
+      ownerId TEXT,
+      "order" INTEGER,
+      createdAt INTEGER
+    );
+  `);
+
   const allowedCount = await db.get(`SELECT COUNT(*) as c FROM allowed_users`);
   if (allowedCount.c === 0) {
     await db.run(`INSERT INTO allowed_users (id, email, addedAt) VALUES (?, ?, ?)`, ["default", "luclou@gmail.com", Date.now()]);
@@ -379,8 +401,10 @@ async function startServer() {
     const task = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null]
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      // areaId/responsibility use `?? null`, not `|| null`: responsibility 0
+      // ("Executo") is a legitimate value that `||` would turn into null.
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null]
     );
     res.json({ ...task, id, ownerId: req.user.uid });
   }));
@@ -392,7 +416,7 @@ async function startServer() {
       res.status(404).json({ error: "Not found" }); return;
     }
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -408,6 +432,10 @@ async function startServer() {
         updates.assigneeId !== undefined ? updates.assigneeId : t.assigneeId,
         updates.requesterId !== undefined ? updates.requesterId : t.requesterId,
         updates.reference !== undefined ? updates.reference : t.reference,
+        // `undefined` means "not sent, keep it"; an explicit null means
+        // "unclassify", which is how a task is sent back to the tray.
+        updates.areaId !== undefined ? updates.areaId : t.areaId,
+        updates.responsibility !== undefined ? updates.responsibility : t.responsibility,
         req.params.id,
         req.user.uid
       ]
@@ -434,6 +462,50 @@ async function startServer() {
 
   app.delete("/api/labels/:id", authMiddleware, ah(async (req, res) => {
     await db.run("DELETE FROM labels WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.get("/api/areas", authMiddleware, ah(async (req, res) => {
+    const areas = await db.all(`SELECT * FROM areas WHERE ownerId = ? ORDER BY "order" ASC, name ASC`, [req.user.uid]);
+    res.json(areas);
+  }));
+
+  app.post("/api/areas", authMiddleware, ah(async (req, res) => {
+    const area = req.body;
+    const id = generateId();
+    // Appended at the end: the wheel draws slices in this order, so a new area
+    // must not reshuffle the ones already there.
+    const last = await db.get(`SELECT MAX("order") as m FROM areas WHERE ownerId = ?`, [req.user.uid]);
+    const order = typeof area.order === "number" ? area.order : (last?.m ?? -1) + 1;
+    await db.run(
+      `INSERT INTO areas (id, name, color, ownerId, "order", createdAt) VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, area.name || "Nova área", area.color || "#2563eb", req.user.uid, order, Date.now()]
+    );
+    res.json({ id, name: area.name || "Nova área", color: area.color || "#2563eb", ownerId: req.user.uid, order, createdAt: Date.now() });
+  }));
+
+  app.put("/api/areas/:id", authMiddleware, ah(async (req, res) => {
+    const existing = await db.get("SELECT * FROM areas WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    if (!existing) { res.status(404).json({ error: "Not found" }); return; }
+    const u = req.body;
+    await db.run(
+      `UPDATE areas SET name = ?, color = ?, "order" = ? WHERE id = ? AND ownerId = ?`,
+      [
+        u.name !== undefined ? u.name : existing.name,
+        u.color !== undefined ? u.color : existing.color,
+        u.order !== undefined ? u.order : existing.order,
+        req.params.id,
+        req.user.uid,
+      ]
+    );
+    res.json({ success: true });
+  }));
+
+  app.delete("/api/areas/:id", authMiddleware, ah(async (req, res) => {
+    // Tasks are not deleted with the area — they fall back to unclassified, so
+    // removing an area never loses work.
+    await db.run("UPDATE tasks SET areaId = NULL WHERE areaId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    await db.run("DELETE FROM areas WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
 

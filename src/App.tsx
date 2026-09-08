@@ -8,6 +8,8 @@ import { InboxView } from "./components/views/InboxView";
 import { ListView } from "./components/views/ListView";
 import { ContactsView } from "./components/views/ContactsView";
 import { LabelsView } from "./components/views/LabelsView";
+import { ResponsibilityWheelView } from "./components/views/ResponsibilityWheelView";
+import { AreasView } from "./components/views/AreasView";
 import { SettingsView } from "./components/views/SettingsView";
 import { AdminView } from "./components/views/AdminView";
 import { ChangelogPage } from "./components/ChangelogPage";
@@ -53,6 +55,22 @@ export default function App() {
         element={
           <AppLayout>
             <LabelsView />
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/roda"
+        element={
+          <AppLayout>
+            <ResponsibilityWheelView />
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/areas"
+        element={
+          <AppLayout>
+            <AreasView />
           </AppLayout>
         }
       />
