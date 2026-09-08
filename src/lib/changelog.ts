@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.3",
+    date: "2026-09-08",
+    entries: [
+      {
+        kind: "correção",
+        title: "O brilho das tarefas de hoje estava cortado",
+        body: "No quadro, o brilho dourado só aparecia por cima e por baixo do cartão — dos lados era cortado rente ao rebordo. A coluna do quadro tem barra de deslocamento, e isso recortava o brilho nos lados onde o cartão encosta à margem. A coluna passou a ter folga, e o brilho envolve agora o cartão todo.",
+      },
+      {
+        kind: "melhoria",
+        title: "Cor da prioridade mais visível",
+        body: "O rebordo com a cor da prioridade estava demasiado ténue para se ler de relance. Ficou um tom mais carregado, nas duas vistas e nos dois temas, sem passar a gritar.",
+      },
+    ],
+  },
+  {
     version: "1.6.2",
     date: "2026-09-08",
     entries: [

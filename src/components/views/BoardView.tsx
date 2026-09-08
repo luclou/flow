@@ -356,7 +356,14 @@ export const BoardView = ({ list }: { list: List }) => {
                         ref={provided.innerRef}
                         {...provided.droppableProps}
                         className={cn(
-                          "flex-1 overflow-y-auto pb-2 space-y-4 min-h-[50px]",
+                          // px/pt with matching negative margins: this box
+                          // scrolls, and `overflow-y: auto` forces overflow-x to
+                          // clip too, so a card flush against its edge had the
+                          // whole side of its glow cut off. The inset gives the
+                          // halo room to render inside the clip box without
+                          // moving the column (the 32px gap between columns
+                          // absorbs the bleed).
+                          "flex-1 overflow-y-auto px-5 -mx-5 pt-5 -mt-5 pb-6 space-y-4 min-h-[50px]",
                           snapshot.isDraggingOver && "bg-slate-100/50 dark:bg-slate-800/50 rounded-xl"
                         )}
                       >
@@ -419,7 +426,14 @@ export const BoardView = ({ list }: { list: List }) => {
                                   ref={provided.innerRef}
                                   {...provided.droppableProps}
                                   className={cn(
-                                    "flex-1 overflow-y-auto pb-2 space-y-4 min-h-[50px]",
+                                    // px/pt with matching negative margins: this box
+                          // scrolls, and `overflow-y: auto` forces overflow-x to
+                          // clip too, so a card flush against its edge had the
+                          // whole side of its glow cut off. The inset gives the
+                          // halo room to render inside the clip box without
+                          // moving the column (the 32px gap between columns
+                          // absorbs the bleed).
+                          "flex-1 overflow-y-auto px-5 -mx-5 pt-5 -mt-5 pb-6 space-y-4 min-h-[50px]",
                                     snapshot.isDraggingOver && "bg-slate-100/50 dark:bg-slate-800/50 rounded-xl"
                                   )}
                                 >

@@ -23,9 +23,9 @@ import { dueState } from "@/src/lib/dates";
  * looks unchanged and only a deliberate priority stands out.
  */
 export const priorityBorderClass: Record<number, string> = {
-  1: "border-red-200 hover:border-red-300 dark:border-red-500/30 dark:hover:border-red-500/50",
-  2: "border-orange-200 hover:border-orange-300 dark:border-orange-500/30 dark:hover:border-orange-500/50",
-  3: "border-blue-200 hover:border-blue-300 dark:border-blue-500/30 dark:hover:border-blue-500/50",
+  1: "border-red-300 hover:border-red-400 dark:border-red-500/50 dark:hover:border-red-500/70",
+  2: "border-orange-300 hover:border-orange-400 dark:border-orange-500/50 dark:hover:border-orange-500/70",
+  3: "border-blue-300 hover:border-blue-400 dark:border-blue-500/50 dark:hover:border-blue-500/70",
   4: "border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700",
 };
 
@@ -49,8 +49,8 @@ export const priorityBorder = (priority?: number | null) =>
  * tailwind-merge rather than stacking with it.
  */
 export const todayGlowClass =
-  "shadow-[0_0_8px_0_rgba(245,158,11,0.40),0_0_22px_-4px_rgba(217,119,6,0.35)] " +
-  "dark:shadow-[0_0_10px_0_rgba(251,191,36,0.28),0_0_26px_-4px_rgba(251,191,36,0.22)]";
+  "shadow-[0_0_14px_1px_rgba(245,158,11,0.50),0_0_30px_4px_rgba(217,119,6,0.22)] " +
+  "dark:shadow-[0_0_16px_1px_rgba(251,191,36,0.38),0_0_34px_5px_rgba(251,191,36,0.16)]";
 
 /**
  * Whether a task should glow. `dueState` already reports a finished task as
