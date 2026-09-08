@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
+import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen } from "lucide-react";
 import { List, Section, Task, Contact, Label } from "@/src/types";
 import { subscribeToTasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
@@ -655,7 +656,9 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
             {...dragHandleProps}
             style={draggableProps?.style as React.CSSProperties}
             className={cn(
-              "bg-white p-4 rounded-xl border border-slate-100 shadow-sm group hover:border-blue-200 transition-all cursor-pointer relative dark:bg-slate-900 dark:border-slate-800 dark:hover:border-blue-800/60",
+              "bg-white p-4 rounded-xl border shadow-sm group transition-all cursor-pointer relative dark:bg-slate-900",
+              priorityBorder(task.priority),
+              glowsToday(task.dueDate, task.status) && todayGlowClass,
               isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700"
             )}
             onClick={() => setIsModalOpen(true)}

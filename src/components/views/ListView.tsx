@@ -4,6 +4,7 @@ import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListF
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
+import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { Task, Contact, List, Section, Label } from "@/src/types";
 import { updateTask, createTask, subscribeToTasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
@@ -679,8 +680,13 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
       data-task-card={task.id}
       className={cn(
         "group bg-white dark:bg-slate-900 rounded-xl border shadow-sm transition-all relative overflow-hidden",
+        // Priority tints the edge, "due today" haloes it from outside. Both are
+        // dropped once the task is done, and while it is expanded the blue
+        // editing state takes the edge back.
+        task.status !== "done" && !isExpanded && priorityBorder(task.priority),
+        task.status !== "done" && glowsToday(task.dueDate, task.status) && todayGlowClass,
         isDragging && "shadow-lg ring-2 ring-blue-200 dark:ring-blue-800/60 rotate-[0.4deg]",
-        task.status === "done" ? "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40" : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "border-slate-100 hover:border-blue-200 cursor-pointer dark:border-slate-800 dark:hover:border-blue-800/60")
+        task.status === "done" ? "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40" : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "cursor-pointer")
       )}
       onClick={() => {
         if (!isExpanded) setIsExpanded(true);

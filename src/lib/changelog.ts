@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.6.2",
+    date: "2026-09-08",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "A prioridade vê-se no rebordo da tarefa",
+        body: "O rebordo de cada tarefa passa a ter a cor da sua prioridade — vermelho para urgente, laranja para alta, azul para normal — na lista e no quadro. É um tom suave, que se lê ao correr os olhos por uma coluna sem competir com o nome da tarefa. Tarefas de prioridade baixa, que é o que a maioria é, ficam com o cinzento de sempre: só uma prioridade escolhida de propósito se destaca.",
+      },
+      {
+        kind: "melhoria",
+        title: "As tarefas de hoje brilham",
+        body: "Uma tarefa com data de hoje ganha um brilho dourado à sua volta, nas duas vistas, para saltar à vista no meio das outras. O brilho fica por fora do rebordo, para não tapar a cor da prioridade — uma tarefa urgente para hoje mostra as duas coisas ao mesmo tempo. Assim que a tarefa é concluída, deixa de brilhar.",
+      },
+    ],
+  },
+  {
     version: "1.6.1",
     date: "2026-09-04",
     entries: [
