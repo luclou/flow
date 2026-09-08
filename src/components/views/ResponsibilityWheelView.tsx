@@ -28,6 +28,7 @@ export const ResponsibilityWheelView: React.FC = () => {
 
   const [selected, setSelected] = useState<Cell | null>(null);
   const [hovered, setHovered] = useState<Cell | null>(null);
+  const [hoveredTask, setHoveredTask] = useState<Task | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [dense, setDense] = useState(() => readFlag(DENSE_KEY));
   const [showDone, setShowDone] = useState(() => readFlag(SHOW_DONE_KEY));
@@ -63,12 +64,25 @@ export const ResponsibilityWheelView: React.FC = () => {
 
   const areaName = (id: string | null | undefined) => areas.find((a) => a.id === id)?.name ?? "—";
 
-  const listed = useMemo(() => {
+  /** Grouped by area, in the wheel's own slice order so the list reads the same
+   *  way round as the diagram. Inside a group, most urgent first. */
+  const grouped = useMemo(() => {
     const base = selected
       ? classified.filter((t) => t.areaId === selected.areaId && t.responsibility === selected.ring)
       : classified;
-    return [...base].sort((a, b) => (a.dueDate ?? Infinity) - (b.dueDate ?? Infinity));
-  }, [classified, selected]);
+    const byArea = new Map<string, Task[]>();
+    for (const t of base) {
+      const list = byArea.get(t.areaId!);
+      if (list) list.push(t);
+      else byArea.set(t.areaId!, [t]);
+    }
+    for (const list of byArea.values()) {
+      list.sort((a, b) => (a.dueDate ?? Infinity) - (b.dueDate ?? Infinity));
+    }
+    return areas
+      .filter((a) => byArea.has(a.id))
+      .map((a) => ({ area: a, tasks: byArea.get(a.id)! }));
+  }, [classified, selected, areas]);
 
   const countFor = (cell: Cell) =>
     classified.filter((t) => t.areaId === cell.areaId && t.responsibility === cell.ring).length;
@@ -102,11 +116,17 @@ export const ResponsibilityWheelView: React.FC = () => {
 
   const pickedTask = picked ? visible.find((t) => t.id === picked) : undefined;
 
+  // A dot beats the cell it sits in: if the pointer found a specific task, the
+  // useful thing to say is which one, not how many are around it.
   const statusLine = pickedTask
     ? `"${pickedTask.title}" selecionada — clica numa célula para a alocar.`
-    : hovered
-      ? `${areaName(hovered.areaId)} / ${ringName(hovered.ring)} — ${countFor(hovered)} tarefa${countFor(hovered) === 1 ? "" : "s"}. Clica para filtrar.`
-      : "Passa o rato por uma célula. Arrasta da bandeja para alocar.";
+    : hoveredTask
+      ? `${hoveredTask.title} — ${areaName(hoveredTask.areaId)} / ${ringName(hoveredTask.responsibility as Responsibility)}${
+          hoveredTask.dueDate ? ` · ${formatDue(hoveredTask.dueDate)}` : ""
+        }${hoveredTask.status === "done" ? " · concluída" : ""}`
+      : hovered
+        ? `${areaName(hovered.areaId)} / ${ringName(hovered.ring)} — ${countFor(hovered)} tarefa${countFor(hovered) === 1 ? "" : "s"}. Clica para filtrar.`
+        : "Passa o rato por um ponto para saber que tarefa é, ou por uma célula para a contagem.";
 
   return (
     <div className="p-4 md:p-10 max-w-[1400px] mx-auto">
@@ -144,6 +164,7 @@ export const ResponsibilityWheelView: React.FC = () => {
               selected={selected}
               picked={picked}
               onHoverCell={setHovered}
+              onHoverTask={setHoveredTask}
               onActivateCell={onActivateCell}
               onDropTask={allocate}
             />
@@ -217,11 +238,18 @@ export const ResponsibilityWheelView: React.FC = () => {
               )}
             </div>
 
-            {listed.length === 0 ? (
+            {grouped.length === 0 ? (
               <p className="py-4 text-sm text-slate-400 dark:text-slate-500">Nada aqui.</p>
             ) : (
+              grouped.map(({ area, tasks: areaTasks }) => (
+              <div key={area.id} className="mb-5 last:mb-0">
+                <div className="mb-1 flex items-center gap-2 border-b border-slate-100 pb-1.5 dark:border-slate-800">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: area.color }} />
+                  <span className="ui-eyebrow flex-1 truncate">{area.name}</span>
+                  <span className="text-2xs font-mono text-slate-400 dark:text-slate-500">{areaTasks.length}</span>
+                </div>
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {listed.map((t) => {
+                {areaTasks.map((t) => {
                   const st = dotState(t);
                   const overdue = st === "overdue";
                   return (
@@ -239,8 +267,10 @@ export const ResponsibilityWheelView: React.FC = () => {
                         <div className={cn("truncate text-sm text-slate-900 dark:text-slate-50", st === "done" && "text-slate-400 line-through dark:text-slate-500")}>
                           {t.title}
                         </div>
+                        {/* The area is now the group heading, so the row only
+                            needs the ring. */}
                         <div className="truncate text-2xs font-mono text-slate-400 dark:text-slate-500">
-                          {areaName(t.areaId)} · {ringName(t.responsibility as Responsibility)}
+                          {ringName(t.responsibility as Responsibility)}
                         </div>
                       </div>
                       {t.dueDate && (
@@ -260,6 +290,8 @@ export const ResponsibilityWheelView: React.FC = () => {
                   );
                 })}
               </ul>
+              </div>
+              ))
             )}
           </section>
         </div>

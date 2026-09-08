@@ -63,6 +63,8 @@ interface TaskWheelProps {
   selected: Cell | null;
   picked: string | null;
   onHoverCell: (cell: Cell | null) => void;
+  /** The dot under the pointer, so the status line can name it. */
+  onHoverTask: (task: Task | null) => void;
   onActivateCell: (cell: Cell) => void;
   /** A task id dropped onto a cell. */
   onDropTask: (taskId: string, cell: Cell) => void;
@@ -75,6 +77,7 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
   selected,
   picked,
   onHoverCell,
+  onHoverTask,
   onActivateCell,
   onDropTask,
 }) => {
@@ -194,7 +197,7 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                           cy={y}
                           r={st === "done" ? 5 : 7}
                           className={cn(
-                            "pointer-events-none",
+                            "cursor-pointer",
                             st === "done" && "fill-slate-300 dark:fill-slate-600",
                             st === "today" && "fill-slate-900 dark:fill-slate-100",
                             st === "overdue" && "fill-white dark:fill-slate-950",
@@ -203,7 +206,28 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                           stroke={st === "overdue" ? "#dc2626" : "currentColor"}
                           strokeWidth={st === "overdue" ? 3 : st === "todo" ? 2 : 0}
                           strokeOpacity={st === "overdue" ? 1 : 0.75}
-                        />
+                          // Dots used to be pointer-events:none so the cell got
+                          // the mouse, which left no way to tell which task a
+                          // dot was. They now take the pointer and forward every
+                          // cell behaviour, adding only the identification.
+                          onMouseEnter={() => {
+                            onHoverCell({ areaId: area.id, ring });
+                            onHoverTask(t);
+                          }}
+                          onMouseLeave={() => onHoverTask(null)}
+                          onClick={() => onActivateCell({ areaId: area.id, ring })}
+                          onDragOver={(e) => {
+                            if (picked || e.dataTransfer.types.includes("text/plain")) e.preventDefault();
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const id = e.dataTransfer.getData("text/plain");
+                            if (id) onDropTask(id, { areaId: area.id, ring });
+                          }}
+                        >
+                          <title>{t.title}</title>
+                        </circle>
                       );
                     })
                   )}

@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.7.1",
+    date: "2026-09-08",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Saber que tarefa é cada ponto da roda",
+        body: "Passar o rato por um ponto passa a dizer, na linha de estado por baixo da roda, qual é a tarefa: o nome, a área, o anel e o prazo. Antes só se via a contagem da célula, e não havia maneira de identificar um ponto. Continua a funcionar tudo o resto sobre o ponto — clicar filtra, e largar uma tarefa em cima dele classifica na mesma.",
+      },
+      {
+        kind: "melhoria",
+        title: "Lista da roda agrupada por área",
+        body: "As tarefas já classificadas aparecem agora agrupadas por área, com a cor e a contagem de cada uma, e pela mesma ordem por que as fatias são desenhadas na roda. Dentro de cada área ficam as mais urgentes primeiro. Como a área passou a ser o cabeçalho, cada linha mostra só o anel.",
+      },
+    ],
+  },
+  {
     version: "1.7.0",
     date: "2026-09-08",
     entries: [
