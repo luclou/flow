@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Area, List, RESPONSIBILITY_RINGS, Responsibility, Task } from "@/src/types";
-import { subscribeToAreas, subscribeToLists, subscribeToTasks, updateTask } from "@/src/lib/api";
+import { Area, Contact, List, RESPONSIBILITY_RINGS, Responsibility, Task } from "@/src/types";
+import { subscribeToAreas, subscribeToContacts, subscribeToLists, subscribeToTasks, updateTask } from "@/src/lib/api";
+import { TaskModal } from "@/src/components/TaskModal";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { dueState, formatDue } from "@/src/lib/dates";
@@ -32,12 +33,21 @@ export const ResponsibilityWheelView: React.FC = () => {
   const [picked, setPicked] = useState<string | null>(null);
   const [dense, setDense] = useState(() => readFlag(DENSE_KEY));
   const [showDone, setShowDone] = useState(() => readFlag(SHOW_DONE_KEY));
+  /** The task whose full detail is open. Clicking a dot opens it. */
+  const [modalTask, setModalTask] = useState<Task | null>(null);
+  const [contacts, setContacts] = useState<Contact[]>([]);
 
   // The three subscriptions this view needs. No new pollers beyond areas —
   // tasks and lists are the same ones every other view uses.
   useEffect(() => subscribeToTasks(null, setTasks), []);
   useEffect(() => subscribeToLists(setLists), []);
   useEffect(() => subscribeToAreas(setAreas), []);
+  // Only while the modal needs them: the detail panel shows assignee and
+  // requester, and an idle poller on a Pi 2 is a poller worth not having.
+  useEffect(() => {
+    if (!modalTask) return;
+    return subscribeToContacts(setContacts);
+  }, [modalTask]);
 
   // Titles are shown in the tray, the list and the tooltips, so they must come
   // through the decryption path — never `task.title` raw.
@@ -126,7 +136,7 @@ export const ResponsibilityWheelView: React.FC = () => {
         }${hoveredTask.status === "done" ? " · concluída" : ""}`
       : hovered
         ? `${areaName(hovered.areaId)} / ${ringName(hovered.ring)} — ${countFor(hovered)} tarefa${countFor(hovered) === 1 ? "" : "s"}. Clica para filtrar.`
-        : "Passa o rato por um ponto para saber que tarefa é, ou por uma célula para a contagem.";
+        : "Passa o rato por um ponto para saber que tarefa é, e clica para a abrir. Numa célula, o rato dá a contagem e o clique filtra.";
 
   return (
     <div className="p-4 md:p-10 max-w-[1400px] mx-auto">
@@ -155,8 +165,10 @@ export const ResponsibilityWheelView: React.FC = () => {
       {areas.length === 0 ? (
         <EmptyAreas />
       ) : (
-        <div className="flex flex-wrap gap-10">
-          <section className="min-w-[320px] flex-[1_1_560px]">
+        // The wheel takes the room: rings fill up and dots need space to stay
+        // apart. The list is text and reads fine narrow, so it is capped.
+        <div className="flex flex-wrap gap-8">
+          <section className="min-w-[320px] flex-[3_1_640px]">
             <TaskWheel
               areas={areas}
               tasks={classified}
@@ -166,6 +178,7 @@ export const ResponsibilityWheelView: React.FC = () => {
               onHoverCell={setHovered}
               onHoverTask={setHoveredTask}
               onActivateCell={onActivateCell}
+              onOpenTask={setModalTask}
               onDropTask={allocate}
             />
 
@@ -181,7 +194,7 @@ export const ResponsibilityWheelView: React.FC = () => {
             </div>
           </section>
 
-          <section className="min-w-[300px] flex-[1_1_400px]">
+          <section className="min-w-[280px] max-w-[400px] flex-[1_1_320px]">
             <div className="mb-2 flex items-baseline justify-between gap-3">
               <div className="ui-eyebrow">Não classificadas</div>
               <div className="text-2xs font-mono text-slate-400 dark:text-slate-500">
@@ -263,8 +276,12 @@ export const ResponsibilityWheelView: React.FC = () => {
                           st === "todo" && "border-slate-400 dark:border-slate-500",
                         )}
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className={cn("truncate text-sm text-slate-900 dark:text-slate-50", st === "done" && "text-slate-400 line-through dark:text-slate-500")}>
+                      <button
+                        type="button"
+                        onClick={() => setModalTask(t)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className={cn("truncate text-sm text-slate-900 hover:underline dark:text-slate-50", st === "done" && "text-slate-400 line-through dark:text-slate-500")}>
                           {t.title}
                         </div>
                         {/* The area is now the group heading, so the row only
@@ -272,7 +289,7 @@ export const ResponsibilityWheelView: React.FC = () => {
                         <div className="truncate text-2xs font-mono text-slate-400 dark:text-slate-500">
                           {ringName(t.responsibility as Responsibility)}
                         </div>
-                      </div>
+                      </button>
                       {t.dueDate && (
                         <span className={cn("shrink-0 text-2xs font-mono", overdue ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500")}>
                           {formatDue(t.dueDate)}
@@ -295,6 +312,17 @@ export const ResponsibilityWheelView: React.FC = () => {
             )}
           </section>
         </div>
+      )}
+
+      {/* Resolved by id against the live list, not held as a snapshot, so an
+          edit made inside the modal is reflected rather than going stale. */}
+      {modalTask && (
+        <TaskModal
+          task={displayTasks.find((t) => t.id === modalTask.id) ?? modalTask}
+          contacts={contacts}
+          isOpen
+          onClose={() => setModalTask(null)}
+        />
       )}
     </div>
   );

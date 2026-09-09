@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.8.0",
+    date: "2026-09-09",
+    entries: [
+      {
+        kind: "novo",
+        title: "As fatias da roda mostram a carga de cada área",
+        body: "A largura de cada fatia passa a ser proporcional ao número de tarefas: uma área com metade do trabalho ocupa metade da roda. O nome da área traz agora a percentagem e o total. Uma área sem tarefas não desaparece — fica com uma fatia mínima, para continuar a poder receber tarefas arrastadas.",
+      },
+      {
+        kind: "novo",
+        title: "Abrir a tarefa a partir da roda",
+        body: "Clicar num ponto abre a tarefa completa, com descrição, prazo, etiquetas e tudo o resto — a mesma janela do quadro. Clicar no nome de uma tarefa na lista ao lado faz o mesmo. Se tiveres uma tarefa escolhida na bandeja para classificar, o clique continua a servir para a alocar.",
+      },
+      {
+        kind: "melhoria",
+        title: "Já se percebe o que cada anel significa",
+        body: "Os quatro graus de responsabilidade estavam indicados só por tons mais claros ou mais escuros, o que não se lia. Fica agora um eixo no topo da roda com o nome de cada anel — Executo, Decido com outros, Delego, Acompanho — do mais meu ao menos meu.",
+      },
+      {
+        kind: "melhoria",
+        title: "Roda maior",
+        body: "A roda passa a ocupar bastante mais espaço e a lista lateral encolheu, que é texto e lê-se bem estreito. Com mais área, os pontos das tarefas ficam mais afastados e os anéis com muitas tarefas respiram.",
+      },
+    ],
+  },
+  {
     version: "1.7.1",
     date: "2026-09-08",
     entries: [
