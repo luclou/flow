@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Task, Contact, List, Section, Label } from "@/src/types";
-import { updateTask, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels } from "@/src/lib/api";
+import { Task, Contact, List, Section, Label, Area } from "@/src/types";
+import { updateTask, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TaskDetails } from "@/src/components/TaskDetails";
 import { Button } from "@/src/components/ui/button";
@@ -19,6 +19,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
   const [lists, setLists] = useState<List[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [allLabels, setAllLabels] = useState<Label[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
   const isEditingTitle = useRef(false);
   const { getKey } = useEncryption();
   // Optimistic UI stays plaintext; only what's sent to updateTask is
@@ -33,10 +34,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
     const unsubLists = subscribeToLists(setLists);
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setAllLabels);
+    const unsubAreas = subscribeToAreas(setAreas);
     return () => {
       unsubLists();
       unsubSections();
       unsubLabels();
+      unsubAreas();
     };
   }, [isOpen]);
 
@@ -114,6 +117,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
               lists={lists}
               sections={sections}
               labels={allLabels}
+              areas={areas}
               onPatch={patch}
             />
 

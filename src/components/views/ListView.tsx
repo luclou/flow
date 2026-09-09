@@ -5,8 +5,8 @@ import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
-import { Task, Contact, List, Section, Label } from "@/src/types";
-import { updateTask, createTask, subscribeToTasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels } from "@/src/lib/api";
+import { Task, Contact, List, Section, Label, Area } from "@/src/types";
+import { updateTask, createTask, subscribeToTasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
@@ -31,6 +31,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const [lists, setLists] = useState<List[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [labels, setLabels] = useState<Label[]>([]);
+  // One more 5s poller, for a table of a handful of rows: the expanded row is
+  // the same panel the modal shows, and hiding the wheel fields only here would
+  // make the two disagree.
+  const [areas, setAreas] = useState<Area[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDesc, setNewTaskDesc] = useState("");
   const [newTaskDue, setNewTaskDue] = useState<number | null>(null);
@@ -72,7 +76,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const unsubLists = subscribeToLists(setLists);
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setLabels);
-    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); };
+    const unsubAreas = subscribeToAreas(setAreas);
+    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); };
   }, [listId, filter]);
 
   // Optimistic helpers: reflect changes in the UI immediately instead of
@@ -260,6 +265,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         lists={lists}
         sections={sections}
         labels={labels}
+        areas={areas}
         applyLocal={applyLocal}
         removeLocal={removeLocal}
         dragHandleProps={dragHandleProps}
@@ -610,7 +616,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   );
 };
 
-const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeLocal, dragHandleProps, isDragging }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean }) => {
+const TaskItem = ({ task, contacts, lists, sections, labels, areas, applyLocal, removeLocal, dragHandleProps, isDragging }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -782,6 +788,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, applyLocal, removeL
                 lists={lists}
                 sections={sections}
                 labels={labels}
+                areas={areas}
                 onPatch={patch}
               />
               

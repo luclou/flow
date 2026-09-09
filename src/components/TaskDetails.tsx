@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { AlignLeft, UserPlus, CheckCircle2, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check } from "lucide-react";
-import { Task, Contact, List, Section, Label } from "@/src/types";
+import { AlignLeft, UserPlus, CheckCircle2, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, PieChart, Target } from "lucide-react";
+import { Task, Contact, List, Section, Label, Area, RESPONSIBILITY_RINGS } from "@/src/types";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +17,9 @@ interface TaskDetailsProps {
   lists: List[];
   sections: Section[];
   labels: Label[];
+  /** Wheel areas. Omitted where the caller has no reason to load them; the
+   *  area and responsibility fields are then hidden rather than shown empty. */
+  areas?: Area[];
   /** Persists a change. Callers may apply it optimistically first. */
   onPatch: (patch: Partial<Task>) => void | Promise<unknown>;
 }
@@ -34,7 +37,8 @@ interface TaskDetailsProps {
  */
 const INBOX_SPACE = { id: "inbox", name: "Entrada", viewType: "list" as const };
 
-export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, onPatch }) => {
+export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, onPatch }) => {
+  const currentArea = areas?.find((a) => a.id === task.areaId);
   const [description, setDescription] = useState(task.description || "");
   const [reference, setReference] = useState(task.reference || "");
   const [copied, setCopied] = useState(false);
@@ -194,6 +198,78 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           contacts={contacts}
           onSelect={(id) => onPatch({ requesterId: id })}
         />
+
+        {/* Area and ring travel together on purpose: the wheel only shows a task
+            once it has both, so offering one without the other would let you set
+            an area and see nothing change. */}
+        {areas && areas.length > 0 && (
+          <>
+            <div>
+              <div className="ui-eyebrow mb-2">Área</div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <div className="flex items-center gap-2 cursor-pointer p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors text-sm font-medium text-slate-700 dark:text-slate-300">
+                    {currentArea ? (
+                      <>
+                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: currentArea.color }} />
+                        {currentArea.name}
+                      </>
+                    ) : (
+                      <><PieChart size={14} className="text-slate-400 dark:text-slate-500" /> Sem área</>
+                    )}
+                  </div>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem onClick={() => onPatch({ areaId: null, responsibility: null })}>
+                    <div className="flex items-center justify-between w-full">
+                      <span className="text-slate-500 dark:text-slate-400">Sem área</span>
+                      {!task.areaId && <CheckCircle2 size={14} className="text-blue-500" />}
+                    </div>
+                  </DropdownMenuItem>
+                  {areas.map((a) => (
+                    <DropdownMenuItem key={a.id} onClick={() => onPatch({ areaId: a.id })}>
+                      <div className="flex items-center justify-between w-full gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: a.color }} />
+                          <span className="truncate">{a.name}</span>
+                        </div>
+                        {task.areaId === a.id && <CheckCircle2 size={14} className="text-blue-500 shrink-0" />}
+                      </div>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <div>
+              <div className="ui-eyebrow mb-2">Responsabilidade</div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <div className="flex items-center gap-2 cursor-pointer p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors text-sm font-medium text-slate-700 dark:text-slate-300">
+                    <Target size={14} className="text-slate-400 dark:text-slate-500" />
+                    {task.responsibility != null ? RESPONSIBILITY_RINGS[task.responsibility].name : "Por definir"}
+                  </div>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem onClick={() => onPatch({ responsibility: null })}>
+                    <div className="flex items-center justify-between w-full">
+                      <span className="text-slate-500 dark:text-slate-400">Por definir</span>
+                      {task.responsibility == null && <CheckCircle2 size={14} className="text-blue-500" />}
+                    </div>
+                  </DropdownMenuItem>
+                  {RESPONSIBILITY_RINGS.map((r) => (
+                    <DropdownMenuItem key={r.value} onClick={() => onPatch({ responsibility: r.value })}>
+                      <div className="flex items-center justify-between w-full">
+                        <span>{r.name}</span>
+                        {task.responsibility === r.value && <CheckCircle2 size={14} className="text-blue-500" />}
+                      </div>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </>
+        )}
 
         <div>
           <div className="ui-eyebrow mb-2">Prioridade</div>

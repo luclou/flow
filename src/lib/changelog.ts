@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.9.0",
+    date: "2026-09-09",
+    entries: [
+      {
+        kind: "novo",
+        title: "Área e responsabilidade no detalhe da tarefa",
+        body: "Ao abrir uma tarefa passa a haver dois campos novos: a área e o grau de responsabilidade, ambos alteráveis ali mesmo. Aparecem tanto na janela do quadro como ao expandir uma linha na lista, e não é preciso ir à roda para classificar uma tarefa.",
+      },
+      {
+        kind: "novo",
+        title: "Arrastar pontos dentro da roda",
+        body: "Um ponto já classificado pode ser arrastado para outra célula, mudando a área, o grau de responsabilidade, ou os dois de uma vez. A célula de destino acende-se enquanto arrastas. Largar fora da roda cancela, e um clique sem arrastar continua a abrir a tarefa.",
+      },
+    ],
+  },
+  {
     version: "1.8.0",
     date: "2026-09-09",
     entries: [

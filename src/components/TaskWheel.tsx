@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Area, RESPONSIBILITY_RINGS, Responsibility, Task } from "@/src/types";
 import { dueState } from "@/src/lib/dates";
 import { cn } from "@/src/lib/utils";
@@ -151,12 +151,78 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
     return m;
   }, [byCell]);
 
+  /**
+   * Dragging a dot to re-file it.
+   *
+   * Pointer events rather than HTML5 drag-and-drop: `draggable` is an HTML
+   * attribute and does not work on SVG elements, so the tray's native drag has
+   * no equivalent here. That also means this never reaches AppLayout's
+   * app-wide drop handler, which is the thing that turns a drop into a task.
+   */
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [drag, setDrag] = useState<{ task: Task; from: Cell; over: Cell | null; moved: boolean } | null>(null);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+
+  /** Client pixels → the cell under them, or null when outside the rings. */
+  const cellAt = useCallback(
+    (clientX: number, clientY: number): Cell | null => {
+      const svg = svgRef.current;
+      if (!svg) return null;
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return null;
+      const p = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
+
+      const radius = Math.hypot(p.x, p.y);
+      if (radius < R[0] || radius > R[4]) return null;
+      const ring = R.findIndex((r, i) => i < 4 && radius >= r && radius < R[i + 1]);
+      if (ring < 0) return null;
+
+      let angle = (Math.atan2(p.y, p.x) * 180) / Math.PI + 90;
+      if (angle < 0) angle += 360;
+      const hit = layout.find((l) => angle >= l.a1 && angle < l.a2);
+      if (!hit) return null; // the axis wedge, or a gap
+      return { areaId: hit.area.id, ring: ring as Responsibility };
+    },
+    [layout],
+  );
+
+  useEffect(() => {
+    if (!drag) return;
+    const onMove = (e: MouseEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      setDrag({ ...d, over: cellAt(e.clientX, e.clientY), moved: true });
+    };
+    const onUp = (e: MouseEvent) => {
+      const d = dragRef.current;
+      setDrag(null);
+      if (!d) return;
+      const target = cellAt(e.clientX, e.clientY);
+      // A press that never moved is a click: open the task instead.
+      if (!d.moved) { onOpenTask(d.task); return; }
+      if (!target) return;
+      if (target.areaId === d.from.areaId && target.ring === d.from.ring) return;
+      onDropTask(d.task.id, target);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [drag, cellAt, onDropTask, onOpenTask]);
+
   if (areas.length === 0) return null;
 
   return (
     <svg
+      ref={svgRef}
       viewBox="-470 -430 940 850"
-      className="w-full h-auto overflow-visible text-slate-900 dark:text-slate-100"
+      className={cn(
+        "w-full h-auto overflow-visible text-slate-900 dark:text-slate-100",
+        drag?.moved && "cursor-grabbing select-none",
+      )}
       role="img"
       aria-label="Roda de responsabilidade"
     >
@@ -171,6 +237,8 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
               const cellTasks = byCell.get(cellKey(area.id, ring)) ?? [];
               const n = cellTasks.length;
               const isSelected = selected?.areaId === area.id && selected?.ring === ring;
+              const isDropTarget =
+                !!drag?.moved && drag.over?.areaId === area.id && drag.over?.ring === ring;
 
               const fill = dense ? "currentColor" : area.color;
               const fillOpacity = dense
@@ -186,8 +254,8 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                     fill={fill}
                     fillOpacity={fillOpacity}
                     stroke="currentColor"
-                    strokeOpacity={isSelected ? 0.9 : 0.12}
-                    strokeWidth={isSelected ? 3 : 1}
+                    strokeOpacity={isDropTarget ? 1 : isSelected ? 0.9 : 0.12}
+                    strokeWidth={isDropTarget ? 4 : isSelected ? 3 : 1}
                     className="cursor-pointer transition-opacity duration-150"
                     onMouseEnter={() => onHoverCell({ areaId: area.id, ring })}
                     onMouseLeave={() => onHoverCell(null)}
@@ -232,7 +300,8 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                           cy={y}
                           r={st === "done" ? 5 : 7}
                           className={cn(
-                            "cursor-pointer",
+                            "cursor-grab active:cursor-grabbing",
+                            drag?.moved && drag.task.id === t.id && "opacity-40",
                             st === "done" && "fill-slate-300 dark:fill-slate-600",
                             st === "today" && "fill-slate-900 dark:fill-slate-100",
                             st === "overdue" && "fill-white dark:fill-slate-950",
@@ -247,11 +316,14 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                           }}
                           onMouseLeave={() => onHoverTask(null)}
                           // With a task waiting to be allocated the dot is just
-                          // part of its cell; otherwise it is the task itself.
-                          onClick={(e) => {
+                          // part of its cell. Otherwise pressing it starts a
+                          // drag; the mouseup decides whether that was a move
+                          // to another cell or, if nothing moved, a plain click.
+                          onMouseDown={(e) => {
+                            if (e.button !== 0) return;
                             e.stopPropagation();
-                            if (picked) onActivateCell({ areaId: area.id, ring });
-                            else onOpenTask(t);
+                            if (picked) { onActivateCell({ areaId: area.id, ring }); return; }
+                            setDrag({ task: t, from: { areaId: area.id, ring }, over: null, moved: false });
                           }}
                           onDragOver={(e) => {
                             if (picked || e.dataTransfer.types.includes("text/plain")) e.preventDefault();
