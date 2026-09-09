@@ -120,6 +120,14 @@ async function setupDatabase() {
     console.log("migração: colunas tasks.areaId/responsibility adicionadas");
   }
 
+  // A free-text note under a section's name: what the column is for, a limit,
+  // a convention. Nullable, so existing sections are untouched.
+  const sectionColumns = await db.all(`PRAGMA table_info(sections)`);
+  if (!sectionColumns.some((c: any) => c.name === "description")) {
+    await db.exec(`ALTER TABLE sections ADD COLUMN description TEXT`);
+    console.log("migração: coluna sections.description adicionada");
+  }
+
   await db.exec(`
     CREATE TABLE IF NOT EXISTS areas (
       id TEXT PRIMARY KEY,
@@ -362,17 +370,19 @@ async function startServer() {
     const section = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO sections (id, name, listId, ownerId, \"order\") VALUES (?, ?, ?, ?, ?)",
-      [id, section.name || "Nova Secção", section.listId || "", req.user.uid, section.order || 0]
+      "INSERT INTO sections (id, name, description, listId, ownerId, \"order\") VALUES (?, ?, ?, ?, ?, ?)",
+      [id, section.name || "Nova Secção", section.description ?? null, section.listId || "", req.user.uid, section.order || 0]
     );
     res.json({ ...section, id, ownerId: req.user.uid });
   }));
 
   app.put("/api/sections/:id", authMiddleware, ah(async (req, res) => {
-    const { name, order } = req.body;
+    const { name, order, description } = req.body;
+    // COALESCE keeps a field that was not sent. An empty string is a real value
+    // here — it is how the description gets cleared.
     await db.run(
-      "UPDATE sections SET name = COALESCE(?, name), \"order\" = COALESCE(?, \"order\") WHERE id = ? AND ownerId = ?",
-      [name, order, req.params.id, req.user.uid]
+      "UPDATE sections SET name = COALESCE(?, name), \"order\" = COALESCE(?, \"order\"), description = COALESCE(?, description) WHERE id = ? AND ownerId = ?",
+      [name, order, description, req.params.id, req.user.uid]
     );
     res.json({ success: true });
   }));

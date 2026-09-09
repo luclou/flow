@@ -42,6 +42,28 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.10.0",
+    date: "2026-09-09",
+    entries: [
+      {
+        kind: "novo",
+        title: "Notas em cada secção",
+        body: "Cada secção do quadro passa a poder ter um texto por baixo do nome — para que serve a coluna, um limite de tarefas, uma convenção. Escreve-se no menu da secção, em \"Nome e notas\", que passa a editar as duas coisas de uma vez. Aceita várias linhas, e aparece também na vista de lista.",
+      },
+    ],
+  },
+  {
+    version: "1.9.1",
+    date: "2026-09-09",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Anéis mais largos ao centro",
+        body: "Os quatro anéis tinham todos a mesma espessura, e passam a estreitar do centro para fora. Não é só estética: o anel de dentro tem muito menos perímetro que o de fora, por isso com a mesma espessura ficava com uma fracção do espaço e as tarefas amontoavam-se lá, enquanto sobrava lugar na borda. Agora cada tarefa tem espaço parecido, esteja onde estiver.",
+      },
+    ],
+  },
+  {
     version: "1.9.0",
     date: "2026-09-09",
     entries: [

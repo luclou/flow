@@ -9,8 +9,31 @@ import { cn } from "@/src/lib/utils";
  * is what makes the geometry testable on its own.
  */
 
-/** Ring boundaries, centre outwards. The 40 leaves the middle empty. */
-const R = [40, 111, 182, 253, 324];
+/** Empty hole in the middle, and the outer edge of the last ring. */
+const R_INNER = 40;
+const R_OUTER = 324;
+
+/**
+ * Relative thickness of each ring, centre outwards — wide inside, narrow
+ * outside. Not only for looks: an inner ring has far less circumference than an
+ * outer one, so at equal thickness it holds a fraction of the area and its dots
+ * crowd together while the outside has room to spare. Widening inwards evens
+ * out how much space a task actually gets.
+ */
+const RING_WEIGHTS = [1.35, 1.15, 0.9, 0.6];
+
+/** Ring boundaries, derived from the weights. */
+const R = (() => {
+  const span = R_OUTER - R_INNER;
+  const total = RING_WEIGHTS.reduce((a, b) => a + b, 0);
+  const out = [R_INNER];
+  let acc = R_INNER;
+  for (const w of RING_WEIGHTS) {
+    acc += (span * w) / total;
+    out.push(Math.round(acc));
+  }
+  return out;
+})();
 /** Degrees of breathing room between slices. */
 const GAP = 1.6;
 /**
@@ -289,7 +312,10 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                   ) : (
                     cellTasks.map((t, k) => {
                       const mid = (R[ring] + R[ring + 1]) / 2;
-                      const r = n > 2 ? mid + (k % 2 === 0 ? -11 : 11) : mid;
+                      // Stagger scales with the band: a fixed offset would push
+                      // dots outside the thin outer rings.
+                      const stagger = Math.max(6, (R[ring + 1] - R[ring]) * 0.17);
+                      const r = n > 2 ? mid + (k % 2 === 0 ? -stagger : stagger) : mid;
                       const a = a1 + ((a2 - a1) * (k + 1)) / (n + 1);
                       const [x, y] = pt(r, a);
                       const st = dotState(t);

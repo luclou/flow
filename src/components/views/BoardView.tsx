@@ -138,9 +138,9 @@ export const BoardView = ({ list }: { list: List }) => {
   };
 
   // Group tasks by section with filters and sort
-  const handleRenameSection = (id: string, name: string) => {
-    setSections(prev => prev.map(s => (s.id === id ? { ...s, name } : s)));
-    updateSection(id, { name }).catch(console.error);
+  const handleSaveSection = (id: string, patch: { name?: string; description?: string }) => {
+    setSections(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s)));
+    updateSection(id, patch).catch(console.error);
   };
 
   const handleDeleteSection = async () => {
@@ -416,7 +416,7 @@ export const BoardView = ({ list }: { list: List }) => {
                               section={col}
                               count={colPending.length}
                               dragHandleProps={provided.dragHandleProps}
-                              onRename={(name) => handleRenameSection(col.id, name)}
+                              onSave={(patch) => handleSaveSection(col.id, patch)}
                               onRequestDelete={() => setSectionToDelete(col)}
                             />
 
@@ -532,50 +532,79 @@ const SectionHeader = ({
   section,
   count,
   dragHandleProps,
-  onRename,
+  onSave,
   onRequestDelete,
 }: {
   section: Section;
   count: number;
   dragHandleProps: any;
-  onRename: (name: string) => void;
+  onSave: (patch: { name?: string; description?: string }) => void;
   onRequestDelete: () => void;
 }) => {
-  const [isRenaming, setIsRenaming] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(section.name);
+  const [description, setDescription] = useState(section.description ?? "");
 
   useEffect(() => { setName(section.name); }, [section.name]);
+  useEffect(() => { setDescription(section.description ?? ""); }, [section.description]);
 
   const save = () => {
-    setIsRenaming(false);
-    const next = name.trim();
-    if (next && next !== section.name) onRename(next);
-    else setName(section.name);
+    setIsEditing(false);
+    const nextName = name.trim();
+    const nextDescription = description.trim();
+    if (!nextName) { setName(section.name); return; }
+    // Send only what moved; an empty string is how the note gets cleared.
+    const patch: { name?: string; description?: string } = {};
+    if (nextName !== section.name) patch.name = nextName;
+    if (nextDescription !== (section.description ?? "")) patch.description = nextDescription;
+    if (Object.keys(patch).length) onSave(patch);
   };
 
-  if (isRenaming) {
+  const cancel = () => {
+    setName(section.name);
+    setDescription(section.description ?? "");
+    setIsEditing(false);
+  };
+
+  if (isEditing) {
     return (
-      <div className="mb-2 flex h-6 items-center">
+      <div className="mb-2 space-y-2">
         <input
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
-          onBlur={save}
           onKeyDown={(e) => {
             if (e.key === "Enter") save();
-            if (e.key === "Escape") { setName(section.name); setIsRenaming(false); }
+            if (e.key === "Escape") cancel();
           }}
           aria-label="Nome da secção"
-          className="ui-eyebrow w-full border-b border-slate-300 bg-transparent pb-0.5 text-slate-900 outline-none dark:border-slate-600 dark:text-slate-50"
+          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-900 outline-none focus:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-50 dark:focus:border-blue-800/60"
         />
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter makes a new line here; only Escape and the buttons exit.
+            if (e.key === "Escape") cancel();
+          }}
+          rows={3}
+          placeholder="Notas sobre esta secção..."
+          aria-label="Descrição da secção"
+          className="w-full resize-none rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none placeholder:text-slate-400 focus:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:placeholder:text-slate-500 dark:focus:border-blue-800/60"
+        />
+        <div className="flex items-center gap-2">
+          <Button size="sm" onClick={save} className="h-7 text-xs">Guardar</Button>
+          <Button size="sm" variant="ghost" onClick={cancel} className="h-7 text-xs">Cancelar</Button>
+        </div>
       </div>
     );
   }
 
   return (
-    // The drag handle stays off while renaming, or a click into the field
+    // The drag handle stays off while editing, or a click into the field
     // starts dragging the column instead of placing the caret.
-    <div className="group mb-2 flex h-6 cursor-grab items-center justify-between active:cursor-grabbing" {...dragHandleProps}>
+    <div className="group mb-2 cursor-grab active:cursor-grabbing" {...dragHandleProps}>
+      <div className="flex h-6 items-center justify-between">
       <h3 className="ui-eyebrow truncate">
         {section.name} <span className="ml-1 font-normal opacity-50">({count})</span>
       </h3>
@@ -591,8 +620,8 @@ const SectionHeader = ({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem onClick={() => setIsRenaming(true)}>
-            <Pencil size={14} className="mr-2 text-slate-400 dark:text-slate-500" /> Mudar nome
+          <DropdownMenuItem onClick={() => setIsEditing(true)}>
+            <Pencil size={14} className="mr-2 text-slate-400 dark:text-slate-500" /> Nome e notas
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -603,6 +632,13 @@ const SectionHeader = ({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      </div>
+
+      {section.description && (
+        <p className="mt-0.5 whitespace-pre-wrap text-xs leading-snug text-slate-500 dark:text-slate-400">
+          {section.description}
+        </p>
+      )}
     </div>
   );
 };

@@ -209,12 +209,12 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     if (filter === "today" || currentListSections.length === 0) {
       return [{ id: "all", name: "", tasks: pending }];
     }
-    const out: { id: string; name: string; tasks: Task[] }[] = [];
+    const out: { id: string; name: string; description?: string | null; tasks: Task[] }[] = [];
     const loose = pending.filter(t => !t.sectionId);
     if (loose.length) out.push({ id: "unsectioned", name: "Sem secção", tasks: loose });
     for (const section of [...currentListSections].sort((a, b) => a.order - b.order)) {
       const inSection = pending.filter(t => t.sectionId === section.id);
-      if (inSection.length) out.push({ id: section.id, name: section.name, tasks: inSection });
+      if (inSection.length) out.push({ id: section.id, name: section.name, description: section.description, tasks: inSection });
     }
     return out;
   }, [filteredAndSortedTasks, currentListSections, filter]);
@@ -448,10 +448,19 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             {groups.map(group => (
               <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
                 {group.name && (
-                  <h3 className="ui-eyebrow flex items-center gap-2">
-                    {group.name}
-                    <span className="font-normal opacity-60">{group.tasks.length}</span>
-                  </h3>
+                  <div>
+                    <h3 className="ui-eyebrow flex items-center gap-2">
+                      {group.name}
+                      <span className="font-normal opacity-60">{group.tasks.length}</span>
+                    </h3>
+                    {/* Read-only here: sections are created and edited on the
+                        board, which is where the column controls live. */}
+                    {group.description && (
+                      <p className="mt-1 whitespace-pre-wrap text-xs leading-snug text-slate-500 dark:text-slate-400">
+                        {group.description}
+                      </p>
+                    )}
+                  </div>
                 )}
                 <Droppable droppableId={group.id} type="task">
                   {(provided, snapshot) => (
