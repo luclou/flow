@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Task, Contact, List, Section, Label, Area } from "@/src/types";
-import { updateTask, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
+import { updateTask, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToSubtasks } from "@/src/lib/api";
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TaskDetails } from "@/src/components/TaskDetails";
 import { Button } from "@/src/components/ui/button";
@@ -20,6 +20,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
   const [sections, setSections] = useState<Section[]>([]);
   const [allLabels, setAllLabels] = useState<Label[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
+  const [subtasks, setSubtasks] = useState<Task[]>([]);
   const isEditingTitle = useRef(false);
   const { getKey } = useEncryption();
   // Optimistic UI stays plaintext; only what's sent to updateTask is
@@ -35,7 +36,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setAllLabels);
     const unsubAreas = subscribeToAreas(setAreas);
+    // Scoped to the parent's space, and only while the modal is open.
+    const unsubSubtasks = subscribeToSubtasks(task.listId, (all) =>
+      setSubtasks(all.filter((s) => s.parentId === task.id)));
     return () => {
+      unsubSubtasks();
       unsubLists();
       unsubSections();
       unsubLabels();
@@ -118,6 +123,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
               sections={sections}
               labels={allLabels}
               areas={areas}
+              subtasks={subtasks}
+              onSubtasksChange={setSubtasks}
+              onEncrypt={async (p) => {
+                const key = getKey(task.listId);
+                return key ? encryptTaskFields(p, key) : p;
+              }}
               onPatch={patch}
             />
 

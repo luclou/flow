@@ -6,13 +6,14 @@ import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, u
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { Task, Contact, List, Section, Label, Area } from "@/src/types";
-import { updateTask, createTask, subscribeToTasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
+import { updateTask, createTask, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "../ui/dropdown-menu";
 import { TaskDetails } from "../TaskDetails";
 import { TaskReference } from "../TaskReference";
+import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { DatePicker } from "../ui/date-picker";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
@@ -35,6 +36,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   // the same panel the modal shows, and hiding the wheel fields only here would
   // make the two disagree.
   const [areas, setAreas] = useState<Area[]>([]);
+  const [subtasks, setSubtasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDesc, setNewTaskDesc] = useState("");
   const [newTaskDue, setNewTaskDue] = useState<number | null>(null);
@@ -61,6 +63,14 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     return () => { cancelled = true; };
   }, [tasks, lists, getKey]);
   
+  const [displaySubtasks, setDisplaySubtasks] = useState<Task[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    decryptTasksForDisplay(subtasks, lists, getKey).then((r) => { if (!cancelled) setDisplaySubtasks(r); });
+    return () => { cancelled = true; };
+  }, [subtasks, lists, getKey]);
+  const subtasksByParent = useMemo(() => groupByParent(displaySubtasks), [displaySubtasks]);
+
   // Sort and Filter state
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
   const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
@@ -77,7 +87,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setLabels);
     const unsubAreas = subscribeToAreas(setAreas);
-    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); };
+    const unsubSubtasks = subscribeToSubtasks(filter === "today" ? "today" : listId, setSubtasks);
+    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); unsubSubtasks(); };
   }, [listId, filter]);
 
   // Optimistic helpers: reflect changes in the UI immediately instead of
@@ -266,6 +277,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         sections={sections}
         labels={labels}
         areas={areas}
+        subtasks={subtasksByParent.get(task.id) ?? []}
+        onSubtasksChange={(next) => setSubtasks(prev => [...prev.filter(s => s.parentId !== task.id), ...next])}
         applyLocal={applyLocal}
         removeLocal={removeLocal}
         dragHandleProps={dragHandleProps}
@@ -625,7 +638,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   );
 };
 
-const TaskItem = ({ task, contacts, lists, sections, labels, areas, applyLocal, removeLocal, dragHandleProps, isDragging }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean }) => {
+const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -715,7 +728,9 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, applyLocal, 
             )}
           </button>
           
-          <div className="flex-1 min-w-0 flex items-center" onClick={e => {
+          {/* Column, not row: the subtask hint sits under the title rather than
+              beside it, so a long title still gets the full width. */}
+          <div className="flex-1 min-w-0 flex flex-col justify-center" onClick={e => {
              if (isEditingTitleInline) e.stopPropagation();
           }}>
             {isEditingTitleInline ? (
@@ -745,6 +760,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, applyLocal, 
                 {task.title}
               </div>
             )}
+            {!isExpanded && <SubtaskHint subtasks={subtasks} className="mt-0.5 pr-2" />}
           </div>
         </div>
         
@@ -798,6 +814,12 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, applyLocal, 
                 sections={sections}
                 labels={labels}
                 areas={areas}
+                subtasks={subtasks}
+                onSubtasksChange={onSubtasksChange}
+                onEncrypt={async (p) => {
+                  const key = getKey(task.listId);
+                  return key ? encryptTaskFields(p, key) : p;
+                }}
                 onPatch={patch}
               />
               

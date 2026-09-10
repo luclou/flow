@@ -9,6 +9,7 @@ import {
 } from "@/src/components/ui/dropdown-menu";
 import { DatePicker } from "@/src/components/ui/date-picker";
 import { dueState, formatDue } from "@/src/lib/dates";
+import { SubtaskList } from "@/src/components/SubtaskList";
 import { cn, copyToClipboard } from "@/src/lib/utils";
 
 interface TaskDetailsProps {
@@ -20,6 +21,13 @@ interface TaskDetailsProps {
   /** Wheel areas. Omitted where the caller has no reason to load them; the
    *  area and responsibility fields are then hidden rather than shown empty. */
   areas?: Area[];
+  /** This task's subtasks, already decrypted. Omitted where the caller has not
+   *  loaded them; the block is then hidden rather than shown empty. */
+  subtasks?: Task[];
+  /** Replaces this task's subtasks locally, for optimistic edits. */
+  onSubtasksChange?: (subtasks: Task[]) => void;
+  /** Encrypts a patch when the task sits in a cifrado space. */
+  onEncrypt?: (patch: Partial<Task>) => Promise<Partial<Task>>;
   /** Persists a change. Callers may apply it optimistically first. */
   onPatch: (patch: Partial<Task>) => void | Promise<unknown>;
 }
@@ -37,7 +45,7 @@ interface TaskDetailsProps {
  */
 const INBOX_SPACE = { id: "inbox", name: "Entrada", viewType: "list" as const };
 
-export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, onPatch }) => {
+export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, onEncrypt, onPatch }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
   const [description, setDescription] = useState(task.description || "");
   const [reference, setReference] = useState(task.reference || "");
@@ -139,6 +147,17 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           onFocus={() => { isEditingDescription.current = true; }}
           onBlur={saveDescription}
         />
+
+        {subtasks && onSubtasksChange && (
+          <div className="mt-4">
+            <SubtaskList
+              parent={task}
+              subtasks={subtasks}
+              applyLocal={onSubtasksChange}
+              onEncrypt={onEncrypt}
+            />
+          </div>
+        )}
       </div>
 
       <div className="w-full md:w-56 md:shrink-0 space-y-4">

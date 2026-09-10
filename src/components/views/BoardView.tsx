@@ -4,13 +4,14 @@ import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen } from "lucide-react";
 import { List, Section, Task, Contact, Label } from "@/src/types";
-import { subscribeToTasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
+import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
 import { Button } from "../ui/button";
 import { cn } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
+import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
@@ -19,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 export const BoardView = ({ list }: { list: List }) => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
+  const [subtasks, setSubtasks] = useState<Task[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [labels, setLabels] = useState<Label[]>([]);
   const [newSectionName, setNewSectionName] = useState("");
@@ -43,9 +45,10 @@ export const BoardView = ({ list }: { list: List }) => {
   useEffect(() => {
     const unsubTasks = subscribeToTasks(list.id, setTasks);
     const unsubSections = subscribeToSections(list.id, setSections);
+    const unsubSubtasks = subscribeToSubtasks(list.id, setSubtasks);
     const unsubContacts = subscribeToContacts(setContacts);
     const unsubLabels = subscribeToLabels(setLabels);
-    return () => { unsubTasks(); unsubSections(); unsubContacts(); unsubLabels(); };
+    return () => { unsubTasks(); unsubSections(); unsubSubtasks(); unsubContacts(); unsubLabels(); };
   }, [list.id]);
 
   // See ListView for why this lives in an effect rather than the poller
@@ -59,6 +62,14 @@ export const BoardView = ({ list }: { list: List }) => {
     });
     return () => { cancelled = true; };
   }, [tasks, list, getKey]);
+
+  const [displaySubtasks, setDisplaySubtasks] = useState<Task[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    decryptTasksForDisplay(subtasks, [list], getKey).then((r) => { if (!cancelled) setDisplaySubtasks(r); });
+    return () => { cancelled = true; };
+  }, [subtasks, list, getKey]);
+  const subtasksByParent = useMemo(() => groupByParent(displaySubtasks), [displaySubtasks]);
 
   const createTaskEncrypted = async (payload: Partial<Task>) => {
     const p = encryptKey ? await encryptTaskFields(payload, encryptKey) : payload;
@@ -368,7 +379,7 @@ export const BoardView = ({ list }: { list: List }) => {
                         )}
                       >
                         {unsectionedPending.map((task, index) => (
-                          <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} />
+                          <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} />
                         ))}
                         {provided.placeholder}
                       </div>
@@ -384,6 +395,7 @@ export const BoardView = ({ list }: { list: List }) => {
                     tasks={unsectionedDone}
                     contacts={contacts}
                     labels={labels}
+                    subtasksByParent={subtasksByParent}
                     isExpanded={expandedDone.has("unsectioned")}
                     onToggle={() => toggleDone("unsectioned")}
                   />
@@ -438,7 +450,7 @@ export const BoardView = ({ list }: { list: List }) => {
                                   )}
                                 >
                                   {colPending.map((task, index) => (
-                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} />
+                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} />
                                   ))}
                                   {provided.placeholder}
                                 </div>
@@ -454,6 +466,7 @@ export const BoardView = ({ list }: { list: List }) => {
                               tasks={colDone}
                               contacts={contacts}
                               labels={labels}
+                              subtasksByParent={subtasksByParent}
                               isExpanded={expandedDone.has(col.id)}
                               onToggle={() => toggleDone(col.id)}
                             />
@@ -648,7 +661,7 @@ const SectionHeader = ({
  * but crowd out the pending work above if left inline. Not part of the
  * column's Droppable — they don't reorder or move between columns.
  */
-const DoneSection = ({ columnId, tasks, contacts, labels, isExpanded, onToggle }: { columnId: string, tasks: Task[], contacts: Contact[], labels: Label[], isExpanded: boolean, onToggle: () => void }) => {
+const DoneSection = ({ columnId, tasks, contacts, labels, subtasksByParent, isExpanded, onToggle }: { columnId: string, tasks: Task[], contacts: Contact[], labels: Label[], subtasksByParent: Map<string, Task[]>, isExpanded: boolean, onToggle: () => void }) => {
   if (tasks.length === 0) return null;
   return (
     <div className="mt-1">
@@ -663,7 +676,7 @@ const DoneSection = ({ columnId, tasks, contacts, labels, isExpanded, onToggle }
       {isExpanded && (
         <div className="space-y-4 mt-2">
           {tasks.map((task, index) => (
-            <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled labels={labels} draggable={false} />
+            <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} draggable={false} />
           ))}
         </div>
       )}
@@ -671,7 +684,7 @@ const DoneSection = ({ columnId, tasks, contacts, labels, isExpanded, onToggle }
   );
 };
 
-const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable = true }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], draggable?: boolean }) => {
+const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
@@ -774,6 +787,10 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, draggable =
                  )}
                </div>
             </div>
+
+            {/* Aligned with the title, past the completion circle. */}
+            <SubtaskHint subtasks={subtasks} className="mt-1.5 ml-7" />
+
             {/* No blanket stopPropagation here: it made this whole strip — a
                 quarter of the card's height — dead to clicks that should open
                 the task. The two interactive children stop their own. */}

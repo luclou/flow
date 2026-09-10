@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.11.0",
+    date: "2026-09-10",
+    entries: [
+      {
+        kind: "novo",
+        title: "Subtarefas",
+        body: "Cada tarefa passa a poder ter subtarefas, dentro do seu detalhe: escrevem-se na caixa em baixo, marcam-se com um toque, e arrastam-se pela pega à esquerda para mudar a ordem. Clicar no nome de uma subtarefa permite reescrevê-la. Funciona tanto na janela do quadro como ao expandir uma linha na lista.",
+      },
+      {
+        kind: "novo",
+        title: "O cartão mostra em que subtarefa vai o trabalho",
+        body: "Por baixo do nome da tarefa, o cartão mostra sempre a primeira subtarefa que falta fazer, em texto mais discreto, com a contagem do que já está feito ao lado. Um cartão chamado \"Renovar contrato\" passa a dizer se estás à espera de um orçamento ou de uma assinatura. Quando todas ficam concluídas, mostra-o. Tarefas sem subtarefas ficam exactamente como estavam.",
+      },
+    ],
+  },
+  {
     version: "1.10.0",
     date: "2026-09-09",
     entries: [

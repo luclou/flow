@@ -1,0 +1,236 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
+import { GripVertical, Plus, Trash2 } from "lucide-react";
+import { Task } from "@/src/types";
+import { createTask, deleteTask, updateTask, updateTasksBatch } from "@/src/lib/api";
+import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
+import { cn } from "@/src/lib/utils";
+
+/**
+ * The subtasks of one task, inside its detail panel.
+ *
+ * A subtask is an ordinary task row with `parentId` set, sharing the parent's
+ * listId — the column was already in the schema and unused. The server keeps
+ * the two halves apart (see the `only` param on GET /api/tasks) so a subtask
+ * can never surface as a top-level card.
+ *
+ * Titles are deliberately not encrypted here even inside a cifrado workspace:
+ * the parent's title and description are, and mixing plaintext subtasks under
+ * an encrypted parent would leak exactly the thing the workspace is hiding.
+ * `onEncrypt` is therefore required from callers that have a key.
+ */
+interface SubtaskListProps {
+  parent: Task;
+  /** Already decrypted for display, and belonging to this parent. */
+  subtasks: Task[];
+  /** Applies a change locally so the panel does not wait for the next poll. */
+  applyLocal: (subtasks: Task[]) => void;
+  /** Encrypts title before it crosses the wire, when the space is cifrado. */
+  onEncrypt?: (patch: Partial<Task>) => Promise<Partial<Task>>;
+}
+
+export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, applyLocal, onEncrypt }) => {
+  const [newTitle, setNewTitle] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const ordered = useMemo(
+    () => [...subtasks].sort((a, b) => a.order - b.order),
+    [subtasks],
+  );
+  const doneCount = ordered.filter((s) => s.status === "done").length;
+
+  const encrypt = async (patch: Partial<Task>) => (onEncrypt ? onEncrypt(patch) : patch);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title) return;
+    setNewTitle("");
+    inputRef.current?.focus();
+
+    const order = ordered.length ? ordered[ordered.length - 1].order + 1000 : Date.now();
+    const payload = await encrypt({ title });
+    const created = await createTask({
+      ...payload,
+      parentId: parent.id,
+      // Same space as the parent, so a workspace move or delete takes its
+      // subtasks with it.
+      listId: parent.listId,
+      sectionId: parent.sectionId,
+      order,
+    });
+    applyLocal([
+      ...ordered,
+      {
+        ...(created as Task),
+        id: created.id,
+        title,
+        description: "",
+        status: "pending",
+        priority: 4,
+        parentId: parent.id,
+        listId: parent.listId,
+        sectionId: parent.sectionId,
+        order,
+      } as Task,
+    ]);
+  };
+
+  const toggle = (sub: Task) => {
+    const status = sub.status === "done" ? "pending" : "done";
+    applyLocal(ordered.map((s) => (s.id === sub.id ? { ...s, status } : s)));
+    updateTask(sub.id, { status }).catch(console.error);
+  };
+
+  const rename = async (sub: Task) => {
+    const next = editTitle.trim();
+    setEditingId(null);
+    if (!next || next === sub.title) return;
+    applyLocal(ordered.map((s) => (s.id === sub.id ? { ...s, title: next } : s)));
+    updateTask(sub.id, await encrypt({ title: next })).catch(console.error);
+  };
+
+  const remove = (sub: Task) => {
+    applyLocal(ordered.filter((s) => s.id !== sub.id));
+    deleteTask(sub.id).catch(console.error);
+  };
+
+  const onDragEnd = (result: DropResult) => {
+    const { source, destination } = result;
+    if (!destination || destination.index === source.index) return;
+
+    const next = [...ordered];
+    const [moved] = next.splice(source.index, 1);
+    next.splice(destination.index, 0, moved);
+
+    // Renumber with a wide stride so later single moves can land between two
+    // neighbours without another full pass.
+    const renumbered = next.map((s, i) => ({ ...s, order: (i + 1) * 1000 }));
+    applyLocal(renumbered);
+    updateTasksBatch(renumbered.map((s) => ({ id: s.id, data: { order: s.order } }))).catch(console.error);
+  };
+
+  return (
+    <div>
+      <div className="ui-eyebrow mb-2 flex items-center gap-2">
+        Subtarefas
+        {ordered.length > 0 && (
+          <span className="font-mono font-normal opacity-60">
+            {doneCount}/{ordered.length}
+          </span>
+        )}
+      </div>
+
+      {ordered.length > 0 && (
+        <DragDropContext
+          onDragEnd={onDragEnd}
+          enableDefaultSensors={false}
+          sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
+        >
+          <Droppable droppableId={`subtasks-${parent.id}`} type={`subtask-${parent.id}`}>
+            {(provided) => (
+              <ul ref={provided.innerRef} {...provided.droppableProps} className="mb-2 space-y-0.5">
+                {ordered.map((sub, index) => (
+                  <Draggable key={sub.id} draggableId={sub.id} index={index}>
+                    {(dp, snapshot) => (
+                      <li
+                        ref={dp.innerRef}
+                        {...dp.draggableProps}
+                        style={dp.draggableProps.style as React.CSSProperties}
+                        className={cn(
+                          "group flex items-center gap-1.5 rounded-md px-1 py-1 transition-colors",
+                          snapshot.isDragging ? "bg-white shadow-sm dark:bg-slate-800" : "hover:bg-slate-50 dark:hover:bg-slate-800/60",
+                        )}
+                      >
+                        <span
+                          {...dp.dragHandleProps}
+                          aria-label="Reordenar subtarefa"
+                          className="cursor-grab text-slate-300 opacity-0 transition-opacity group-hover:opacity-100 active:cursor-grabbing dark:text-slate-600"
+                        >
+                          <GripVertical size={13} />
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => toggle(sub)}
+                          aria-label={sub.status === "done" ? "Marcar por fazer" : "Marcar concluída"}
+                          className={cn(
+                            "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+                            sub.status === "done"
+                              ? "border-transparent bg-slate-400 dark:bg-slate-500"
+                              : "border-slate-300 hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400",
+                          )}
+                        >
+                          {sub.status === "done" && (
+                            <svg className="h-1.5 w-1.5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                              <path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" />
+                            </svg>
+                          )}
+                        </button>
+
+                        {editingId === sub.id ? (
+                          <input
+                            autoFocus
+                            value={editTitle}
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            onBlur={() => rename(sub)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") rename(sub);
+                              if (e.key === "Escape") setEditingId(null);
+                            }}
+                            className="min-w-0 flex-1 border-b border-slate-300 bg-transparent text-sm text-slate-900 outline-none dark:border-slate-600 dark:text-slate-50"
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => { setEditingId(sub.id); setEditTitle(sub.title); }}
+                            className={cn(
+                              "min-w-0 flex-1 truncate text-left text-sm",
+                              sub.status === "done"
+                                ? "text-slate-400 line-through dark:text-slate-500"
+                                : "text-slate-700 dark:text-slate-300",
+                            )}
+                          >
+                            {sub.title}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => remove(sub)}
+                          aria-label={`Eliminar subtarefa ${sub.title}`}
+                          className="shrink-0 text-slate-300 opacity-0 transition-opacity hover:text-red-600 group-hover:opacity-100 dark:text-slate-600 dark:hover:text-red-400"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </li>
+                    )}
+                  </Draggable>
+                ))}
+                {provided.placeholder}
+              </ul>
+            )}
+          </Droppable>
+        </DragDropContext>
+      )}
+
+      <form onSubmit={add} className="flex items-center gap-1.5 px-1">
+        <Plus size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
+        <input
+          ref={inputRef}
+          value={newTitle}
+          onChange={(e) => setNewTitle(e.target.value)}
+          placeholder="Adicionar subtarefa"
+          aria-label="Adicionar subtarefa"
+          className="min-w-0 flex-1 bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-50 dark:placeholder:text-slate-500"
+        />
+      </form>
+    </div>
+  );
+};
+
+/** The first subtask still to do — what a card shows under its title. */
+export const nextPendingSubtask = (subtasks: Task[]): Task | undefined =>
+  [...subtasks].sort((a, b) => a.order - b.order).find((s) => s.status !== "done");

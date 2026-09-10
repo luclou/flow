@@ -122,6 +122,8 @@ export const deleteList = async (listId: string) => {
   return mutate(() => fetchApi(`/api/lists/${listId}`, { method: "DELETE" }));
 };
 
+/** Top-level tasks only — the number a person would recognise as "how much is
+ *  in this workspace". Subtasks travel with their parent and are not counted. */
 export const countListTasks = async (listId: string): Promise<number> => {
   const tasks: Task[] = await fetchApi(`/api/tasks?listId=${listId}`);
   return tasks.length;
@@ -140,6 +142,11 @@ export const countListTasks = async (listId: string): Promise<number> => {
 export const deleteListWithContents = async (listId: string, tasksMode: "move" | "delete") => {
   return mutate(async () => {
     const tasks: Task[] = await fetchApi(`/api/tasks?listId=${listId}`);
+    // /api/tasks now returns only top-level rows, so subtasks have to be asked
+    // for separately or they would be left behind in a workspace that no longer
+    // exists — invisible, but still answering the "all tasks" query.
+    const subtasks: Task[] = await fetchApi(`/api/tasks?listId=${listId}&only=subtasks`);
+
     for (const task of tasks) {
       if (tasksMode === "move") {
         await fetchApi(`/api/tasks/${task.id}`, {
@@ -147,7 +154,21 @@ export const deleteListWithContents = async (listId: string, tasksMode: "move" |
           body: JSON.stringify({ listId: "inbox", sectionId: null }),
         });
       } else {
+        // DELETE cascades to this task's subtasks server-side.
         await fetchApi(`/api/tasks/${task.id}`, { method: "DELETE" });
+      }
+    }
+
+    // Subtasks follow their parent to the inbox; on delete, any that outlived
+    // the cascade (a parent already gone) are cleaned up here.
+    for (const sub of subtasks) {
+      if (tasksMode === "move") {
+        await fetchApi(`/api/tasks/${sub.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ listId: "inbox", sectionId: null }),
+        });
+      } else {
+        await fetchApi(`/api/tasks/${sub.id}`, { method: "DELETE" }).catch(() => {});
       }
     }
 
@@ -196,6 +217,14 @@ export const deleteTask = async (taskId: string) => {
 
 export const subscribeToTasks = (listId: string | null, callback: (tasks: Task[]) => void) =>
   createPoller(() => (listId ? `/api/tasks?listId=${listId}` : "/api/tasks"), callback);
+
+/** The subtasks of the same scope. The server splits the two halves so no view
+ *  can accidentally render a subtask as a top-level card. */
+export const subscribeToSubtasks = (listId: string | null, callback: (tasks: Task[]) => void) =>
+  createPoller(
+    () => (listId ? `/api/tasks?listId=${listId}&only=subtasks` : "/api/tasks?only=subtasks"),
+    callback,
+  );
 
 // One epoch bump and one refresh for the whole batch: a drag-reorder can touch
 // many tasks, and wrapping each PUT would fan out a refresh per task.

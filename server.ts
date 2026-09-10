@@ -393,14 +393,21 @@ async function startServer() {
   }));
 
   app.get("/api/tasks", authMiddleware, ah(async (req, res) => {
-    const { listId } = req.query;
+    const { listId, only } = req.query;
+    // Subtasks are ordinary task rows with parentId set. Excluding them here,
+    // rather than in each view, is deliberate: every consumer of /api/tasks
+    // (board, list, hoje, entrada, roda, pesquisa, contagens de etiquetas,
+    // contactos e áreas) would otherwise have to remember to filter, and one
+    // that forgot would show subtasks as top-level cards. `only=subtasks`
+    // asks for the other half.
+    const parentClause = only === "subtasks" ? "AND parentId IS NOT NULL" : "AND parentId IS NULL";
     let tasks;
     if (listId === "today") {
-      tasks = await db.all("SELECT * FROM tasks WHERE ownerId = ? AND status IN ('pending', 'doing')", [req.user.uid]);
+      tasks = await db.all(`SELECT * FROM tasks WHERE ownerId = ? AND status IN ('pending', 'doing') ${parentClause}`, [req.user.uid]);
     } else if (listId) {
-      tasks = await db.all("SELECT * FROM tasks WHERE ownerId = ? AND listId = ?", [req.user.uid, listId]);
+      tasks = await db.all(`SELECT * FROM tasks WHERE ownerId = ? AND listId = ? ${parentClause}`, [req.user.uid, listId]);
     } else {
-      tasks = await db.all("SELECT * FROM tasks WHERE ownerId = ?", [req.user.uid]);
+      tasks = await db.all(`SELECT * FROM tasks WHERE ownerId = ? ${parentClause}`, [req.user.uid]);
     }
     // Parse JSON labels
     tasks = tasks.map(t => ({ ...t, labels: t.labels ? JSON.parse(t.labels) : [] }));
@@ -454,6 +461,10 @@ async function startServer() {
   }));
 
   app.delete("/api/tasks/:id", authMiddleware, ah(async (req, res) => {
+    // Subtasks are rows of their own, so deleting only the parent would leave
+    // them orphaned: invisible everywhere (they are filtered out of the task
+    // lists) but still counted in the database forever.
+    await db.run("DELETE FROM tasks WHERE parentId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     await db.run("DELETE FROM tasks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
