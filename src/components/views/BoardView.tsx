@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
-import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen } from "lucide-react";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2 } from "lucide-react";
 import { List, Section, Task, Contact, Label } from "@/src/types";
 import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
 import { Button } from "../ui/button";
@@ -387,7 +387,7 @@ export const BoardView = ({ list }: { list: List }) => {
                   </Droppable>
 
                   <div className="mt-2">
-                    <AddCardComposer onAdd={(title) => createTaskEncrypted({ title, listId: list.id, sectionId: null })} />
+                    <AddCardComposer onAdd={(title, reference) => createTaskEncrypted({ title, reference, listId: list.id, sectionId: null })} />
                   </div>
 
                   <DoneSection
@@ -458,7 +458,7 @@ export const BoardView = ({ list }: { list: List }) => {
                             </Droppable>
 
                             <div className="mt-2 text-left">
-                              <AddCardComposer onAdd={(title) => createTaskEncrypted({ title, listId: list.id, sectionId: col.id })} />
+                              <AddCardComposer onAdd={(title, reference) => createTaskEncrypted({ title, reference, listId: list.id, sectionId: col.id })} />
                             </div>
 
                             <DoneSection
@@ -844,12 +844,13 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
  * Inline "add card" control for a kanban column. Stays open after Enter so a
  * column can be filled in one pass.
  */
-const AddCardComposer = ({ onAdd }: { onAdd: (title: string) => void }) => {
+const AddCardComposer = ({ onAdd }: { onAdd: (title: string, reference: string) => void }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [title, setTitle] = useState("");
+  const [reference, setReference] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
 
-  const cancel = () => { setIsAdding(false); setTitle(""); };
+  const cancel = () => { setIsAdding(false); setTitle(""); setReference(""); };
 
   // With text typed, blur alone no longer closed the composer and there was no
   // way out: clicking away did nothing and there was no cancel button.
@@ -872,8 +873,9 @@ const AddCardComposer = ({ onAdd }: { onAdd: (title: string) => void }) => {
     e.preventDefault();
     const next = title.trim();
     if (!next) return;
-    onAdd(next);
+    onAdd(next, reference.trim());
     setTitle("");
+    setReference("");
   };
 
   if (!isAdding) {
@@ -903,6 +905,20 @@ const AddCardComposer = ({ onAdd }: { onAdd: (title: string) => void }) => {
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Nome da tarefa"
           className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm font-normal leading-normal placeholder-slate-400 text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
+        />
+      </div>
+
+      {/* Open from the start, like the list composer: the reference is what
+          links the task back to where it came from, and it is worth writing
+          while that is still in mind. */}
+      <div className="mt-2 ml-[26px] flex items-center gap-1.5">
+        <Link2 size={11} className="shrink-0 text-slate-400 dark:text-slate-500" />
+        <input
+          value={reference}
+          onChange={(e) => setReference(e.target.value)}
+          placeholder="Referência"
+          aria-label="Referência da nova tarefa"
+          className="min-w-0 flex-1 bg-transparent text-xs text-slate-600 outline-none placeholder:text-slate-400 dark:text-slate-300 dark:placeholder:text-slate-500"
         />
       </div>
       <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">

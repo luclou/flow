@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.11.1",
+    date: "2026-09-10",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Referência à mão ao criar uma tarefa",
+        body: "Ao criar uma tarefa, o campo da referência aparece já aberto e pronto a escrever, nas duas vistas. Na lista estava escondido atrás de um botão que era preciso descobrir e clicar; no quadro não existia de todo, e só se podia preencher depois de abrir a tarefa. O foco continua no nome, para quem só quer escrever e carregar em Enter.",
+      },
+    ],
+  },
+  {
     version: "1.11.0",
     date: "2026-09-10",
     entries: [

@@ -42,7 +42,6 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const [newTaskDue, setNewTaskDue] = useState<number | null>(null);
   const [newTaskLabels, setNewTaskLabels] = useState<string[]>([]);
   const [newTaskReference, setNewTaskReference] = useState("");
-  const [showReferenceInput, setShowReferenceInput] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -118,7 +117,6 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     setNewTaskDue(null);
     setNewTaskLabels([]);
     setNewTaskReference("");
-    setShowReferenceInput(false);
   };
 
   const handleAddTask = async (e: React.FormEvent) => {
@@ -533,27 +531,20 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                 <CalendarIcon size={10} /> {newTaskDue ? format(newTaskDue, "dd MMM") : "Data"}
               </button>
             </DatePicker>
-            {showReferenceInput ? (
+            {/* Always open, never behind a chip: the reference is what links a
+                task back to the email it came from, and it is worth writing at
+                the moment the task is created, not after hunting for a button.
+                No autoFocus — the title keeps the caret. */}
+            <label className="ui-chip flex items-center gap-1 border border-slate-200 text-slate-500 focus-within:border-blue-300 dark:border-slate-800 dark:text-slate-400 dark:focus-within:border-blue-800/60">
+              <Link2 size={10} className="shrink-0" />
               <input
-                autoFocus
-                className="ui-chip w-32 border border-slate-200 bg-white text-slate-600 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="w-28 bg-transparent text-slate-700 outline-none placeholder:text-slate-400 dark:text-slate-200 dark:placeholder:text-slate-500"
                 placeholder="Referência"
+                aria-label="Referência da nova tarefa"
                 value={newTaskReference}
                 onChange={(e) => setNewTaskReference(e.target.value)}
-                onBlur={() => { if (!newTaskReference.trim()) setShowReferenceInput(false); }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
-                }}
               />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowReferenceInput(true)}
-                className="ui-chip border border-slate-200 text-slate-500 flex items-center gap-1 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800"
-              >
-                <Link2 size={10} /> {newTaskReference.trim() || "Referência"}
-              </button>
-            )}
+            </label>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="ui-chip bg-slate-100 text-slate-500 flex items-center gap-1 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700">
