@@ -26,14 +26,10 @@ export const BoardView = ({ list }: { list: List }) => {
   const [newSectionName, setNewSectionName] = useState("");
   const [isAddingSection, setIsAddingSection] = useState(false);
   const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
-  const [expandedDone, setExpandedDone] = useState<Set<string>>(new Set());
-  const toggleDone = (columnId: string) => {
-    setExpandedDone(prev => {
-      const next = new Set(prev);
-      if (next.has(columnId)) next.delete(columnId); else next.add(columnId);
-      return next;
-    });
-  };
+  // One drawer for the whole board, not one per column: completed work spread
+  // across five columns is five places to look and five counts to read, for
+  // something nobody is looking for.
+  const [doneOpen, setDoneOpen] = useState(false);
 
   // Filters
   const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
@@ -389,16 +385,6 @@ export const BoardView = ({ list }: { list: List }) => {
                   <div className="mt-2">
                     <AddCardComposer onAdd={(title, reference) => createTaskEncrypted({ title, reference, listId: list.id, sectionId: null })} />
                   </div>
-
-                  <DoneSection
-                    columnId="unsectioned"
-                    tasks={unsectionedDone}
-                    contacts={contacts}
-                    labels={labels}
-                    subtasksByParent={subtasksByParent}
-                    isExpanded={expandedDone.has("unsectioned")}
-                    onToggle={() => toggleDone("unsectioned")}
-                  />
                 </div>
               );
             })()}
@@ -460,16 +446,6 @@ export const BoardView = ({ list }: { list: List }) => {
                             <div className="mt-2 text-left">
                               <AddCardComposer onAdd={(title, reference) => createTaskEncrypted({ title, reference, listId: list.id, sectionId: col.id })} />
                             </div>
-
-                            <DoneSection
-                              columnId={col.id}
-                              tasks={colDone}
-                              contacts={contacts}
-                              labels={labels}
-                              subtasksByParent={subtasksByParent}
-                              isExpanded={expandedDone.has(col.id)}
-                              onToggle={() => toggleDone(col.id)}
-                            />
                           </div>
                         )}
                       </Draggable>
@@ -510,6 +486,13 @@ export const BoardView = ({ list }: { list: List }) => {
           </div>
         </DragDropContext>
       </div>
+
+      <BoardDoneDrawer
+        tasks={displayTasks.filter(t => t.status === "done").sort((a, b) => b.updatedAt - a.updatedAt)}
+        sections={sections}
+        isOpen={doneOpen}
+        onToggle={() => setDoneOpen(v => !v)}
+      />
 
       <Dialog open={!!sectionToDelete} onOpenChange={(open) => !open && setSectionToDelete(null)}>
         <DialogContent className="sm:max-w-[420px]">
@@ -657,28 +640,79 @@ const SectionHeader = ({
 };
 
 /**
- * A column's completed tasks, collapsed by default: they're kept for record
- * but crowd out the pending work above if left inline. Not part of the
- * column's Droppable — they don't reorder or move between columns.
+ * Every completed task on the board, gathered into one collapsed drawer at the
+ * foot of it.
+ *
+ * They used to sit in a "Concluídas" fold inside each column, which scattered
+ * finished work across as many places as there were columns — several counts to
+ * read and several folds to open, for the one thing nobody is looking for.
+ *
+ * Rows, not cards: a card carries priority colour, dates, labels and the
+ * subtask hint, all of which stop mattering once the work is done, and it would
+ * give a finished task more presence than a pending one. What is kept is what
+ * you would actually want when scanning back — the title, which column it came
+ * from, and when it was finished — plus the circle, so a task completed by
+ * accident is one click from coming back.
  */
-const DoneSection = ({ columnId, tasks, contacts, labels, subtasksByParent, isExpanded, onToggle }: { columnId: string, tasks: Task[], contacts: Contact[], labels: Label[], subtasksByParent: Map<string, Task[]>, isExpanded: boolean, onToggle: () => void }) => {
+const BoardDoneDrawer = ({
+  tasks,
+  sections,
+  isOpen,
+  onToggle,
+}: {
+  tasks: Task[];
+  sections: Section[];
+  isOpen: boolean;
+  onToggle: () => void;
+}) => {
   if (tasks.length === 0) return null;
+
+  const sectionName = (id: string | null) =>
+    id ? sections.find((s) => s.id === id)?.name ?? "Sem secção" : "Sem secção";
+
   return (
-    <div className="mt-1">
+    <div className="shrink-0 border-t border-slate-100 px-4 md:px-10 dark:border-slate-800">
       <button
         onClick={onToggle}
-        className="ui-eyebrow flex items-center gap-1.5 hover:text-slate-600 dark:hover:text-slate-300"
+        aria-expanded={isOpen}
+        className="ui-eyebrow flex w-full items-center gap-1.5 py-3 hover:text-slate-600 dark:hover:text-slate-300"
       >
-        <ChevronRight size={12} className={cn("transition-transform", isExpanded && "rotate-90")} />
+        <ChevronRight size={12} className={cn("transition-transform", isOpen && "rotate-90")} />
         Concluídas
         <span className="font-normal opacity-60">{tasks.length}</span>
       </button>
-      {isExpanded && (
-        <div className="space-y-4 mt-2">
-          {tasks.map((task, index) => (
-            <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} draggable={false} />
+
+      {isOpen && (
+        <ul className="max-h-64 overflow-y-auto pb-4">
+          {tasks.map((task) => (
+            <li
+              key={task.id}
+              className="group flex items-center gap-2.5 border-b border-slate-50 py-1.5 last:border-0 dark:border-slate-800/60"
+            >
+              <button
+                onClick={() => updateTask(task.id, { status: "pending" })}
+                aria-label={`Marcar "${task.title}" como por fazer`}
+                title="Marcar como por fazer"
+                className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-slate-300 transition-colors hover:bg-slate-400 dark:bg-slate-600 dark:hover:bg-slate-500"
+              >
+                <svg className="h-1.5 w-1.5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" />
+                </svg>
+              </button>
+
+              <span className="min-w-0 flex-1 truncate text-sm text-slate-400 line-through dark:text-slate-500">
+                {task.title}
+              </span>
+
+              <span className="hidden shrink-0 text-2xs font-mono text-slate-400 sm:block dark:text-slate-500">
+                {sectionName(task.sectionId)}
+              </span>
+              <span className="w-16 shrink-0 text-right text-2xs font-mono text-slate-300 dark:text-slate-600">
+                {formatDue(task.updatedAt)}
+              </span>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

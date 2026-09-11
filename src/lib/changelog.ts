@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.12.0",
+    date: "2026-09-11",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Concluídas todas no mesmo sítio, no quadro",
+        body: "As tarefas concluídas tinham uma dobra \"Concluídas\" dentro de cada coluna, o que espalhava o trabalho terminado por tantos sítios quantas as colunas. Passam a estar reunidas numa única gaveta fechada no fundo do quadro. As colunas ficam só com o que falta fazer.",
+      },
+      {
+        kind: "melhoria",
+        title: "Concluídas em linha, não em cartão",
+        body: "Dentro da gaveta, cada tarefa concluída é uma linha discreta com o nome riscado, a coluna de onde veio e quando foi feita — em vez de um cartão completo com cor de prioridade, datas e etiquetas, que dava a uma tarefa terminada mais presença do que a uma por fazer. Clicar no círculo devolve-a à sua coluna.",
+      },
+    ],
+  },
+  {
     version: "1.11.1",
     date: "2026-09-10",
     entries: [
