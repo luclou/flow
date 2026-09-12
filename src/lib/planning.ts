@@ -1,0 +1,103 @@
+import { Task } from "@/src/types";
+
+/**
+ * Modo Planeamento vs Modo Execução.
+ *
+ * A ideia é separar o que foi posto no dia de propósito, numa revisão, do que
+ * foi acrescentado a reagir ao que apareceu. A app não julga o resultado: só
+ * mostra os dois números lado a lado.
+ *
+ * O modelo guarda três coisas no momento em que uma tarefa recebe uma data:
+ *
+ *   planned    — entrou em modo Planeamento (true) ou Execução (false)
+ *   plannedFor — o DIA a que foi atribuída, à meia-noite
+ *   plannedAt  — o instante, só para auditoria
+ *
+ * `plannedFor` guarda o dia de destino e não o dia da classificação, e é isso
+ * que faz as duas exigências do desenho encaixarem ao mesmo tempo:
+ *
+ *   - uma tarefa planeada ontem e não concluída tem plannedFor = ontem, logo
+ *     não entra no plano de hoje (continua visível, como vinda de outro dia);
+ *   - uma tarefa marcada em modo Planeamento para sexta tem plannedFor =
+ *     sexta, logo entra no plano de sexta quando sexta chegar — o que não
+ *     aconteceria se guardássemos apenas o instante da classificação.
+ *
+ * A classificação é feita uma vez, quando a data é atribuída, e nunca é
+ * recalculada: mudar de modo mais tarde não reescreve o passado.
+ */
+
+export type PlanningMode = "planning" | "execution";
+
+/** Meia-noite do dia de um instante, na hora local. */
+export const startOfDay = (ms: number): number => new Date(ms).setHours(0, 0, 0, 0);
+
+export const todayStart = (): number => startOfDay(Date.now());
+
+/**
+ * Os campos a gravar quando uma tarefa recebe (ou perde) uma data.
+ * Limpar a data limpa a classificação: sem data, não pertence a plano nenhum.
+ */
+export const classifyDue = (
+  dueDate: number | null,
+  mode: PlanningMode,
+): Pick<Task, "dueDate" | "planned" | "plannedFor" | "plannedAt"> =>
+  dueDate == null
+    ? { dueDate: null, planned: null, plannedFor: null, plannedAt: null }
+    : {
+        dueDate,
+        planned: mode === "planning",
+        plannedFor: startOfDay(dueDate),
+        plannedAt: Date.now(),
+      };
+
+/**
+ * Tarefas criadas antes deste sistema existir não têm classificação. Contam
+ * como planeadas, para não penalizar dados antigos, e o dia a que pertencem
+ * deriva da própria data de conclusão.
+ */
+export const effectivePlanning = (task: Task): { planned: boolean; plannedFor: number | null } => {
+  if (task.planned != null && task.plannedFor != null) {
+    return { planned: !!task.planned, plannedFor: task.plannedFor };
+  }
+  return { planned: true, plannedFor: task.dueDate == null ? null : startOfDay(task.dueDate) };
+};
+
+export type DayBucket = "plan" | "extra" | "other";
+
+/**
+ * Onde uma tarefa cai no dia `day`. Só pertence ao dia quem tem `plannedFor`
+ * exactamente igual a ele: "other" é tudo o resto — sem data, de dias
+ * anteriores, ou planeado para mais tarde.
+ *
+ * A igualdade estrita importa. Com `plannedFor >= day` uma tarefa marcada em
+ * modo Planeamento para sexta entrava no plano de hoje, e o resumo do
+ * cabeçalho contava-a (dizia 1/4 onde a vista, que filtra por data antes de
+ * agrupar, dizia 1/3).
+ */
+export const dayBucket = (task: Task, day: number = todayStart()): DayBucket => {
+  const { planned, plannedFor } = effectivePlanning(task);
+  if (plannedFor !== day) return "other";
+  return planned ? "plan" : "extra";
+};
+
+export interface DayProgress {
+  planDone: number;
+  planTotal: number;
+  extraDone: number;
+  extraTotal: number;
+}
+
+export const dayProgress = (tasks: Task[], day: number = todayStart()): DayProgress => {
+  const p: DayProgress = { planDone: 0, planTotal: 0, extraDone: 0, extraTotal: 0 };
+  for (const t of tasks) {
+    const bucket = dayBucket(t, day);
+    if (bucket === "plan") {
+      p.planTotal++;
+      if (t.status === "done") p.planDone++;
+    } else if (bucket === "extra") {
+      p.extraTotal++;
+      if (t.status === "done") p.extraDone++;
+    }
+  }
+  return p;
+};

@@ -216,7 +216,12 @@ export const deleteTask = async (taskId: string) => {
 };
 
 export const subscribeToTasks = (listId: string | null, callback: (tasks: Task[]) => void) =>
-  createPoller(() => (listId ? `/api/tasks?listId=${listId}` : "/api/tasks"), callback);
+  createPoller(() => {
+    // A URL é recalculada a cada ciclo, pelo que atravessar a meia-noite passa
+    // a pedir o dia novo sem precisar de remontar a subscrição.
+    if (listId === "today") return `/api/tasks?listId=today&dayStart=${new Date().setHours(0, 0, 0, 0)}`;
+    return listId ? `/api/tasks?listId=${listId}` : "/api/tasks";
+  }, callback);
 
 /** The subtasks of the same scope. The server splits the two halves so no view
  *  can accidentally render a subtask as a top-level card. */

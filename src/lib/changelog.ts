@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.13.0",
+    date: "2026-09-12",
+    entries: [
+      {
+        kind: "novo",
+        title: "Modo Planeamento e modo Execução",
+        body: "Há agora um interruptor no topo, visível em todos os ecrãs. Em Planeamento, tudo o que marcares para hoje entra no plano do dia; em Execução, que é o modo normal, entra como extra. Podes voltar ao Planeamento quantas vezes quiseres — replanear a meio da tarde conta como plano. A classificação é feita no momento em que a tarefa recebe a data e nunca é reescrita depois, por isso mudar de modo não mexe no que já passou.",
+      },
+      {
+        kind: "novo",
+        title: "A vista Hoje separa o plano do que apareceu",
+        body: "Três grupos: \"Plano de hoje\", \"Adicionadas hoje\" e \"De dias anteriores\". O plano mostra o progresso em pontos cheios e vazios, e as extra concluídas aparecem à parte — dois números, nunca um só. Um plano não cumprido é apresentado sem vermelho e sem palavras de juízo: é informação, não avaliação.",
+      },
+      {
+        kind: "melhoria",
+        title: "O plano de hoje não herda o de ontem",
+        body: "Uma tarefa planeada ontem e não concluída continua à vista, em \"De dias anteriores\", mas não entra no plano de hoje. E uma tarefa que marques hoje, em Planeamento, para sexta-feira, aparece no plano de sexta quando o dia chegar. Tarefas que já tinham data antes disto existir contam como planeadas.",
+      },
+      {
+        kind: "melhoria",
+        title: "Sem brilho dourado na vista Hoje",
+        body: "O brilho que marca as tarefas de hoje estava em todas as linhas da vista Hoje — onde tudo é de hoje —, e um sinal que se aplica a tudo deixa de ser sinal. Sai dessa vista, e continua nas outras a marcar o que é para hoje.",
+      },
+    ],
+  },
+  {
     version: "1.12.2",
     date: "2026-09-12",
     entries: [

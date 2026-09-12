@@ -9,6 +9,8 @@ import {
 } from "@/src/components/ui/dropdown-menu";
 import { DatePicker } from "@/src/components/ui/date-picker";
 import { dueState, formatDue } from "@/src/lib/dates";
+import { classifyDue } from "@/src/lib/planning";
+import { usePlanning } from "@/src/lib/planning-provider";
 import { SubtaskList } from "@/src/components/SubtaskList";
 import { cn, copyToClipboard } from "@/src/lib/utils";
 
@@ -48,6 +50,7 @@ const INBOX_SPACE = { id: "inbox", name: "Entrada", viewType: "list" as const };
 export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, onEncrypt, onPatch }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
   const [description, setDescription] = useState(task.description || "");
+  const { mode } = usePlanning();
   const [reference, setReference] = useState(task.reference || "");
   const [copied, setCopied] = useState(false);
   const isEditingDescription = useRef(false);
@@ -313,7 +316,9 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
 
         <div>
           <div className="ui-eyebrow mb-2">Data</div>
-          <DatePicker value={task.dueDate} onChange={(dueDate) => onPatch({ dueDate })}>
+          {/* A data nunca é gravada sozinha: leva com ela a classificação do modo
+              activo neste instante — ver src/lib/planning.ts. */}
+          <DatePicker value={task.dueDate} onChange={(dueDate) => onPatch(classifyDue(dueDate, mode))}>
             <button
               type="button"
               className="flex items-center gap-2 p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors text-left"

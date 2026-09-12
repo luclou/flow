@@ -83,6 +83,14 @@ export interface Task {
    */
   areaId?: string | null;
   responsibility?: Responsibility | null;
+  /**
+   * Modo Planeamento vs Execução — ver src/lib/planning.ts. Definidos no
+   * momento em que a tarefa recebe uma data e nunca recalculados.
+   */
+  planned?: boolean | null;
+  /** O dia a que a tarefa foi atribuída, à meia-noite. */
+  plannedFor?: number | null;
+  plannedAt?: number | null;
 }
 
 /** Ring index, from the centre out. 0 is where the work is most yours. */

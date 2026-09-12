@@ -5,11 +5,13 @@ import { SearchPalette } from "../SearchPalette";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
 import { useAuth } from "@/src/lib/auth-provider";
-import { subscribeToLists, createContact, createTask, getContactByEmail, createList, updateList, countListTasks, deleteListWithContents } from "@/src/lib/api";
+import { subscribeToLists, subscribeToTasks, createContact, createTask, getContactByEmail, createList, updateList, countListTasks, deleteListWithContents } from "@/src/lib/api";
 import PostalMime from "postal-mime";
-import { List } from "@/src/types";
+import { List, Task } from "@/src/types";
 import { Button } from "../ui/button";
 import { Logo } from "../ui/logo";
+import { PlanningModeToggle, PlanSummary } from "../PlanningBar";
+import { dayProgress } from "@/src/lib/planning";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -29,6 +31,11 @@ interface AppLayoutProps {
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const [lists, setLists] = useState<List[]>([]);
+  // O resumo do dia vive no cabeçalho, que está montado em todos os ecrãs, por
+  // isso custa um poller permanente. É o preço de ter o indicador sempre à
+  // vista, que é o requisito; a resposta é pequena (as pendentes mais as
+  // concluídas de hoje).
+  const [todayTasks, setTodayTasks] = useState<Task[]>([]);
   const { user, isAdmin, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const location = useLocation();
@@ -110,6 +117,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   useEffect(() => {
     if (user) {
       return subscribeToLists(setLists);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user) {
+      return subscribeToTasks("today", setTodayTasks);
     }
   }, [user]);
 
@@ -409,6 +422,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     : navItems.find(i => i.path === location.pathname)?.name || "Flow"
                 }
               </h2>
+              {/* Sempre visível, em todos os ecrãs: é o que diz onde é que o
+                  que marcares para hoje vai cair. */}
+              <div className="flex items-center gap-3 shrink-0">
+                <PlanningModeToggle />
+                <PlanSummary progress={dayProgress(todayTasks)} className="hidden sm:flex" />
+              </div>
               {location.pathname.startsWith('/list/') && (() => {
                 const currentList = lists.find(l => l.id === location.pathname.split('/')[2]);
                 if (!currentList) return null;

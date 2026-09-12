@@ -5,6 +5,9 @@ import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
+import { classifyDue, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
+import { usePlanning } from "@/src/lib/planning-provider";
+import { PlanDots } from "@/src/components/PlanningBar";
 import { Task, Contact, List, Section, Label, Area } from "@/src/types";
 import { updateTask, createTask, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
@@ -46,6 +49,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const [showDone, setShowDone] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const { isUnlocked, getKey, lock } = useEncryption();
+  const { mode } = usePlanning();
   const currentList = listId ? lists.find(l => l.id === listId) : undefined;
   const encryptKey = currentList?.encrypted ? getKey(currentList.id) : undefined;
 
@@ -141,7 +145,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const created = await createTask({
       ...payload,
       listId: targetListId,
-      dueDate,
+      ...classifyDue(dueDate, mode),
       labels: taskLabels,
       reference,
     });
@@ -213,9 +217,33 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
    * the same tasks had structure in one view and none in the other. Views that
    * span several lists ("Hoje", "Entrada") have no sections to group by.
    */
+  // Inclui as concluídas: sem elas o plano não tem numerador. Na vista "Hoje"
+  // o servidor passou a devolvê-las (ver o parâmetro dayStart em api.ts).
+  const todayProgress = useMemo(
+    () => dayProgress([...filteredAndSortedTasks.pending, ...filteredAndSortedTasks.done]),
+    [filteredAndSortedTasks],
+  );
+
   const groups = useMemo(() => {
     const { pending } = filteredAndSortedTasks;
-    if (filter === "today" || currentListSections.length === 0) {
+    // Na vista "Hoje" os grupos são os do planeamento, não as secções: o plano
+    // do dia, o que foi acrescentado hoje, e o que vem de trás. O terceiro
+    // grupo existe porque esta vista mostra tudo com data até ao fim de hoje,
+    // atrasados incluídos — e uma tarefa planeada ontem e não feita não é
+    // plano de hoje.
+    if (filter === "today") {
+      const day = todayStart();
+      const out: { id: string; name: string; description?: string | null; tasks: Task[] }[] = [];
+      const plan = pending.filter(t => dayBucket(t, day) === "plan");
+      const extra = pending.filter(t => dayBucket(t, day) === "extra");
+      const earlier = pending.filter(t => dayBucket(t, day) === "other");
+      if (plan.length) out.push({ id: "plan", name: "Plano de hoje", tasks: plan });
+      if (extra.length) out.push({ id: "extra", name: "Adicionadas hoje", tasks: extra });
+      if (earlier.length) out.push({ id: "earlier", name: "De dias anteriores", tasks: earlier });
+      // Sem nada classificado ainda, uma lista só evita três cabeçalhos vazios.
+      return out.length ? out : [{ id: "all", name: "", tasks: pending }];
+    }
+    if (currentListSections.length === 0) {
       return [{ id: "all", name: "", tasks: pending }];
     }
     const out: { id: string; name: string; description?: string | null; tasks: Task[] }[] = [];
@@ -269,6 +297,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const renderTask = (task: Task, index?: number) => {
     const item = (dragHandleProps?: any, isDragging?: boolean) => (
       <TaskItem
+        suppressTodayGlow={filter === "today"}
         task={task}
         contacts={contacts}
         lists={lists}
@@ -462,7 +491,18 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                   <div>
                     <h3 className="ui-eyebrow flex items-center gap-2">
                       {group.name}
-                      <span className="font-normal opacity-60">{group.tasks.length}</span>
+                      {group.id === "plan" ? (
+                        <span className="flex items-center gap-1.5 font-normal">
+                          <PlanDots done={todayProgress.planDone} total={todayProgress.planTotal} />
+                          <span className="opacity-60">{todayProgress.planDone}/{todayProgress.planTotal}</span>
+                        </span>
+                      ) : group.id === "extra" ? (
+                        <span className="font-normal opacity-60">
+                          {todayProgress.extraDone > 0 ? `+${todayProgress.extraDone} de ${todayProgress.extraTotal}` : todayProgress.extraTotal}
+                        </span>
+                      ) : (
+                        <span className="font-normal opacity-60">{group.tasks.length}</span>
+                      )}
                     </h3>
                     {/* Read-only here: sections are created and edited on the
                         board, which is where the column controls live. */}
@@ -629,7 +669,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   );
 };
 
-const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean }) => {
+const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, suppressTodayGlow }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, suppressTodayGlow?: boolean }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -703,7 +743,10 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
         // dropped once the task is done, and while it is expanded the blue
         // editing state takes the edge back.
         task.status !== "done" && !isExpanded && priorityBorder(task.priority),
-        task.status !== "done" && glowsToday(task.dueDate, task.status) && todayGlowClass,
+        // Na vista "Hoje" o halo estaria em todas as linhas — tudo ali é de
+        // hoje — e um sinal que se aplica a tudo deixa de ser sinal. Fora dele
+        // continua a marcar o que é para hoje entre o que não é.
+        task.status !== "done" && !suppressTodayGlow && glowsToday(task.dueDate, task.status) && todayGlowClass,
         isDragging && "shadow-lg ring-2 ring-blue-200 dark:ring-blue-800/60 rotate-[0.4deg]",
         task.status === "done" ? "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40" : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "cursor-pointer")
       )}

@@ -128,6 +128,19 @@ async function setupDatabase() {
     console.log("migração: coluna sections.description adicionada");
   }
 
+  // Modo Planeamento vs Execução. `planned` guarda se a tarefa entrou no dia
+  // de propósito ou reactivamente; `plannedFor` o DIA a que foi atribuída, que
+  // é o que permite ao plano de hoje não herdar o que ficou de ontem; e
+  // `plannedAt` o instante, só para auditoria.
+  if (!taskColumns.some((c: any) => c.name === "planned")) {
+    await db.exec(`
+      ALTER TABLE tasks ADD COLUMN planned INTEGER;
+      ALTER TABLE tasks ADD COLUMN plannedFor INTEGER;
+      ALTER TABLE tasks ADD COLUMN plannedAt INTEGER;
+    `);
+    console.log("migração: colunas tasks.planned/plannedFor/plannedAt adicionadas");
+  }
+
   await db.exec(`
     CREATE TABLE IF NOT EXISTS areas (
       id TEXT PRIMARY KEY,
@@ -403,7 +416,19 @@ async function startServer() {
     const parentClause = only === "subtasks" ? "AND parentId IS NOT NULL" : "AND parentId IS NULL";
     let tasks;
     if (listId === "today") {
-      tasks = await db.all(`SELECT * FROM tasks WHERE ownerId = ? AND status IN ('pending', 'doing') ${parentClause}`, [req.user.uid]);
+      // As concluídas de hoje têm de vir também, senão o progresso do plano
+      // ("3/5") não tem numerador. O limite do dia chega do cliente, que é
+      // quem conhece o fuso; sem ele, só as pendentes.
+      const dayStart = Number(req.query.dayStart);
+      tasks = Number.isFinite(dayStart) && dayStart > 0
+        ? await db.all(
+            `SELECT * FROM tasks WHERE ownerId = ?
+               AND (status IN ('pending','doing')
+                    OR (status = 'done' AND (dueDate >= ? OR plannedFor >= ?)))
+             ${parentClause}`,
+            [req.user.uid, dayStart, dayStart],
+          )
+        : await db.all(`SELECT * FROM tasks WHERE ownerId = ? AND status IN ('pending', 'doing') ${parentClause}`, [req.user.uid]);
     } else if (listId) {
       tasks = await db.all(`SELECT * FROM tasks WHERE ownerId = ? AND listId = ? ${parentClause}`, [req.user.uid, listId]);
     } else {
@@ -418,10 +443,10 @@ async function startServer() {
     const task = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       // areaId/responsibility use `?? null`, not `|| null`: responsibility 0
       // ("Executo") is a legitimate value that `||` would turn into null.
-      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null]
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null]
     );
     res.json({ ...task, id, ownerId: req.user.uid });
   }));
@@ -433,7 +458,7 @@ async function startServer() {
       res.status(404).json({ error: "Not found" }); return;
     }
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -453,6 +478,9 @@ async function startServer() {
         // "unclassify", which is how a task is sent back to the tray.
         updates.areaId !== undefined ? updates.areaId : t.areaId,
         updates.responsibility !== undefined ? updates.responsibility : t.responsibility,
+        updates.planned === undefined ? t.planned : (updates.planned === null ? null : (updates.planned ? 1 : 0)),
+        updates.plannedFor !== undefined ? updates.plannedFor : t.plannedFor,
+        updates.plannedAt !== undefined ? updates.plannedAt : t.plannedAt,
         req.params.id,
         req.user.uid
       ]
