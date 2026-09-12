@@ -219,29 +219,11 @@ export const BoardView = ({ list }: { list: List }) => {
 
   return (
     <div className="h-full flex flex-col">
-      <section className="px-4 md:px-10 py-4 md:py-6 flex flex-wrap justify-between items-center gap-3">
-        <div className="relative w-full sm:flex-1 sm:max-w-2xl shadow-sm rounded-xl bg-white border border-slate-200 p-1 flex items-center dark:bg-slate-900 dark:border-slate-800">
-          <div className="pl-4 pr-2 text-slate-400 dark:text-slate-500">/</div>
-          <input
-            type="text"
-            placeholder="Adicionar tarefa a este quadro..."
-            className="flex-1 py-3 px-2 outline-none text-sm placeholder-slate-400 bg-transparent text-slate-900 dark:text-slate-50 dark:placeholder-slate-500"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                const title = e.currentTarget.value;
-                if (title.trim()) {
-                  createTaskEncrypted({ title, listId: list.id, sectionId: null });
-                  e.currentTarget.value = "";
-                }
-              }
-            }}
-          />
-          <div className="flex items-center gap-2 pr-2">
-            <span className="px-2 py-1 bg-slate-100 rounded text-2xs text-slate-500 font-mono text-center leading-none dark:bg-slate-800 dark:text-slate-400">⏎</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 ml-auto">
+      {/* The board-wide quick-add bar that used to sit here went: every column
+          already ends in "Adicionar tarefa", and this one always dropped the
+          task into "Sem Secção" regardless of where you were looking. */}
+      <section className="px-4 md:px-10 py-3 md:py-4 flex flex-wrap justify-end items-center gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           {!!list.encrypted && (
             <Button
               variant="ghost"

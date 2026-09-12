@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.12.2",
+    date: "2026-09-12",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Fora a barra de adicionar tarefa do topo do quadro",
+        body: "O quadro tinha uma barra \"Adicionar tarefa a este quadro\" no topo, a repetir o \"Adicionar tarefa\" que cada coluna já tem no fim. Além de duplicada, largava sempre a tarefa em \"Sem Secção\", qualquer que fosse a coluna que estivesses a ver — era a via que punha a tarefa no sítio errado. As colunas ganham o espaço que ela ocupava.",
+      },
+    ],
+  },
+  {
     version: "1.12.1",
     date: "2026-09-12",
     entries: [
