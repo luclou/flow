@@ -509,7 +509,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         </header>
         {/* scrollbar-gutter stops the page jumping sideways when a task expands
             and the content outgrows the viewport. */}
-        <div className="flex-1 overflow-x-auto overflow-y-auto [scrollbar-gutter:stable] relative bg-slate-50/50 dark:bg-slate-950 pb-[env(safe-area-inset-bottom)]">
+        <div className="flex-1 overflow-x-auto overflow-y-auto scroll-quiet [scrollbar-gutter:stable] relative bg-slate-50/50 dark:bg-slate-950 pb-[env(safe-area-inset-bottom)]">
           {children}
         </div>
       </main>

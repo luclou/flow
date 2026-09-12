@@ -333,7 +333,7 @@ export const BoardView = ({ list }: { list: List }) => {
         </div>
       </section>
       
-      <div className="flex-1 overflow-x-auto overflow-y-hidden px-4 md:px-10 pb-10">
+      <div className="flex-1 overflow-x-auto overflow-y-hidden scroll-quiet px-4 md:px-10 pb-10">
         {/* Custom mouse sensor only — keyboard and touch keep the stock ones.
             See dnd-mouse-sensor.ts for why the built-in mouse sensor is out. */}
         <DragDropContext
@@ -370,7 +370,7 @@ export const BoardView = ({ list }: { list: List }) => {
                           // halo room to render inside the clip box without
                           // moving the column (the 32px gap between columns
                           // absorbs the bleed).
-                          "flex-1 overflow-y-auto px-5 -mx-5 pt-5 -mt-5 pb-6 space-y-4 min-h-[50px]",
+                          "flex-1 overflow-y-auto scroll-quiet px-5 -mx-5 pt-5 -mt-5 pb-6 space-y-4 min-h-[50px]",
                           snapshot.isDraggingOver && "bg-slate-100/50 dark:bg-slate-800/50 rounded-xl"
                         )}
                       >
@@ -431,7 +431,7 @@ export const BoardView = ({ list }: { list: List }) => {
                           // halo room to render inside the clip box without
                           // moving the column (the 32px gap between columns
                           // absorbs the bleed).
-                          "flex-1 overflow-y-auto px-5 -mx-5 pt-5 -mt-5 pb-6 space-y-4 min-h-[50px]",
+                          "flex-1 overflow-y-auto scroll-quiet px-5 -mx-5 pt-5 -mt-5 pb-6 space-y-4 min-h-[50px]",
                                     snapshot.isDraggingOver && "bg-slate-100/50 dark:bg-slate-800/50 rounded-xl"
                                   )}
                                 >
@@ -683,7 +683,7 @@ const BoardDoneDrawer = ({
       </button>
 
       {isOpen && (
-        <ul className="max-h-64 overflow-y-auto pb-4">
+        <ul className="max-h-64 overflow-y-auto scroll-quiet pb-4">
           {tasks.map((task) => (
             <li
               key={task.id}

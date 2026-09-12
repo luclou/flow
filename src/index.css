@@ -67,6 +67,61 @@
   }
 }
 
+/* --- Scrollbars -----------------------------------------------------------
+   A board with five columns showed five permanent dark bars on Windows, where
+   Chrome always draws them, plus one for the page and one for the horizontal
+   scroll — more chrome than content.
+
+   The thumb is transparent until the container is hovered, rather than the
+   track being zero-width and growing on hover: changing the width would reflow
+   the column's contents by several pixels every time the pointer crossed it.
+   This way the width never changes, so nothing moves, and a gutter exists at
+   all only when the content actually overflows.
+
+   Both syntaxes are here on purpose, and only one of them runs at a time.
+   Chrome and Firefox honour the standard `scrollbar-width`/`scrollbar-color`
+   and, once those are set, stop applying the legacy `::-webkit-scrollbar`
+   pseudo-elements entirely — so on the machines this app is used on, the
+   standard properties are what render, and the webkit block below is the
+   fallback for engines that predate them. Verified on Chrome: computed
+   scrollbar-color goes from `transparent transparent` at rest to
+   `rgb(148 163 184 / 0.55) transparent` on hover. */
+
+html {
+  --scroll-thumb: rgb(148 163 184 / 0.55);
+}
+.dark {
+  --scroll-thumb: rgb(100 116 139 / 0.7);
+}
+
+@utility scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+
+  &::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  /* The transparent border plus content-box clipping is what makes a 12px
+     gutter hold a 6px thumb with space either side. */
+  &::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+    transition: background-color 150ms ease;
+  }
+  &:hover {
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: var(--scroll-thumb);
+  }
+}
+
 /* --- Changelog category colours ------------------------------------------
    Slots 1–4 of the dataviz reference categorical palette, in fixed order:
    novo / melhoria / correção / bastidores. A kind's hue never changes and the

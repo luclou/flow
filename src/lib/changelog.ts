@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.12.1",
+    date: "2026-09-12",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Barras de deslocamento discretas",
+        body: "No Windows, o navegador desenha sempre as barras de deslocamento, e um quadro com cinco colunas ficava com cinco barras escuras à vista, mais a da página e a horizontal — mais moldura do que conteúdo. Passam a estar invisíveis e a aparecer só quando se passa o rato pela coluna, e só existem nas colunas que têm mais tarefas do que cabem no ecrã. A largura não muda ao aparecer, por isso os cartões não saltam.",
+      },
+    ],
+  },
+  {
     version: "1.12.0",
     date: "2026-09-11",
     entries: [
