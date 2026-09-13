@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.16.1",
+    date: "2026-09-13",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "O plano de hoje ficou uma zona só",
+        body: "As secções do plano — Despachar, Focar, À Espera, e o que vem de fora — passam a viver dentro de uma caixa \"Plano de hoje\". Antes ficavam ao mesmo nível de \"Adicionadas hoje\" e não se via de relance o que tinha sido planeado e o que apareceu depois.",
+      },
+      {
+        kind: "melhoria",
+        title: "O Hoje só mostra hoje",
+        body: "As tarefas de dias anteriores deixam de aparecer. A vista mostrava tudo com data até ao fim de hoje, atrasados incluídos, o que enchia o dia com o que ficou para trás.",
+      },
+      {
+        kind: "melhoria",
+        title: "Barra de progresso mais discreta",
+        body: "O painel do topo perdeu o número gigante e o rótulo: fica uma fracção pequena e a barra de blocos a ocupar a largura. O gráfico passa a ser o conteúdo, e o texto sai da frente.",
+      },
+    ],
+  },
+  {
     version: "1.16.0",
     date: "2026-09-13",
     entries: [

@@ -123,14 +123,14 @@ export const PlanningModeToggle: React.FC<{ className?: string; readOnly?: boole
 };
 
 /**
- * O progresso do dia em grande, para o topo do Hoje.
+ * O progresso do dia, para o topo do Hoje.
  *
- * Uma barra segmentada em vez de uma percentagem: cada tarefa do plano é um
- * bloco, e vê-se de relance quantos são e quantos estão feitos — contar cinco
- * blocos é imediato, interpretar "60%" não é. Os extras entram como blocos
- * próprios a seguir a um intervalo, para se perceber que foram trabalho a mais
- * e não parte do plano.
+ * Blocos e não percentagem: cada tarefa do plano é um bloco, e contar cinco
+ * blocos é imediato onde interpretar "60%" não é. Os extras vêm depois de um
+ * intervalo, mais estreitos e noutro tom, para se lerem como trabalho a mais e
+ * não como parte do plano.
  *
+ * O gráfico é o conteúdo — o texto reduz-se a uma fracção pequena ao lado.
  * Sem vermelho e sem juízo: um plano por acabar são blocos por preencher.
  */
 export const DayProgressPanel: React.FC<{ progress: DayProgress; mode: React.ReactNode }> = ({
@@ -141,48 +141,42 @@ export const DayProgressPanel: React.FC<{ progress: DayProgress; mode: React.Rea
   if (planTotal === 0 && extraTotal === 0) return null;
 
   return (
-    <section className="mb-8 rounded-2xl border border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-3xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-slate-50">
-            {planDone}
-          </span>
-          <span className="text-lg text-slate-400 dark:text-slate-500">/ {planTotal}</span>
-          <span className="ui-eyebrow ml-1">do plano</span>
-          {extraDone > 0 && (
-            <span className="ml-2 text-sm font-medium text-slate-500 dark:text-slate-400">
-              +{extraDone} extra
-            </span>
+    <section className="mb-8 flex items-center gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="shrink-0 text-sm font-medium tabular-nums text-slate-900 dark:text-slate-50">
+          {planDone}<span className="text-slate-300 dark:text-slate-600">/</span>{planTotal}
+        </span>
+
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          {Array.from({ length: planTotal }, (_, i) => (
+            <span
+              key={`p${i}`}
+              className={cn(
+                "h-2 flex-1 rounded-full transition-colors duration-300",
+                i < planDone
+                  ? "bg-slate-900 dark:bg-slate-100"
+                  : "bg-slate-200/80 dark:bg-slate-700/70",
+              )}
+            />
+          ))}
+          {extraTotal > 0 && (
+            <>
+              <span className="mx-1 h-3 w-px shrink-0 bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
+              {Array.from({ length: extraTotal }, (_, i) => (
+                <span
+                  key={`e${i}`}
+                  className={cn(
+                    "h-2 w-4 shrink-0 rounded-full transition-colors duration-300",
+                    i < extraDone ? "bg-blue-500 dark:bg-blue-400" : "bg-blue-200/70 dark:bg-blue-900/60",
+                  )}
+                />
+              ))}
+            </>
           )}
         </div>
-        {mode}
       </div>
 
-      <div className="flex items-center gap-1.5">
-        {Array.from({ length: planTotal }, (_, i) => (
-          <span
-            key={`p${i}`}
-            className={cn(
-              "h-2.5 flex-1 rounded-full transition-colors",
-              i < planDone ? "bg-slate-800 dark:bg-slate-100" : "bg-slate-150 border border-slate-200 dark:border-slate-700 dark:bg-slate-800",
-            )}
-          />
-        ))}
-        {extraTotal > 0 && (
-          <>
-            <span className="w-2" aria-hidden="true" />
-            {Array.from({ length: extraTotal }, (_, i) => (
-              <span
-                key={`e${i}`}
-                className={cn(
-                  "h-2.5 w-5 rounded-full transition-colors",
-                  i < extraDone ? "bg-blue-500 dark:bg-blue-400" : "border border-blue-200 dark:border-blue-800/60",
-                )}
-              />
-            ))}
-          </>
-        )}
-      </div>
+      <div className="shrink-0">{mode}</div>
     </section>
   );
 };

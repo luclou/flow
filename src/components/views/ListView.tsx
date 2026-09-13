@@ -172,8 +172,11 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     
     // Apply filters
     if (filter === "today") {
+      // Só o próprio dia. Mostrar também os atrasados enchia o Hoje com o que
+      // ficou para trás — que é o oposto do que a vista serve.
+      const startOfToday = todayStart();
       const endOfToday = new Date().setHours(23,59,59,999);
-      result = result.filter(t => t.dueDate && t.dueDate <= endOfToday);
+      result = result.filter(t => t.dueDate && t.dueDate >= startOfToday && t.dueDate <= endOfToday);
     }
     
     if (filterAssignee) {
@@ -240,7 +243,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       const all = [...pending, ...filteredAndSortedTasks.done];
       const plan = all.filter(t => dayBucket(t, day) === "plan");
       const extra = pending.filter(t => dayBucket(t, day) === "extra");
-      const earlier = pending.filter(t => dayBucket(t, day) === "other");
+
 
       // O plano parte-se pela origem de cada tarefa: a coluna do Principal de
       // onde veio, ou o nome do espaço quando não vem de lá.
@@ -268,7 +271,6 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         .forEach(([key, z]) => out.push({ id: `plan:${key}`, name: z.name, tasks: z.tasks }));
 
       if (extra.length) out.push({ id: "extra", name: "Adicionadas hoje", tasks: extra });
-      if (earlier.length) out.push({ id: "earlier", name: "De dias anteriores", tasks: earlier });
       // Sem nada classificado ainda, uma lista só evita cabeçalhos vazios.
       return out.length ? out : [{ id: "all", name: "", tasks: pending }];
     }
@@ -322,6 +324,55 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     applyLocal(task.id, patch);
     await updateTask(task.id, patch);
   };
+
+  const renderGroup = (group: { id: string; name: string; description?: string | null; tasks: Task[] }) => (
+    <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
+      {group.name && (
+        <div>
+          <h3 className="ui-eyebrow flex items-center gap-2">
+            {group.name}
+            {group.id.startsWith("plan:") ? (
+              <span className="flex items-center gap-1.5 font-normal">
+                <PlanDots
+                  done={group.tasks.filter(t => t.status === "done").length}
+                  total={group.tasks.length}
+                />
+                <span className="opacity-60">
+                  {group.tasks.filter(t => t.status === "done").length}/{group.tasks.length}
+                </span>
+              </span>
+            ) : group.id === "extra" ? (
+              <span className="font-normal opacity-60">{group.tasks.length}</span>
+            ) : (
+              <span className="font-normal opacity-60">{group.tasks.length}</span>
+            )}
+          </h3>
+          {/* Read-only here: sections are created and edited on the
+              board, which is where the column controls live. */}
+          {group.description && (
+            <p className="mt-1 whitespace-pre-wrap text-xs leading-snug text-slate-500 dark:text-slate-400">
+              {group.description}
+            </p>
+          )}
+        </div>
+      )}
+      <Droppable droppableId={group.id} type="task">
+        {(provided, snapshot) => (
+          <div
+            ref={provided.innerRef}
+            {...provided.droppableProps}
+            className={cn(
+              "space-y-4 rounded-xl transition-colors",
+              snapshot.isDraggingOver && "bg-blue-50/60 dark:bg-blue-500/5",
+            )}
+          >
+            {group.tasks.map((task, index) => renderTask(task, index))}
+            {provided.placeholder}
+          </div>
+        )}
+      </Droppable>
+    </div>
+  );
 
   const renderTask = (task: Task, index?: number) => {
     const item = (dragHandleProps?: any, isDragging?: boolean) => (
@@ -521,56 +572,35 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             enableDefaultSensors={false}
             sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
           >
-            {groups.map(group => (
-              <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
-                {group.name && (
-                  <div>
-                    <h3 className="ui-eyebrow flex items-center gap-2">
-                      {group.name}
-                      {group.id.startsWith("plan:") ? (
-                        <span className="flex items-center gap-1.5 font-normal">
-                          <PlanDots
-                            done={group.tasks.filter(t => t.status === "done").length}
-                            total={group.tasks.length}
-                          />
-                          <span className="opacity-60">
-                            {group.tasks.filter(t => t.status === "done").length}/{group.tasks.length}
-                          </span>
+            {(() => {
+              // No Hoje as zonas do plano vivem dentro de uma caixa própria: é
+              // o que separa, de relance, o que foi planeado do que apareceu
+              // depois. Sem ela as secções ficavam ao mesmo nível de
+              // "Adicionadas hoje" e a distinção perdia-se.
+              const planGroups = groups.filter(g => g.id.startsWith("plan:"));
+              const otherGroups = groups.filter(g => !g.id.startsWith("plan:"));
+              const planDone = planGroups.reduce((n, g) => n + g.tasks.filter(t => t.status === "done").length, 0);
+              const planTotal = planGroups.reduce((n, g) => n + g.tasks.length, 0);
+
+              return (
+                <>
+                  {planGroups.length > 0 && (
+                    <section className="mb-8 rounded-2xl border border-slate-200 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-900/30">
+                      <div className="mb-4 flex items-baseline gap-2 px-1">
+                        <h2 className="ui-eyebrow text-slate-600 dark:text-slate-300">Plano de hoje</h2>
+                        <span className="text-2xs font-mono text-slate-400 dark:text-slate-500">
+                          {planDone}/{planTotal}
                         </span>
-                      ) : group.id === "extra" ? (
-                        <span className="font-normal opacity-60">
-                          {todayProgress.extraDone > 0 ? `+${todayProgress.extraDone} de ${todayProgress.extraTotal}` : todayProgress.extraTotal}
-                        </span>
-                      ) : (
-                        <span className="font-normal opacity-60">{group.tasks.length}</span>
-                      )}
-                    </h3>
-                    {/* Read-only here: sections are created and edited on the
-                        board, which is where the column controls live. */}
-                    {group.description && (
-                      <p className="mt-1 whitespace-pre-wrap text-xs leading-snug text-slate-500 dark:text-slate-400">
-                        {group.description}
-                      </p>
-                    )}
-                  </div>
-                )}
-                <Droppable droppableId={group.id} type="task">
-                  {(provided, snapshot) => (
-                    <div
-                      ref={provided.innerRef}
-                      {...provided.droppableProps}
-                      className={cn(
-                        "space-y-4 rounded-xl transition-colors",
-                        snapshot.isDraggingOver && "bg-blue-50/60 dark:bg-blue-500/5",
-                      )}
-                    >
-                      {group.tasks.map((task, index) => renderTask(task, index))}
-                      {provided.placeholder}
-                    </div>
+                      </div>
+                      <div className="space-y-6">
+                        {planGroups.map(group => renderGroup(group))}
+                      </div>
+                    </section>
                   )}
-                </Droppable>
-              </div>
-            ))}
+                  {otherGroups.map(group => renderGroup(group))}
+                </>
+              );
+            })()}
           </DragDropContext>
         )}
       </div>
