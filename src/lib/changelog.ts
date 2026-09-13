@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.15.0",
+    date: "2026-09-13",
+    entries: [
+      {
+        kind: "novo",
+        title: "Prancha de planeamento no Principal",
+        body: "Em modo Planeamento, aparece por baixo do título uma prancha azul com duas zonas. Arrasta uma tarefa para \"Fazer hoje\" e ela fica com a data de hoje, já contada no plano do dia; arrasta para \"Backlog\" e ela muda-se para lá. O botão \"Terminar planeamento\" fecha a prancha e volta ao modo Execução.",
+      },
+      {
+        kind: "novo",
+        title: "Planeamento alargado no Backlog",
+        body: "No Backlog a prancha é outra: as zonas são as colunas do Principal. Arrastar uma tarefa para uma delas move-a directamente para essa coluna. Serve para o planeamento que não é do dia — decidir o que sai do Backlog e para onde vai.",
+      },
+      {
+        kind: "melhoria",
+        title: "A app veste-se de azul enquanto planeias",
+        body: "O indicador de modo fica azul, o fundo ganha um tom azulado e a prancha é papel quadriculado com as zonas a tracejado, que se acendem quando lhes passas uma tarefa por cima. Foi propositadamente contido: os cartões e o texto ficam como sempre, para não trocar legibilidade por efeito.",
+      },
+    ],
+  },
+  {
     version: "1.14.1",
     date: "2026-09-13",
     entries: [

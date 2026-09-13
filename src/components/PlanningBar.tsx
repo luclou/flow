@@ -86,8 +86,10 @@ export const PlanningModeToggle: React.FC<{ className?: string }> = ({ className
       }
       className={cn(
         "ui-chip flex items-center gap-1.5 border transition-colors",
+        // Azul em Planeamento, a condizer com a prancha; cinzento discreto em
+        // Execução, que é onde se passa o dia.
         isPlanning
-          ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900"
+          ? "border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-500"
           : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800",
         className,
       )}

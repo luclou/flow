@@ -12,6 +12,7 @@ import { Button } from "../ui/button";
 import { Logo } from "../ui/logo";
 import { PlanningModeToggle, PlanSummary } from "../PlanningBar";
 import { dayProgress } from "@/src/lib/planning";
+import { usePlanning } from "@/src/lib/planning-provider";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -38,6 +39,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const [todayTasks, setTodayTasks] = useState<Task[]>([]);
   const { user, isAdmin, logout } = useAuth();
   const { theme, setTheme } = useTheme();
+  const { isPlanning } = usePlanning();
   const location = useLocation();
   const navigate = useNavigate();
   // Start collapsed on phones (drawer); on md+ the sidebar is always shown via md:translate-x-0.
@@ -581,7 +583,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         </header>
         {/* scrollbar-gutter stops the page jumping sideways when a task expands
             and the content outgrows the viewport. */}
-        <div className="flex-1 overflow-x-auto overflow-y-auto scroll-quiet [scrollbar-gutter:stable] relative bg-slate-50/50 dark:bg-slate-950 pb-[env(safe-area-inset-bottom)]">
+        <div className={`flex-1 overflow-x-auto overflow-y-auto scroll-quiet [scrollbar-gutter:stable] relative pb-[env(safe-area-inset-bottom)] transition-colors ${
+          isPlanning ? "bg-blue-50/40 dark:bg-blue-950/20" : "bg-slate-50/50 dark:bg-slate-950"
+        }`}>
           {children}
         </div>
       </main>
