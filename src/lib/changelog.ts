@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.14.0",
+    date: "2026-09-13",
+    entries: [
+      {
+        kind: "novo",
+        title: "Principal e Backlog passam a fazer parte da aplicação",
+        body: "Os dois deixaram de ser espaços como os outros: sobem para o grupo de topo da barra lateral, entre \"Hoje\" e \"Roda\", e ganham endereço próprio — /principal e /backlog. Já não podem ser eliminados. Continuas a poder mudar-lhes o nome e a alternar entre lista e quadro.",
+      },
+      {
+        kind: "melhoria",
+        title: "\"Espaços de trabalho\" passam a \"Projetos\"",
+        body: "O grupo de baixo da barra lateral chama-se agora Projetos, e é aí que continuas a criar, renomear e eliminar como sempre. A mudança de nome acompanha os textos todos: criar projeto, eliminar projeto, e as mensagens que aparecem depois.",
+      },
+    ],
+  },
+  {
     version: "1.13.0",
     date: "2026-09-12",
     entries: [

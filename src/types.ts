@@ -28,6 +28,12 @@ export interface List {
   encrypted?: boolean;
   encSalt?: string | null;
   encCheck?: string | null;
+  /**
+   * Não-nulo marca um espaço que faz parte da aplicação (Principal, Backlog):
+   * aparece no grupo de topo da barra lateral, tem endereço próprio (/principal,
+   * /backlog) e não pode ser eliminado. Nulo é um projeto normal.
+   */
+  slug?: string | null;
 }
 
 export interface Section {

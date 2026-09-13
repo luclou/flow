@@ -152,12 +152,64 @@ async function setupDatabase() {
     );
   `);
 
+  // Principal e Backlog deixaram de ser espaços como os outros: ganharam
+  // funcionalidades próprias e passam a fazer parte da aplicação. `slug` é a
+  // única fonte de verdade disso — não-nulo quer dizer "do sistema", e é também
+  // o endereço (/principal, /backlog). Duas colunas separadas para classificar
+  // e para encaminhar podiam divergir; esta não pode.
+  if (!listColumns.some((c: any) => c.name === "slug")) {
+    await db.exec(`ALTER TABLE lists ADD COLUMN slug TEXT`);
+    console.log("migração: coluna lists.slug adicionada");
+  }
+
   const allowedCount = await db.get(`SELECT COUNT(*) as c FROM allowed_users`);
   if (allowedCount.c === 0) {
     await db.run(`INSERT INTO allowed_users (id, email, addedAt) VALUES (?, ?, ?)`, ["default", "luclou@gmail.com", Date.now()]);
   }
 
   return db;
+}
+
+/** Os espaços que são parte da aplicação, com as colunas de origem. */
+const SYSTEM_LISTS = [
+  { slug: "principal", name: "Principal", sections: ["Backlog da semana", "Despachar", "Focar", "À Espera"] },
+  { slug: "backlog", name: "Backlog", sections: ["Por começar", "Despachar", "Focar"] },
+];
+
+/**
+ * Garante que cada utilizador tem os espaços do sistema, sem nunca duplicar o
+ * que já existe: primeiro procura pelo slug, depois adopta um espaço que já
+ * tenha o nome (é o caso desta base de dados, onde ambos foram criados à mão),
+ * e só cria de raiz se não houver nenhum. Idempotente — corre a cada listagem.
+ */
+async function ensureSystemLists(db: any, ownerId: string) {
+  for (const spec of SYSTEM_LISTS) {
+    const bySlug = await db.get("SELECT id FROM lists WHERE ownerId = ? AND slug = ?", [ownerId, spec.slug]);
+    if (bySlug) continue;
+
+    const byName = await db.get(
+      "SELECT id FROM lists WHERE ownerId = ? AND name = ? AND (slug IS NULL OR slug = '')",
+      [ownerId, spec.name],
+    );
+    if (byName) {
+      await db.run("UPDATE lists SET slug = ? WHERE id = ?", [spec.slug, byName.id]);
+      console.log(`espaço "${spec.name}" adoptado como do sistema (slug ${spec.slug})`);
+      continue;
+    }
+
+    const id = generateId();
+    await db.run(
+      "INSERT INTO lists (id, name, ownerId, viewType, createdAt, slug) VALUES (?, ?, ?, ?, ?, ?)",
+      [id, spec.name, ownerId, "kanban", Date.now(), spec.slug],
+    );
+    let order = 0;
+    for (const name of spec.sections) {
+      await db.run('INSERT INTO sections (id, name, listId, ownerId, "order") VALUES (?, ?, ?, ?, ?)',
+        [generateId(), name, id, ownerId, order]);
+      order += 1000;
+    }
+    console.log(`espaço do sistema "${spec.name}" criado`);
+  }
 }
 
 function generateId() {
@@ -338,6 +390,7 @@ async function startServer() {
 
   // Data endpoints
   app.get("/api/lists", authMiddleware, ah(async (req, res) => {
+    await ensureSystemLists(db, req.user.uid);
     const lists = await db.all("SELECT * FROM lists WHERE ownerId = ? ORDER BY createdAt ASC", [req.user.uid]);
     res.json(lists);
   }));
@@ -364,6 +417,13 @@ async function startServer() {
   }));
 
   app.delete("/api/lists/:id", authMiddleware, ah(async (req, res) => {
+    // A guarda vive aqui e não só no menu: o botão pode desaparecer da UI, o
+    // endereço não.
+    const target = await db.get("SELECT slug FROM lists WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    if (target?.slug) {
+      res.status(400).json({ error: "Este espaço faz parte da aplicação e não pode ser eliminado." });
+      return;
+    }
     await db.run("DELETE FROM lists WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));

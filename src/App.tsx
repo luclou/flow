@@ -98,33 +98,48 @@ export default function App() {
           </AppLayout>
         }
       />
+      {/* Os espaços do sistema têm endereço próprio, como /inbox e /today, em
+          vez de dependerem de um ID gerado. */}
+      <Route
+        path="/principal"
+        element={
+          <AppLayout>
+            <WorkspaceRouter slug="principal" />
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/backlog"
+        element={
+          <AppLayout>
+            <WorkspaceRouter slug="backlog" />
+          </AppLayout>
+        }
+      />
     </Routes>
   );
 }
 
-function WorkspaceRouter() {
+function WorkspaceRouter({ slug }: { slug?: string }) {
   const { listId } = useParams();
   const [list, setList] = useState<List | null>(null);
 
   useEffect(() => {
-    if (listId) {
-      // In a real app we'd fetch the specific list or get it from a context
-      const unsubscribe = subscribeToLists((lists) => {
-        const found = lists.find(l => l.id === listId);
-        if (found) setList(found);
-      });
-      return unsubscribe;
-    }
-  }, [listId]);
+    // Por slug para os espaços da aplicação, por id para os projetos.
+    if (!slug && !listId) return;
+    const unsubscribe = subscribeToLists((lists) => {
+      const found = slug ? lists.find(l => l.slug === slug) : lists.find(l => l.id === listId);
+      if (found) setList(found);
+    });
+    return unsubscribe;
+  }, [listId, slug]);
 
   // React instantly to the header's list/kanban toggle (see AppLayout.setViewType)
   // instead of waiting for the next poll to report the new viewType.
   useEffect(() => {
     const onViewType = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      if (detail?.id === listId) {
-        setList(prev => (prev ? { ...prev, viewType: detail.viewType } : prev));
-      }
+      setList(prev => (prev && detail?.id === prev.id ? { ...prev, viewType: detail.viewType } : prev));
     };
     window.addEventListener("flow:viewtype", onViewType);
     return () => window.removeEventListener("flow:viewtype", onViewType);

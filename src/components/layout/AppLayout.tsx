@@ -85,11 +85,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       // Staying on /list/<deleted> would leave the router waiting forever.
       if (location.pathname === `/list/${target.id}`) navigate("/inbox");
       notify("ok", tasksMode === "move"
-        ? `Espaço “${target.name}” eliminado. As tarefas estão na Entrada.`
-        : `Espaço “${target.name}” eliminado com as suas tarefas.`);
+        ? `Projeto “${target.name}” eliminado. As tarefas estão na Entrada.`
+        : `Projeto “${target.name}” eliminado com as suas tarefas.`);
     } catch (err) {
       console.error("Falhou a eliminar o espaço", err);
-      notify("error", "Não consegui eliminar o espaço de trabalho.");
+      notify("error", "Não consegui eliminar o projeto.");
     } finally {
       setIsDeletingList(false);
     }
@@ -138,14 +138,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   // Definições e Administração ficam só no menu do avatar: estavam nos dois
   // sítios, e a barra lateral é para onde se trabalha, não para a configuração.
-  const navItems = [
+  // Principal e Backlog vêm da base de dados mas comportam-se como elementos
+  // da aplicação: entram no grupo de topo, entre "Hoje" e "Roda", e não no
+  // grupo dos projetos.
+  const systemLists = lists.filter(l => !!l.slug);
+  const projectLists = lists.filter(l => l.id !== "inbox" && !l.slug);
+
+  // Superfícies de trabalho diário primeiro, referência depois. Principal e
+  // Backlog entram entre umas e outras, que é onde pertencem: são para
+  // trabalhar, não para consultar.
+  const navDaily = [
     { name: "Entrada", path: "/inbox", icon: Inbox },
     { name: "Hoje", path: "/today", icon: Sun },
+  ];
+  const navReference = [
     { name: "Roda", path: "/roda", icon: PieChart },
     { name: "Diretório", path: "/contacts", icon: BookUser },
     { name: "Etiquetas", path: "/labels", icon: Tags },
     { name: "Áreas", path: "/areas", icon: Shapes },
   ];
+  const navItems = [...navDaily, ...navReference];
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -350,7 +362,39 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             </div>
         
             <nav className="space-y-1">
-              {navItems.map((item) => {
+              {navDaily.map((item) => {
+                const isActive = location.pathname === item.path;
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    onClick={() => setSidebarOpen(false)}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
+                      isActive
+                        ? "bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-50"
+                        : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
+                    }`}
+                  >
+                    <item.icon size={18} className={isActive ? "text-slate-900 dark:text-slate-50" : "text-slate-400 dark:text-slate-500"} />
+                    {item.name}
+                  </Link>
+                );
+              })}
+              {/* Com o menu, mas sem eliminar: mudar nome e alternar
+                  lista/quadro continuam a fazer sentido num espaço fixo. */}
+              {systemLists.map((list) => (
+                <WorkspaceRow
+                  key={list.id}
+                  list={list}
+                  to={`/${list.slug}`}
+                  canDelete={false}
+                  isActive={location.pathname === `/${list.slug}`}
+                  onNavigate={() => setSidebarOpen(false)}
+                  onRename={(name) => handleRenameList(list.id, name)}
+                  onRequestDelete={() => {}}
+                />
+              ))}
+              {navReference.map((item) => {
                 const isActive = location.pathname === item.path;
                 return (
                   <Link
@@ -373,7 +417,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
           <div>
             <div className="ui-eyebrow mb-4 flex items-center justify-between px-2 group">
-              <span>Espaços de Trabalho</span>
+              <span>Projetos</span>
               <Button 
                 variant="ghost" 
                 size="icon" 
@@ -384,7 +428,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               </Button>
             </div>
             <div className="space-y-1">
-              {lists.filter(l => l.id !== 'inbox').map((list) => (
+              {projectLists.map((list) => (
                 <WorkspaceRow
                   key={list.id}
                   list={list}
@@ -394,6 +438,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                   onRequestDelete={() => setListToDelete(list)}
                 />
               ))}
+              {projectLists.length === 0 && (
+                <p className="px-3 py-2 text-xs text-slate-400 dark:text-slate-500">Ainda não há projetos.</p>
+              )}
             </div>
           </div>
         </div>
@@ -417,9 +464,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             </Button>
             <div className="flex items-center gap-4">
               <h2 className="text-lg font-semibold tracking-tight truncate">
-                {location.pathname.startsWith('/list/') 
-                    ? lists.find(l => l.id === location.pathname.split('/')[2])?.name || "Quadro" 
-                    : navItems.find(i => i.path === location.pathname)?.name || "Flow"
+                {location.pathname.startsWith('/list/')
+                    ? lists.find(l => l.id === location.pathname.split('/')[2])?.name || "Quadro"
+                    : lists.find(l => l.slug && location.pathname === `/${l.slug}`)?.name
+                      || navItems.find(i => i.path === location.pathname)?.name
+                      || "Flow"
                 }
               </h2>
               {/* Sempre visível, em todos os ecrãs: é o que diz onde é que o
@@ -428,8 +477,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                 <PlanningModeToggle />
                 <PlanSummary progress={dayProgress(todayTasks)} className="hidden sm:flex" />
               </div>
-              {location.pathname.startsWith('/list/') && (() => {
-                const currentList = lists.find(l => l.id === location.pathname.split('/')[2]);
+              {(() => {
+                // Resolve por id em /list/<id> e por slug em /principal|/backlog,
+                // senão os espaços do sistema ficavam sem alternador de vista.
+                const currentList = location.pathname.startsWith('/list/')
+                  ? lists.find(l => l.id === location.pathname.split('/')[2])
+                  : lists.find(l => l.slug && location.pathname === `/${l.slug}`);
                 if (!currentList) return null;
                 return (
                   <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
@@ -562,7 +615,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       <Dialog open={!!listToDelete} onOpenChange={(open) => !open && !isDeletingList && setListToDelete(null)}>
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>Eliminar espaço de trabalho</DialogTitle>
+            <DialogTitle>Eliminar projeto</DialogTitle>
           </DialogHeader>
           <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
             <span className="font-medium text-slate-900 dark:text-slate-50">{listToDelete?.name}</span>
@@ -585,7 +638,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             >
               {isDeletingList
                 ? "A eliminar…"
-                : listTaskCount === 0 ? "Eliminar espaço" : "Eliminar tudo"}
+                : listTaskCount === 0 ? "Eliminar projeto" : "Eliminar tudo"}
             </Button>
           </div>
         </DialogContent>
@@ -605,11 +658,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       >
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Criar Novo Espaço</DialogTitle>
+            <DialogTitle>Criar novo projeto</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="flex flex-col gap-2">
-              <label htmlFor="name" className="text-sm font-medium">Nome do espaço</label>
+              <label htmlFor="name" className="text-sm font-medium">Nome do projeto</label>
               <input
                 id="name"
                 className="w-full rounded-md border border-slate-200 p-2 text-sm outline-none focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:focus:border-slate-500"
@@ -731,12 +784,17 @@ const WorkspaceRow = ({
   onNavigate,
   onRename,
   onRequestDelete,
+  to,
+  canDelete = true,
 }: {
   list: List;
   isActive: boolean;
   onNavigate: () => void;
   onRename: (name: string) => void;
   onRequestDelete: () => void;
+  /** Os espaços do sistema têm endereço próprio; os projetos usam o id. */
+  to?: string;
+  canDelete?: boolean;
 }) => {
   const [isRenaming, setIsRenaming] = useState(false);
   const [name, setName] = useState(list.name);
@@ -765,7 +823,7 @@ const WorkspaceRow = ({
             if (e.key === "Enter") save();
             if (e.key === "Escape") { setName(list.name); setIsRenaming(false); }
           }}
-          aria-label="Nome do espaço de trabalho"
+          aria-label="Nome do projeto"
           className="min-w-0 flex-1 border-b border-slate-300 bg-transparent text-sm text-slate-900 outline-none dark:border-slate-600 dark:text-slate-50"
         />
       </div>
@@ -775,7 +833,7 @@ const WorkspaceRow = ({
   return (
     <div className="group relative">
       <Link
-        to={`/list/${list.id}`}
+        to={to ?? `/list/${list.id}`}
         onClick={onNavigate}
         className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
           isActive
@@ -809,13 +867,17 @@ const WorkspaceRow = ({
           <DropdownMenuItem onClick={() => setIsRenaming(true)}>
             <Pencil size={14} className="mr-2 text-slate-400 dark:text-slate-500" /> Mudar nome
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onClick={onRequestDelete}
-            className="text-red-600 focus:bg-red-50 focus:text-red-700 dark:text-red-400 dark:focus:bg-red-500/10 dark:focus:text-red-300"
-          >
-            <Trash2 size={14} className="mr-2" /> Eliminar espaço
-          </DropdownMenuItem>
+          {canDelete && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={onRequestDelete}
+                className="text-red-600 focus:bg-red-50 focus:text-red-700 dark:text-red-400 dark:focus:bg-red-500/10 dark:focus:text-red-300"
+              >
+                <Trash2 size={14} className="mr-2" /> Eliminar projeto
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
