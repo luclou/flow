@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.14.1",
+    date: "2026-09-13",
+    entries: [
+      {
+        kind: "correção",
+        title: "Um \"Principal\" a mais, criado na atualização",
+        body: "A atualização anterior criou um segundo espaço \"Principal\", vazio, ao lado do verdadeiro. Foi removido, e o teu Principal com as 34 tarefas nunca esteve em risco. A causa era dois pedidos a correrem ao mesmo tempo durante a conversão; deixou de ser possível.",
+      },
+    ],
+  },
+  {
     version: "1.14.0",
     date: "2026-09-13",
     entries: [

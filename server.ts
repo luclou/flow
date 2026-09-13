@@ -162,6 +162,16 @@ async function setupDatabase() {
     console.log("migração: coluna lists.slug adicionada");
   }
 
+  // A rede de segurança contra duplicados. ensureSystemLists corre a cada
+  // listagem e a app tem vários pollers: no primeiro arranque, dois pedidos
+  // simultâneos chegaram a criar um "Principal" a mais — um adoptou o que já
+  // existia, e o outro, ao procurar por nome, já não o encontrou (o slug tinha
+  // acabado de ser posto) e criou outro. O índice torna isso impossível,
+  // independentemente do que o código tente.
+  await db.exec(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_lists_owner_slug ON lists(ownerId, slug) WHERE slug IS NOT NULL`,
+  );
+
   const allowedCount = await db.get(`SELECT COUNT(*) as c FROM allowed_users`);
   if (allowedCount.c === 0) {
     await db.run(`INSERT INTO allowed_users (id, email, addedAt) VALUES (?, ?, ?)`, ["default", "luclou@gmail.com", Date.now()]);
@@ -182,7 +192,13 @@ const SYSTEM_LISTS = [
  * tenha o nome (é o caso desta base de dados, onde ambos foram criados à mão),
  * e só cria de raiz se não houver nenhum. Idempotente — corre a cada listagem.
  */
+const ensuredOwners = new Set<string>();
+
 async function ensureSystemLists(db: any, ownerId: string) {
+  // Uma vez por processo e por dono: fecha a janela de corrida entre pedidos
+  // simultâneos e poupa duas queries em cada listagem.
+  if (ensuredOwners.has(ownerId)) return;
+
   for (const spec of SYSTEM_LISTS) {
     const bySlug = await db.get("SELECT id FROM lists WHERE ownerId = ? AND slug = ?", [ownerId, spec.slug]);
     if (bySlug) continue;
@@ -198,10 +214,17 @@ async function ensureSystemLists(db: any, ownerId: string) {
     }
 
     const id = generateId();
-    await db.run(
-      "INSERT INTO lists (id, name, ownerId, viewType, createdAt, slug) VALUES (?, ?, ?, ?, ?, ?)",
-      [id, spec.name, ownerId, "kanban", Date.now(), spec.slug],
-    );
+    try {
+      await db.run(
+        "INSERT INTO lists (id, name, ownerId, viewType, createdAt, slug) VALUES (?, ?, ?, ?, ?, ?)",
+        [id, spec.name, ownerId, "kanban", Date.now(), spec.slug],
+      );
+    } catch (err: any) {
+      // O índice único recusou: outro pedido criou-o entretanto. Nada a fazer,
+      // e sobretudo nada de secções órfãs de uma lista que não chegou a existir.
+      if (String(err?.message || "").includes("UNIQUE")) continue;
+      throw err;
+    }
     let order = 0;
     for (const name of spec.sections) {
       await db.run('INSERT INTO sections (id, name, listId, ownerId, "order") VALUES (?, ?, ?, ?, ?)',
@@ -210,6 +233,8 @@ async function ensureSystemLists(db: any, ownerId: string) {
     }
     console.log(`espaço do sistema "${spec.name}" criado`);
   }
+
+  ensuredOwners.add(ownerId);
 }
 
 function generateId() {
