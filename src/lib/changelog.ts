@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.16.0",
+    date: "2026-09-13",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "O Hoje mostra o dia em grande",
+        body: "No topo do Hoje há agora um painel com o resultado do dia: o número de tarefas do plano já feitas, em corpo grande, e uma barra em que cada tarefa é um bloco — conta-se de relance, o que uma percentagem não permite. As extra aparecem como blocos próprios, a seguir a um intervalo, para se ver que foram trabalho a mais.",
+      },
+      {
+        kind: "melhoria",
+        title: "As tarefas do plano agrupadas pela origem",
+        body: "Em vez de uma lista só, o plano do dia aparece dividido por zonas: as tarefas que vieram do Principal ficam na sua coluna — Despachar, Focar, À Espera — e as de outros sítios numa zona com o nome de onde vieram. Cada zona traz a sua própria contagem.",
+      },
+      {
+        kind: "melhoria",
+        title: "As concluídas ficam à vista",
+        body: "As tarefas feitas deixam de ir para uma dobra no fim e ficam na zona de onde vieram, com o nome riscado mas o cartão inteiro — são a prova do trabalho do dia, e escondê-las era esconder metade da história.",
+      },
+      {
+        kind: "melhoria",
+        title: "No Hoje o modo só se mostra",
+        body: "O botão que liga e desliga o Planeamento sai do Hoje: ali o modo é informação, não comando. Continua a ser botão no Principal, no Backlog e nos outros ecrãs, que é onde o planeamento se faz.",
+      },
+    ],
+  },
+  {
     version: "1.15.0",
     date: "2026-09-13",
     entries: [

@@ -7,7 +7,7 @@ import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { classifyDue, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
 import { usePlanning } from "@/src/lib/planning-provider";
-import { PlanDots } from "@/src/components/PlanningBar";
+import { PlanDots, DayProgressPanel, PlanningModeToggle } from "@/src/components/PlanningBar";
 import { Task, Contact, List, Section, Label, Area } from "@/src/types";
 import { updateTask, createTask, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
@@ -234,13 +234,42 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     if (filter === "today") {
       const day = todayStart();
       const out: { id: string; name: string; description?: string | null; tasks: Task[] }[] = [];
-      const plan = pending.filter(t => dayBucket(t, day) === "plan");
+      // As concluídas ficam entre as outras, na zona de onde vieram, em vez de
+      // arrumadas numa dobra no fim: aqui elas são a prova do trabalho do dia,
+      // e esconder o que se fez é esconder metade da história.
+      const all = [...pending, ...filteredAndSortedTasks.done];
+      const plan = all.filter(t => dayBucket(t, day) === "plan");
       const extra = pending.filter(t => dayBucket(t, day) === "extra");
       const earlier = pending.filter(t => dayBucket(t, day) === "other");
-      if (plan.length) out.push({ id: "plan", name: "Plano de hoje", tasks: plan });
+
+      // O plano parte-se pela origem de cada tarefa: a coluna do Principal de
+      // onde veio, ou o nome do espaço quando não vem de lá.
+      const principal = lists.find(l => l.slug === "principal");
+      const originOf = (t: Task): { key: string; name: string; rank: number } => {
+        if (principal && t.listId === principal.id) {
+          const sec = sections.find(x => x.id === t.sectionId);
+          if (sec) return { key: `sec:${sec.id}`, name: sec.name, rank: sec.order };
+        }
+        const list = lists.find(l => l.id === t.listId);
+        // As de fora do Principal vão para o fim, com o nome do sítio de onde
+        // vieram; "inbox" não é uma lista, é o destino por omissão.
+        return { key: `list:${t.listId}`, name: list?.name ?? "Entrada", rank: Number.MAX_SAFE_INTEGER };
+      };
+
+      const zones = new Map<string, { name: string; rank: number; tasks: Task[] }>();
+      for (const t of plan) {
+        const o = originOf(t);
+        const z = zones.get(o.key);
+        if (z) z.tasks.push(t);
+        else zones.set(o.key, { name: o.name, rank: o.rank, tasks: [t] });
+      }
+      [...zones.entries()]
+        .sort((a, b) => a[1].rank - b[1].rank || a[1].name.localeCompare(b[1].name))
+        .forEach(([key, z]) => out.push({ id: `plan:${key}`, name: z.name, tasks: z.tasks }));
+
       if (extra.length) out.push({ id: "extra", name: "Adicionadas hoje", tasks: extra });
       if (earlier.length) out.push({ id: "earlier", name: "De dias anteriores", tasks: earlier });
-      // Sem nada classificado ainda, uma lista só evita três cabeçalhos vazios.
+      // Sem nada classificado ainda, uma lista só evita cabeçalhos vazios.
       return out.length ? out : [{ id: "all", name: "", tasks: pending }];
     }
     if (currentListSections.length === 0) {
@@ -297,7 +326,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const renderTask = (task: Task, index?: number) => {
     const item = (dragHandleProps?: any, isDragging?: boolean) => (
       <TaskItem
-        suppressTodayGlow={filter === "today"}
+        inTodayView={filter === "today"}
         task={task}
         contacts={contacts}
         lists={lists}
@@ -462,6 +491,13 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         </div>
       </div>
       
+      {/* O resultado do dia em grande, antes das tarefas. Leva o indicador de
+          modo consigo: no Hoje o modo é informação, e o botão fica nos ecrãs
+          onde o planeamento se faz. */}
+      {filter === "today" && hasLoaded && (
+        <DayProgressPanel progress={todayProgress} mode={<PlanningModeToggle readOnly />} />
+      )}
+
       <div className="space-y-4 mb-8">
         {/* Until the first fetch answers, saying "no pending tasks" is a claim
             we cannot make yet — it used to flash on every view change. */}
@@ -491,10 +527,15 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                   <div>
                     <h3 className="ui-eyebrow flex items-center gap-2">
                       {group.name}
-                      {group.id === "plan" ? (
+                      {group.id.startsWith("plan:") ? (
                         <span className="flex items-center gap-1.5 font-normal">
-                          <PlanDots done={todayProgress.planDone} total={todayProgress.planTotal} />
-                          <span className="opacity-60">{todayProgress.planDone}/{todayProgress.planTotal}</span>
+                          <PlanDots
+                            done={group.tasks.filter(t => t.status === "done").length}
+                            total={group.tasks.length}
+                          />
+                          <span className="opacity-60">
+                            {group.tasks.filter(t => t.status === "done").length}/{group.tasks.length}
+                          </span>
                         </span>
                       ) : group.id === "extra" ? (
                         <span className="font-normal opacity-60">
@@ -648,7 +689,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         </button>
       )}
 
-      {filteredAndSortedTasks.done.length > 0 && (
+      {filter !== "today" && filteredAndSortedTasks.done.length > 0 && (
         <div className="mt-12">
           <button
             onClick={() => setShowDone(v => !v)}
@@ -669,7 +710,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   );
 };
 
-const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, suppressTodayGlow }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, suppressTodayGlow?: boolean }) => {
+const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, inTodayView }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, inTodayView?: boolean }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -746,9 +787,16 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
         // Na vista "Hoje" o halo estaria em todas as linhas — tudo ali é de
         // hoje — e um sinal que se aplica a tudo deixa de ser sinal. Fora dele
         // continua a marcar o que é para hoje entre o que não é.
-        task.status !== "done" && !suppressTodayGlow && glowsToday(task.dueDate, task.status) && todayGlowClass,
+        task.status !== "done" && !inTodayView && glowsToday(task.dueDate, task.status) && todayGlowClass,
         isDragging && "shadow-lg ring-2 ring-blue-200 dark:ring-blue-800/60 rotate-[0.4deg]",
-        task.status === "done" ? "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40" : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "cursor-pointer")
+        // No Hoje as concluídas ficam entre as outras e são a prova do dia, por
+        // isso mantêm rebordo inteiro e fundo normal — o tracejado e o fundo
+        // apagado que usamos noutras vistas fazem-nas ler como descartadas.
+        task.status === "done"
+          ? (inTodayView
+              ? "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+              : "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40")
+          : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "cursor-pointer")
       )}
       onClick={() => {
         if (!isExpanded) setIsExpanded(true);

@@ -475,10 +475,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               </h2>
               {/* Sempre visível, em todos os ecrãs: é o que diz onde é que o
                   que marcares para hoje vai cair. */}
-              <div className="flex items-center gap-3 shrink-0">
-                <PlanningModeToggle />
-                <PlanSummary progress={dayProgress(todayTasks)} className="hidden sm:flex" />
-              </div>
+              {/* No Hoje o indicador e os números vivem no painel da própria
+                  vista, por isso o cabeçalho cala-se para não os repetir. */}
+              {location.pathname !== "/today" && (
+                <div className="flex items-center gap-3 shrink-0">
+                  <PlanningModeToggle />
+                  <PlanSummary progress={dayProgress(todayTasks)} className="hidden sm:flex" />
+                </div>
+              )}
               {(() => {
                 // Resolve por id em /list/<id> e por slug em /principal|/backlog,
                 // senão os espaços do sistema ficavam sem alternador de vista.

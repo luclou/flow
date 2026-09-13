@@ -192,12 +192,15 @@ const SYSTEM_LISTS = [
  * tenha o nome (é o caso desta base de dados, onde ambos foram criados à mão),
  * e só cria de raiz se não houver nenhum. Idempotente — corre a cada listagem.
  */
-const ensuredOwners = new Set<string>();
-
 async function ensureSystemLists(db: any, ownerId: string) {
-  // Uma vez por processo e por dono: fecha a janela de corrida entre pedidos
-  // simultâneos e poupa duas queries em cada listagem.
-  if (ensuredOwners.has(ownerId)) return;
+  // Uma contagem em vez de uma cache de processo: é igualmente barata (a
+  // coluna está indexada) e nunca fica desactualizada. Com cache, apagar as
+  // linhas por fora deixava o processo a achar para sempre que existiam.
+  const have = await db.get(
+    "SELECT count(*) AS c FROM lists WHERE ownerId = ? AND slug IS NOT NULL",
+    [ownerId],
+  );
+  if (have?.c === SYSTEM_LISTS.length) return;
 
   for (const spec of SYSTEM_LISTS) {
     const bySlug = await db.get("SELECT id FROM lists WHERE ownerId = ? AND slug = ?", [ownerId, spec.slug]);
@@ -233,8 +236,6 @@ async function ensureSystemLists(db: any, ownerId: string) {
     }
     console.log(`espaço do sistema "${spec.name}" criado`);
   }
-
-  ensuredOwners.add(ownerId);
 }
 
 function generateId() {
