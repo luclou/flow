@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.18.0",
+    date: "2026-09-14",
+    entries: [
+      {
+        kind: "novo",
+        title: "Planear para amanhã",
+        body: "A prancha de planeamento do Principal passa a ter uma zona \"Fazer amanhã\", ao lado do \"Fazer hoje\". Arrastar uma tarefa para lá marca-a com a data de amanhã e deixa-a já no plano desse dia — quando amanhã chegar, aparece no Hoje dentro do plano e não como extra. Para quem faz a revisão à noite, em vez de de manhã.",
+      },
+    ],
+  },
+  {
     version: "1.17.0",
     date: "2026-09-13",
     entries: [

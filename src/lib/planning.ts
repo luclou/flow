@@ -34,6 +34,22 @@ export const startOfDay = (ms: number): number => new Date(ms).setHours(0, 0, 0,
 export const todayStart = (): number => startOfDay(Date.now());
 
 /**
+ * Meia-noite de amanhã. Planear a véspera é o caso normal e não a excepção, e
+ * a data de destino tem de ser o dia todo e não "esta hora, amanhã": uma tarefa
+ * largada às 23h passaria a vencer às 23h de amanhã, o que não é o que ninguém
+ * quis dizer ao arrastá-la.
+ *
+ * Avança pelo calendário e não somando 24 horas, que nos dias de mudança da
+ * hora davam 23h ou 25h e caíam no dia errado.
+ */
+export const tomorrowStart = (): number => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + 1);
+  return d.getTime();
+};
+
+/**
  * Os campos a gravar quando uma tarefa recebe (ou perde) uma data.
  * Limpar a data limpa a classificação: sem data, não pertence a plano nenhum.
  */

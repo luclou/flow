@@ -14,7 +14,7 @@ import { TaskReference } from "../TaskReference";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { PlanningBoard, PlanningZone } from "../PlanningBoard";
 import { usePlanning } from "@/src/lib/planning-provider";
-import { classifyDue } from "@/src/lib/planning";
+import { classifyDue, tomorrowStart } from "@/src/lib/planning";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
@@ -61,6 +61,10 @@ export const BoardView = ({ list }: { list: List }) => {
     if (list.slug === "principal") {
       return [
         { id: "plan:today", label: "Fazer hoje", hint: "marca com a data de hoje" },
+        // Planear à noite para o dia seguinte é tão comum como planear de
+        // manhã para o próprio dia, e sem esta zona a única saída era abrir a
+        // tarefa e escolher a data à mão.
+        { id: "plan:tomorrow", label: "Fazer amanhã", hint: "marca com a data de amanhã" },
         { id: "plan:backlog", label: "Backlog", hint: "move para o Backlog" },
       ];
     }
@@ -117,10 +121,14 @@ export const BoardView = ({ list }: { list: List }) => {
     const removeLocally = () => setTasks(prev => prev.filter(t => t.id !== task.id));
     const restore = (err: unknown) => { console.error("Falhou o planeamento", err); setTasks(before); };
 
-    if (zoneId === "plan:today") {
+    // Hoje e amanhã só diferem na data: a tarefa fica onde está, e é o
+    // `plannedFor` que decide em que dia aparece no Hoje. Como `classifyDue`
+    // guarda o dia de destino e não o da classificação, o que for planeado esta
+    // noite para amanhã entra no plano de amanhã quando amanhã chegar.
+    if (zoneId === "plan:today" || zoneId === "plan:tomorrow") {
       // Estamos em modo Planeamento por definição — a prancha só existe aqui —,
       // portanto isto conta como plano do dia e não como extra.
-      const patch = classifyDue(Date.now(), "planning");
+      const patch = classifyDue(zoneId === "plan:today" ? Date.now() : tomorrowStart(), "planning");
       setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, ...patch } : t)));
       updateTask(task.id, patch).catch(restore);
       return true;
@@ -409,7 +417,7 @@ export const BoardView = ({ list }: { list: List }) => {
               title={list.slug === "principal" ? "Planeamento do dia" : "Planeamento alargado"}
               subtitle={
                 list.slug === "principal"
-                  ? "Arrasta tarefas para escolher o que é para hoje, ou manda-as para o Backlog."
+                  ? "Arrasta tarefas para escolher o que é para hoje ou para amanhã, ou manda-as para o Backlog."
                   : "Arrasta tarefas para a coluna do Principal onde querem entrar."
               }
               zones={planningZones}
