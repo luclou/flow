@@ -5,13 +5,14 @@ import { SearchPalette } from "../SearchPalette";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
 import { useAuth } from "@/src/lib/auth-provider";
-import { subscribeToLists, subscribeToTasks, createContact, createTask, getContactByEmail, createList, updateList, countListTasks, deleteListWithContents } from "@/src/lib/api";
+import { subscribeToLists, subscribeToTasks, subscribeToSubtasks, createContact, createTask, getContactByEmail, createList, updateList, countListTasks, deleteListWithContents } from "@/src/lib/api";
 import PostalMime from "postal-mime";
 import { List, Task } from "@/src/types";
 import { Button } from "../ui/button";
 import { Logo } from "../ui/logo";
 import { PlanningModeToggle, PlanSummary } from "../PlanningBar";
-import { dayProgress } from "@/src/lib/planning";
+import { dayProgress, todayStart } from "@/src/lib/planning";
+import { groupByParent } from "@/src/components/SubtaskHint";
 import { usePlanning } from "@/src/lib/planning-provider";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -37,6 +38,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // vista, que é o requisito; a resposta é pequena (as pendentes mais as
   // concluídas de hoje).
   const [todayTasks, setTodayTasks] = useState<Task[]>([]);
+  // As subtarefas são precisas aqui pela mesma razão que no Hoje: uma tarefa
+  // planeada conta com uma subtarefa feita, e sem elas este resumo diria um
+  // número diferente do que a vista mostra a dois cliques de distância.
+  const [todaySubtasks, setTodaySubtasks] = useState<Task[]>([]);
   const { user, isAdmin, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { isPlanning } = usePlanning();
@@ -125,6 +130,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   useEffect(() => {
     if (user) {
       return subscribeToTasks("today", setTodayTasks);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user) {
+      return subscribeToSubtasks("today", setTodaySubtasks);
     }
   }, [user]);
 
@@ -480,7 +491,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               {location.pathname !== "/today" && (
                 <div className="flex items-center gap-3 shrink-0">
                   <PlanningModeToggle />
-                  <PlanSummary progress={dayProgress(todayTasks)} className="hidden sm:flex" />
+                  <PlanSummary progress={dayProgress(todayTasks, todayStart(), groupByParent(todaySubtasks))} className="hidden sm:flex" />
                 </div>
               )}
               {(() => {

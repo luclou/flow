@@ -501,7 +501,18 @@ async function startServer() {
     // asks for the other half.
     const parentClause = only === "subtasks" ? "AND parentId IS NOT NULL" : "AND parentId IS NULL";
     let tasks;
-    if (listId === "today") {
+    if (only === "subtasks") {
+      // Uma subtarefa viaja com a sua tarefa-mãe e não tem data nem vida
+      // próprias, por isso não se lhe aplicam os filtros de estado ou de dia.
+      // Aplicá-los escondia justamente as concluídas — que são as que fazem
+      // uma tarefa planeada contar para o plano.
+      tasks = listId && listId !== "today"
+        ? await db.all(
+            "SELECT * FROM tasks WHERE ownerId = ? AND listId = ? AND parentId IS NOT NULL",
+            [req.user.uid, listId],
+          )
+        : await db.all("SELECT * FROM tasks WHERE ownerId = ? AND parentId IS NOT NULL", [req.user.uid]);
+    } else if (listId === "today") {
       // As concluídas de hoje têm de vir também, senão o progresso do plano
       // ("3/5") não tem numerador. O limite do dia chega do cliente, que é
       // quem conhece o fuso; sem ele, só as pendentes.

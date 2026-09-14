@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.17.0",
+    date: "2026-09-13",
+    entries: [
+      {
+        kind: "novo",
+        title: "Começar uma tarefa já conta para o plano",
+        body: "Uma tarefa planeada que tenha subtarefas passa a contar para o plano do dia assim que concluíres uma delas — não é preciso fechar a tarefa toda. Numa tarefa grande, o difícil é começar, e exigir o fecho completo apagava esse esforço. Conta qualquer subtarefa, e não só a primeira, porque na prática fazem-se fora de ordem.",
+      },
+      {
+        kind: "melhoria",
+        title: "A barra distingue o começado do terminado",
+        body: "Na barra do dia, uma tarefa fechada aparece a cheio e uma que conta por ter uma subtarefa feita aparece em tom médio. Contam as duas para o número, mas a barra não finge que uma tarefa ainda aberta está terminada.",
+      },
+      {
+        kind: "correção",
+        title: "As subtarefas concluídas não chegavam à vista Hoje",
+        body: "O servidor filtrava as subtarefas por estado e por data, como faz às tarefas normais, e assim escondia justamente as concluídas. Uma subtarefa não tem data nem vida próprias — viaja com a sua tarefa — e deixa de levar esses filtros.",
+      },
+    ],
+  },
+  {
     version: "1.16.1",
     date: "2026-09-13",
     entries: [

@@ -80,20 +80,47 @@ export const dayBucket = (task: Task, day: number = todayStart()): DayBucket => 
   return planned ? "plan" : "extra";
 };
 
+/**
+ * Uma tarefa do plano dá-se por cumprida quando está concluída, ou — tendo
+ * subtarefas — quando pelo menos uma delas está feita.
+ *
+ * A ideia é premiar o arranque: numa tarefa grande, o difícil é começar, e
+ * exigir o fecho completo para o dia contar apaga esse esforço. Conta qualquer
+ * subtarefa e não só a primeira porque na prática fazem-se fora de ordem, e a
+ * regra estrita punia quem tivesse feito trabalho real.
+ *
+ * Vive aqui, num sítio só, para a barra do dia, os cabeçalhos das zonas e o
+ * resumo do cabeçalho não poderem discordar entre si.
+ */
+export const countsForPlan = (task: Task, subtasks?: Task[]): boolean => {
+  if (task.status === "done") return true;
+  return !!subtasks?.some((s) => s.status === "done");
+};
+
 export interface DayProgress {
   planDone: number;
   planTotal: number;
+  /** Dos planDone, quantos contam por uma subtarefa em vez de estarem fechados. */
+  planStarted: number;
   extraDone: number;
   extraTotal: number;
 }
 
-export const dayProgress = (tasks: Task[], day: number = todayStart()): DayProgress => {
-  const p: DayProgress = { planDone: 0, planTotal: 0, extraDone: 0, extraTotal: 0 };
+export const dayProgress = (
+  tasks: Task[],
+  day: number = todayStart(),
+  subtasksByParent?: Map<string, Task[]>,
+): DayProgress => {
+  const p: DayProgress = { planDone: 0, planTotal: 0, planStarted: 0, extraDone: 0, extraTotal: 0 };
   for (const t of tasks) {
     const bucket = dayBucket(t, day);
+    const subs = subtasksByParent?.get(t.id);
     if (bucket === "plan") {
       p.planTotal++;
-      if (t.status === "done") p.planDone++;
+      if (countsForPlan(t, subs)) {
+        p.planDone++;
+        if (t.status !== "done") p.planStarted++;
+      }
     } else if (bucket === "extra") {
       p.extraTotal++;
       if (t.status === "done") p.extraDone++;

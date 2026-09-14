@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
-import { classifyDue, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
+import { classifyDue, countsForPlan, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
 import { usePlanning } from "@/src/lib/planning-provider";
 import { PlanDots, DayProgressPanel, PlanningModeToggle } from "@/src/components/PlanningBar";
 import { Task, Contact, List, Section, Label, Area } from "@/src/types";
@@ -223,8 +223,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   // Inclui as concluídas: sem elas o plano não tem numerador. Na vista "Hoje"
   // o servidor passou a devolvê-las (ver o parâmetro dayStart em api.ts).
   const todayProgress = useMemo(
-    () => dayProgress([...filteredAndSortedTasks.pending, ...filteredAndSortedTasks.done]),
-    [filteredAndSortedTasks],
+    () => dayProgress([...filteredAndSortedTasks.pending, ...filteredAndSortedTasks.done], todayStart(), subtasksByParent),
+    [filteredAndSortedTasks, subtasksByParent],
   );
 
   const groups = useMemo(() => {
@@ -334,11 +334,11 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             {group.id.startsWith("plan:") ? (
               <span className="flex items-center gap-1.5 font-normal">
                 <PlanDots
-                  done={group.tasks.filter(t => t.status === "done").length}
+                  done={group.tasks.filter(t => countsForPlan(t, subtasksByParent.get(t.id))).length}
                   total={group.tasks.length}
                 />
                 <span className="opacity-60">
-                  {group.tasks.filter(t => t.status === "done").length}/{group.tasks.length}
+                  {group.tasks.filter(t => countsForPlan(t, subtasksByParent.get(t.id))).length}/{group.tasks.length}
                 </span>
               </span>
             ) : group.id === "extra" ? (
@@ -579,7 +579,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
               // "Adicionadas hoje" e a distinção perdia-se.
               const planGroups = groups.filter(g => g.id.startsWith("plan:"));
               const otherGroups = groups.filter(g => !g.id.startsWith("plan:"));
-              const planDone = planGroups.reduce((n, g) => n + g.tasks.filter(t => t.status === "done").length, 0);
+              const planDone = planGroups.reduce(
+                (n, g) => n + g.tasks.filter(t => countsForPlan(t, subtasksByParent.get(t.id))).length,
+                0,
+              );
               const planTotal = planGroups.reduce((n, g) => n + g.tasks.length, 0);
 
               return (

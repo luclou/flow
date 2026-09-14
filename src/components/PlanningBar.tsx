@@ -137,7 +137,7 @@ export const DayProgressPanel: React.FC<{ progress: DayProgress; mode: React.Rea
   progress,
   mode,
 }) => {
-  const { planDone, planTotal, extraDone, extraTotal } = progress;
+  const { planDone, planTotal, planStarted, extraDone, extraTotal } = progress;
   if (planTotal === 0 && extraTotal === 0) return null;
 
   return (
@@ -148,17 +148,24 @@ export const DayProgressPanel: React.FC<{ progress: DayProgress; mode: React.Rea
         </span>
 
         <div className="flex min-w-0 flex-1 items-center gap-1">
-          {Array.from({ length: planTotal }, (_, i) => (
-            <span
-              key={`p${i}`}
-              className={cn(
-                "h-2 flex-1 rounded-full transition-colors duration-300",
-                i < planDone
-                  ? "bg-slate-900 dark:bg-slate-100"
-                  : "bg-slate-200/80 dark:bg-slate-700/70",
-              )}
-            />
-          ))}
+          {Array.from({ length: planTotal }, (_, i) => {
+            // Cheio para o que está fechado, tom médio para o que conta por ter
+            // uma subtarefa feita. Contam os dois para o número, mas a barra
+            // não finge que uma tarefa aberta está terminada.
+            const closed = planDone - planStarted;
+            const state = i < closed ? "closed" : i < planDone ? "started" : "open";
+            return (
+              <span
+                key={`p${i}`}
+                className={cn(
+                  "h-2 flex-1 rounded-full transition-colors duration-300",
+                  state === "closed" && "bg-slate-900 dark:bg-slate-100",
+                  state === "started" && "bg-slate-400 dark:bg-slate-500",
+                  state === "open" && "bg-slate-200/80 dark:bg-slate-700/70",
+                )}
+              />
+            );
+          })}
           {extraTotal > 0 && (
             <>
               <span className="mx-1 h-3 w-px shrink-0 bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
