@@ -6,14 +6,16 @@ import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCir
 import { List, Section, Task, Contact, Label } from "@/src/types";
 import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
 import { Button } from "../ui/button";
-import { cn } from "@/src/lib/utils";
+import { cn, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
+import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { PlanningBoard, PlanningZone } from "../PlanningBoard";
 import { usePlanning } from "@/src/lib/planning-provider";
+import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { classifyDue, tomorrowStart } from "@/src/lib/planning";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
@@ -107,6 +109,7 @@ export const BoardView = ({ list }: { list: List }) => {
     return () => { cancelled = true; };
   }, [subtasks, list, getKey]);
   const subtasksByParent = useMemo(() => groupByParent(displaySubtasks), [displaySubtasks]);
+  const heldDone = useCompletionGrace(displayTasks);
 
   const createTaskEncrypted = async (payload: Partial<Task>) => {
     const p = encryptKey ? await encryptTaskFields(payload, encryptKey) : payload;
@@ -275,7 +278,10 @@ export const BoardView = ({ list }: { list: List }) => {
       }
     }
 
-    const pending = result.filter(t => t.status !== "done");
+    // Um cartão acabado de concluir fica na coluna durante o tempo da
+    // animação, em vez de saltar para a gaveta no mesmo fotograma — ver
+    // useCompletionGrace.
+    const pending = result.filter(t => t.status !== "done" || heldDone.has(t.id));
     pending.sort((a, b) => {
       if (sortBy === "dueDate") {
         if (!a.dueDate) return 1;
@@ -288,7 +294,7 @@ export const BoardView = ({ list }: { list: List }) => {
       }
     });
 
-    const done = result.filter(t => t.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
+    const done = result.filter(t => t.status === "done" && !heldDone.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt);
 
     return { pending, done };
   };
@@ -571,7 +577,7 @@ export const BoardView = ({ list }: { list: List }) => {
       </div>
 
       <BoardDoneDrawer
-        tasks={displayTasks.filter(t => t.status === "done").sort((a, b) => b.updatedAt - a.updatedAt)}
+        tasks={displayTasks.filter(t => t.status === "done" && !heldDone.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt)}
         sections={sections}
         isOpen={doneOpen}
         onToggle={() => setDoneOpen(v => !v)}
@@ -836,7 +842,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             {...dragHandleProps}
             style={draggableProps?.style as React.CSSProperties}
             className={cn(
-              "bg-white p-4 rounded-xl border shadow-sm group transition-all cursor-pointer relative dark:bg-slate-900",
+              "bg-white px-3.5 py-3 rounded-xl border shadow-sm group transition-all cursor-pointer relative dark:bg-slate-900",
               priorityBorder(task.priority),
               glowsToday(task.dueDate, task.status) && todayGlowClass,
               isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700"
@@ -846,7 +852,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             {/* The priority flag went: the completion circle already carries the
                 priority colour, so the flag repeated it. */}
             {(task.labels?.length || 0) > 0 && (
-            <div className="flex gap-1.5 mb-2.5 flex-wrap items-center">
+            <div className="flex gap-1.5 mb-2 flex-wrap items-center pr-6">
                {task.labels?.slice(0, 3).map(labelId => {
                  const label = labels?.find(l => l.id === labelId);
                  if (!label) return null;
@@ -864,12 +870,11 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                )}
             </div>
             )}
-            <div className="flex items-start gap-3 mb-2">
-               <button onClick={(e) => { e.stopPropagation(); toggleStatus(); }} className={`mt-1 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${task.status === 'done' ? (task.priority === 1 ? 'bg-red-400 border-transparent' : task.priority === 2 ? 'bg-orange-400 border-transparent' : task.priority === 3 ? 'bg-blue-400 border-transparent' : 'bg-slate-300 border-transparent') : (task.priority === 1 ? 'border-red-400 hover:bg-red-50 dark:hover:bg-red-500/10' : task.priority === 2 ? 'border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10' : task.priority === 3 ? 'border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10' : 'border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800')}`}>
-                  {task.status === 'done' && (
-                    <svg className="w-2 h-2 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"></path></svg>
-                  )}
-               </button>
+            {/* `pr-6` guarda o canto para o menu "⋯", que é absoluto: sem isso
+                um título comprido corria por baixo dele. O espaço é reservado
+                sempre, com ou sem o rato em cima, para nada saltar no hover. */}
+            <div className="flex items-start gap-3 pr-6">
+               <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} className="mt-px" />
                <div className="flex-1 min-w-0" onClick={e => {
                  if (isEditingTitleInline) {
                    e.stopPropagation();
@@ -905,32 +910,40 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                </div>
             </div>
 
-            {/* Aligned with the title, past the completion circle. */}
-            <SubtaskHint subtasks={subtasks} className="mt-1.5 ml-7" />
+            {/* Alinhado com o título, a seguir ao círculo de concluir. */}
+            <SubtaskHint subtasks={subtasks} className="mt-1.5 ml-[30px]" />
 
-            {/* No blanket stopPropagation here: it made this whole strip — a
-                quarter of the card's height — dead to clicks that should open
-                the task. The two interactive children stop their own. */}
-            <div className="flex items-center justify-between mt-4 ml-7 gap-2">
-               <div className="flex items-center gap-2 min-w-0">
-                 {task.dueDate && (
-                   <div className={cn("ui-chip flex items-center gap-1 shrink-0", dueChipClass[dueState(task.dueDate, task.status)])}>
-                     <CalendarIcon size={10} /> {formatDue(task.dueDate)}
-                   </div>
-                 )}
-                 <TaskReference reference={task.reference} />
-               </div>
-               <div onClick={e => e.stopPropagation()}>
-                 <DropdownMenu>
-                   <DropdownMenuTrigger asChild>
-                     <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 text-slate-400 dark:text-slate-500"><MoreHorizontal size={12}/></Button>
-                   </DropdownMenuTrigger>
-                   <DropdownMenuContent align="end" className="w-32">
-                     <DropdownMenuItem onClick={() => setIsModalOpen(true)}>Editar</DropdownMenuItem>
-                     <DropdownMenuItem onClick={handleDelete} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10">Eliminar</DropdownMenuItem>
-                   </DropdownMenuContent>
-                 </DropdownMenu>
-               </div>
+            {/* A tira de baixo só existe quando tem o que mostrar. Antes era
+                incondicional e um cartão só com título gastava ali 40px em
+                branco, reservados para um menu que só aparece em hover — o
+                menu mudou-se para o canto, e o espaço deixou de ser preciso.
+
+                Sem stopPropagation geral: um já viveu aqui e engolia os
+                cliques destinados a abrir a tarefa. Os dois filhos
+                interactivos travam a propagação por sua conta. */}
+            {(task.dueDate || parseReference(task.reference)) && (
+              <div className="flex items-center gap-2 mt-2.5 ml-[30px] min-w-0">
+                {task.dueDate && (
+                  <div className={cn("ui-chip flex items-center gap-1 shrink-0", dueChipClass[dueState(task.dueDate, task.status)])}>
+                    <CalendarIcon size={10} /> {formatDue(task.dueDate)}
+                  </div>
+                )}
+                <TaskReference reference={task.reference} />
+              </div>
+            )}
+
+            <div className="absolute right-1.5 top-1.5" onClick={e => e.stopPropagation()}>
+               <DropdownMenu>
+                 <DropdownMenuTrigger asChild>
+                   {/* `data-[state=open]` mantém-no visível com o menu aberto,
+                       mesmo que o rato já tenha saído do cartão. */}
+                   <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 text-slate-400 dark:text-slate-500"><MoreHorizontal size={12}/></Button>
+                 </DropdownMenuTrigger>
+                 <DropdownMenuContent align="end" className="w-32">
+                   <DropdownMenuItem onClick={() => setIsModalOpen(true)}>Editar</DropdownMenuItem>
+                   <DropdownMenuItem onClick={handleDelete} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10">Eliminar</DropdownMenuItem>
+                 </DropdownMenuContent>
+               </DropdownMenu>
             </div>
           </div>
   );
@@ -1015,7 +1028,7 @@ const AddCardComposer = ({ onAdd }: { onAdd: (title: string, reference: string) 
       className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm transition-colors focus-within:border-blue-300 dark:bg-slate-900 dark:border-slate-700 dark:focus-within:border-blue-800/60"
     >
       <div className="flex items-start gap-2.5">
-        <div className="mt-1 w-4 h-4 rounded-full border-2 border-dashed border-slate-300 shrink-0 dark:border-slate-600" />
+        <div className="mt-px h-[18px] w-[18px] rounded-full border-2 border-dashed border-slate-300 shrink-0 dark:border-slate-600" />
         <input
           autoFocus
           value={title}

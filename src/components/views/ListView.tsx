@@ -7,6 +7,7 @@ import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { classifyDue, countsForPlan, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
 import { usePlanning } from "@/src/lib/planning-provider";
+import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { PlanDots, DayProgressPanel, PlanningModeToggle } from "@/src/components/PlanningBar";
 import { Task, Contact, List, Section, Label, Area } from "@/src/types";
 import { updateTask, createTask, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
@@ -16,6 +17,7 @@ import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "../ui/dropdown-menu";
 import { TaskDetails } from "../TaskDetails";
 import { TaskReference } from "../TaskReference";
+import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { DatePicker } from "../ui/date-picker";
 import { EncryptedListLock } from "../EncryptedListLock";
@@ -73,6 +75,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     return () => { cancelled = true; };
   }, [subtasks, lists, getKey]);
   const subtasksByParent = useMemo(() => groupByParent(displaySubtasks), [displaySubtasks]);
+  const heldDone = useCompletionGrace(displayTasks);
 
   // Sort and Filter state
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
@@ -195,8 +198,9 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       }
     }
 
-    // Sort pending tasks
-    const pending = result.filter(t => t.status !== "done");
+    // Sort pending tasks. Uma tarefa acabada de concluir conta ainda como
+    // pendente durante o tempo da animação — ver useCompletionGrace.
+    const pending = result.filter(t => t.status !== "done" || heldDone.has(t.id));
     pending.sort((a, b) => {
       if (sortBy === "dueDate") {
         if (!a.dueDate) return 1;
@@ -210,10 +214,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     });
 
     // Done tasks always sorted by updated/created
-    const done = result.filter(t => t.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
-    
+    const done = result.filter(t => t.status === "done" && !heldDone.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt);
+
     return { pending, done };
-  }, [displayTasks, filterAssignee, filterSection, sortBy, filter]);
+  }, [displayTasks, filterAssignee, filterSection, sortBy, filter, heldDone]);
 
   /**
    * The board shows a workspace's sections; the list used to flatten them, so
@@ -617,7 +621,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
           className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm transition-colors focus-within:border-blue-300 dark:bg-slate-900 dark:border-slate-700 dark:focus-within:border-blue-800/60"
         >
           <div className="flex items-start gap-3">
-             <div className="mt-1 w-4 h-4 rounded-full border-2 border-dashed border-slate-300 flex-shrink-0 dark:border-slate-600"></div>
+             <div className="mt-px h-[18px] w-[18px] rounded-full border-2 border-dashed border-slate-300 flex-shrink-0 dark:border-slate-600"></div>
              <div className="flex-1 min-w-0">
                 <input
                   autoFocus
@@ -837,12 +841,8 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
     >
       <div className="p-4 flex items-center justify-between gap-3" {...(isExpanded ? {} : dragHandleProps)}>
         <div className="flex items-center gap-3 flex-1 min-w-0">
-          <button onClick={(e) => { e.stopPropagation(); toggleStatus(); }} className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${task.status === 'done' ? (task.priority === 1 ? 'bg-red-400 border-transparent' : task.priority === 2 ? 'bg-orange-400 border-transparent' : task.priority === 3 ? 'bg-blue-400 border-transparent' : 'bg-slate-300 border-transparent') : (task.priority === 1 ? 'border-red-400 hover:bg-red-50 dark:hover:bg-red-500/10' : task.priority === 2 ? 'border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10' : task.priority === 3 ? 'border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10' : 'border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800')}`}>
-            {task.status === "done" && (
-              <svg className="w-2 h-2 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"></path></svg>
-            )}
-          </button>
-          
+          <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} />
+
           {/* Column, not row: the subtask hint sits under the title rather than
               beside it, so a long title still gets the full width. */}
           <div className="flex-1 min-w-0 flex flex-col justify-center" onClick={e => {
@@ -865,7 +865,12 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
               />
             ) : (
               <div 
-                className={cn("text-sm font-normal leading-normal transition-all inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text truncate text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
+                // `self-start` é o que faz a caixa encolher até ao texto: num
+                // contentor `flex-col` o filho é esticado à largura toda por
+                // omissão, e o clique para editar apanhava a linha inteira,
+                // muito para lá de onde o título acaba. `max-w-full` mantém o
+                // truncate a funcionar num título comprido.
+                className={cn("text-sm font-normal leading-normal transition-all self-start max-w-full hover:bg-slate-100 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text truncate text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
                 onClick={e => {
                   e.stopPropagation();
                   setEditTitle(task.title);

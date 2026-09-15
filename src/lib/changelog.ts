@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.19.0",
+    date: "2026-09-15",
+    entries: [
+      {
+        kind: "novo",
+        title: "Concluir uma tarefa passa a notar-se",
+        body: "O círculo dá um salto, um anel abre-se a partir dele e o visto entra a rodar. A tarefa fica onde estava durante a animação, em vez de saltar para as concluídas no mesmo instante, para se ver o trabalho a ser riscado antes de sair da lista. Quem tenha pedido menos movimento ao sistema continua a ver o círculo pintar-se, só sem o salto.",
+      },
+      {
+        kind: "melhoria",
+        title: "O círculo de concluir tem sempre a cor da prioridade",
+        body: "O sombreado do círculo deixa de aparecer só quando o rato está em cima: está lá sempre, no tom da prioridade da tarefa, e o hover passa a escurecê-lo. O alvo ficou também um pouco maior. Em telemóvel e tablet, onde não existe hover, o círculo deixa de ser invisível até se lhe tocar.",
+      },
+      {
+        kind: "melhoria",
+        title: "Cartões do quadro mais compactos",
+        body: "Um cartão só com título passa de 98 para 50 pixels de altura. A tira de baixo — data e referência — só aparece quando tem o que mostrar, e o menu \"⋯\" mudou-se para o canto superior direito, onde não gasta uma linha inteira só para si.",
+      },
+      {
+        kind: "correção",
+        title: "Clicar ao lado do título já não abre a edição",
+        body: "Na lista, a caixa do título ocupava a largura toda da linha, por isso um clique muito à direita do texto punha o título em edição em vez de abrir a tarefa. Agora a zona de edição é exactamente a que o texto ocupa.",
+      },
+    ],
+  },
+  {
     version: "1.18.0",
     date: "2026-09-14",
     entries: [
