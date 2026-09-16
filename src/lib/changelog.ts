@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.22.0",
+    date: "2026-09-16",
+    entries: [
+      {
+        kind: "novo",
+        title: "Planear o dia passou a ser um sítio",
+        body: "Há um ecrã \"Planear o dia\", com um botão no Hoje. À esquerda as candidatas em cartões, com a prioridade na cor do rebordo, a área e a data; à direita o plano a crescer enquanto o fazes. Um clique põe, um clique tira. No topo escolhes se estás a planear hoje ou amanhã, e tudo no ecrã passa a referir-se a esse dia. Em telemóvel as duas metades ficam em separadores, a um toque uma da outra. Abrir, clicar, concluir — antes eram seis passos, e só no último é que vias o que tinhas planeado.",
+      },
+      {
+        kind: "novo",
+        title: "O que ficou por terminar aparece primeiro",
+        body: "O primeiro grupo das candidatas é o que ficou por fazer de dias anteriores. É o que mais interessa quando se senta a planear, e até aqui não estava em lado nenhum: o Hoje não mostra dias anteriores de propósito, e essas tarefas ficavam esquecidas no quadro com uma data velha. A planear amanhã, o grupo inclui também o que ficar por fazer hoje.",
+      },
+      {
+        kind: "melhoria",
+        title: "Ter data de hoje deixa de significar estar no plano",
+        body: "Uma tarefa a que puseste data no quadro é uma intenção, não um compromisso. Passa a aparecer nas candidatas, com a data à vista, à espera de ser escolhida — em vez de entrar no plano por si. Antes contradizia-se com o Hoje, que decide pelo campo de planeada: a mesma tarefa aparecia dentro do plano num ecrã e fora dele no outro. E tirar do plano devolve a tarefa exactamente ao estado em que estava, em vez de lhe apagar a data.",
+      },
+      {
+        kind: "melhoria",
+        title: "Acabou o interruptor Planeamento/Execução",
+        body: "Marcar uma data deixa de dar dois resultados diferentes conforme um interruptor no cabeçalho. O que acrescentas no ecrã de planeamento é plano; o que ganha data durante o dia, em qualquer outro sítio, é extra. Era fácil esquecer o interruptor ligado ou desligado — e ele aplicava-se também no detalhe da tarefa e na vista lista, onde não havia nada no ecrã a avisar. A prancha azul do quadro também saiu, junto com a zona \"Fazer amanhã\", que passou a ser o selector de dia.",
+      },
+    ],
+  },
+  {
     version: "1.21.0",
     date: "2026-09-16",
     entries: [

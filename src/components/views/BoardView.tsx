@@ -13,10 +13,7 @@ import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
-import { PlanningBoard, PlanningZone } from "../PlanningBoard";
-import { usePlanning } from "@/src/lib/planning-provider";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
-import { classifyDue, tomorrowStart } from "@/src/lib/planning";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
@@ -39,44 +36,6 @@ export const BoardView = ({ list }: { list: List }) => {
   // Filters
   const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
-
-  const { isPlanning, setMode } = usePlanning();
-  // A prancha só existe no Principal e no Backlog, e só em quadro.
-  const planningSurface = isPlanning && (list.slug === "principal" || list.slug === "backlog");
-  const [allLists, setAllLists] = useState<List[]>([]);
-  const [allSections, setAllSections] = useState<Section[]>([]);
-
-  // Subscrições extra só enquanto a prancha está aberta: fora do planeamento
-  // não há razão para o quadro andar a perguntar por listas e secções alheias.
-  useEffect(() => {
-    if (!planningSurface) return;
-    const unsubLists = subscribeToLists(setAllLists);
-    const unsubSections = list.slug === "backlog" ? subscribeToAllSections(setAllSections) : undefined;
-    return () => { unsubLists(); unsubSections?.(); };
-  }, [planningSurface, list.slug]);
-
-  const principalList = allLists.find(l => l.slug === "principal");
-  const backlogList = allLists.find(l => l.slug === "backlog");
-
-  const planningZones: PlanningZone[] = useMemo(() => {
-    if (!planningSurface) return [];
-    if (list.slug === "principal") {
-      return [
-        { id: "plan:today", label: "Fazer hoje", hint: "marca com a data de hoje" },
-        // Planear à noite para o dia seguinte é tão comum como planear de
-        // manhã para o próprio dia, e sem esta zona a única saída era abrir a
-        // tarefa e escolher a data à mão.
-        { id: "plan:tomorrow", label: "Fazer amanhã", hint: "marca com a data de amanhã" },
-        { id: "plan:backlog", label: "Backlog", hint: "move para o Backlog" },
-      ];
-    }
-    // No Backlog o planeamento é mais largo: as zonas são as secções do
-    // Principal, e largar lá move a tarefa para essa coluna.
-    return allSections
-      .filter(sec => principalList && sec.listId === principalList.id)
-      .sort((a, b) => a.order - b.order)
-      .map(sec => ({ id: `plan:section:${sec.id}`, label: sec.name, hint: "move para o Principal" }));
-  }, [planningSurface, list.slug, allSections, principalList]);
 
   const { isUnlocked, getKey, lock } = useEncryption();
   const encryptKey = list.encrypted ? getKey(list.id) : undefined;
@@ -116,57 +75,9 @@ export const BoardView = ({ list }: { list: List }) => {
     return createTask(p);
   };
 
-  /** Largar numa zona da prancha. Devolve true se tratou do assunto. */
-  const handlePlanningDrop = async (zoneId: string, task: Task): Promise<boolean> => {
-    // Optimista: a tarefa que sai do quadro desaparece já da coluna, e volta
-    // se a escrita falhar.
-    const before = tasks;
-    const removeLocally = () => setTasks(prev => prev.filter(t => t.id !== task.id));
-    const restore = (err: unknown) => { console.error("Falhou o planeamento", err); setTasks(before); };
-
-    // Hoje e amanhã só diferem na data: a tarefa fica onde está, e é o
-    // `plannedFor` que decide em que dia aparece no Hoje. Como `classifyDue`
-    // guarda o dia de destino e não o da classificação, o que for planeado esta
-    // noite para amanhã entra no plano de amanhã quando amanhã chegar.
-    if (zoneId === "plan:today" || zoneId === "plan:tomorrow") {
-      // Estamos em modo Planeamento por definição — a prancha só existe aqui —,
-      // portanto isto conta como plano do dia e não como extra.
-      const patch = classifyDue(zoneId === "plan:today" ? Date.now() : tomorrowStart(), "planning");
-      setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, ...patch } : t)));
-      updateTask(task.id, patch).catch(restore);
-      return true;
-    }
-
-    if (zoneId === "plan:backlog") {
-      if (!backlogList) return true;
-      removeLocally();
-      updateTask(task.id, { listId: backlogList.id, sectionId: null }).catch(restore);
-      return true;
-    }
-
-    if (zoneId.startsWith("plan:section:")) {
-      const sectionId = zoneId.slice("plan:section:".length);
-      if (!principalList) return true;
-      removeLocally();
-      updateTask(task.id, { listId: principalList.id, sectionId }).catch(restore);
-      return true;
-    }
-
-    return false;
-  };
-
   const handleDragEnd = async (result: DropResult) => {
     const { source, destination, draggableId, type } = result;
     if (!destination) return;
-
-    // As zonas da prancha vêm primeiro, e antes da guarda da ordenação: largar
-    // numa zona é uma acção, não uma reordenação, e continuar a funcionar com a
-    // lista ordenada por data é o que se espera.
-    if (destination.droppableId.startsWith("plan:")) {
-      const task = tasks.find(t => t.id === draggableId);
-      if (task && await handlePlanningDrop(destination.droppableId, task)) return;
-      return;
-    }
 
     // Disable reordering if not sorting by manual order
     if (sortBy !== "order") return;
@@ -418,18 +329,6 @@ export const BoardView = ({ list }: { list: List }) => {
           enableDefaultSensors={false}
           sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
         >
-          {planningSurface && (
-            <PlanningBoard
-              title={list.slug === "principal" ? "Planeamento do dia" : "Planeamento alargado"}
-              subtitle={
-                list.slug === "principal"
-                  ? "Arrasta tarefas para escolher o que é para hoje ou para amanhã, ou manda-as para o Backlog."
-                  : "Arrasta tarefas para a coluna do Principal onde querem entrar."
-              }
-              zones={planningZones}
-              onFinish={() => setMode("execution")}
-            />
-          )}
           <div className="flex h-full gap-8 items-start">
             {(() => {
               const { pending: unsectionedPending, done: unsectionedDone } = getTasksForSection(null);

@@ -1,7 +1,7 @@
 import { Task } from "@/src/types";
 
 /**
- * Modo Planeamento vs Modo Execução.
+ * Plano vs extra.
  *
  * A ideia é separar o que foi posto no dia de propósito, numa revisão, do que
  * foi acrescentado a reagir ao que apareceu. A app não julga o resultado: só
@@ -9,21 +9,30 @@ import { Task } from "@/src/types";
  *
  * O modelo guarda três coisas no momento em que uma tarefa recebe uma data:
  *
- *   planned    — entrou em modo Planeamento (true) ou Execução (false)
+ *   planned    — foi escolhida no planeamento (true) ou apareceu (false)
  *   plannedFor — o DIA a que foi atribuída, à meia-noite
  *   plannedAt  — o instante, só para auditoria
+ *
+ * ONDE `planned` SE DECIDE: houve um primeiro desenho em que isto vinha de um
+ * interruptor global Planeamento/Execução no cabeçalho. Não resultou — marcar
+ * uma data dava dois resultados diferentes conforme um estado que se podia
+ * esquecer ligado, e que se aplicava também no modal e na vista lista, onde
+ * não havia nada no ecrã a avisar. Agora vem do SÍTIO: só o ecrã de
+ * planeamento (src/components/views/PlanDayView.tsx) passa "planning"; todos
+ * os outros caminhos passam "execution". O modelo aqui não mudou uma linha, e
+ * os dados antigos continuam a ler-se na mesma.
  *
  * `plannedFor` guarda o dia de destino e não o dia da classificação, e é isso
  * que faz as duas exigências do desenho encaixarem ao mesmo tempo:
  *
  *   - uma tarefa planeada ontem e não concluída tem plannedFor = ontem, logo
- *     não entra no plano de hoje (continua visível, como vinda de outro dia);
- *   - uma tarefa marcada em modo Planeamento para sexta tem plannedFor =
- *     sexta, logo entra no plano de sexta quando sexta chegar — o que não
- *     aconteceria se guardássemos apenas o instante da classificação.
+ *     não entra no plano de hoje (aparece nas candidatas, em "Por terminar");
+ *   - uma tarefa planeada hoje para sexta tem plannedFor = sexta, logo entra no
+ *     plano de sexta quando sexta chegar — o que não aconteceria se
+ *     guardássemos apenas o instante da classificação.
  *
  * A classificação é feita uma vez, quando a data é atribuída, e nunca é
- * recalculada: mudar de modo mais tarde não reescreve o passado.
+ * recalculada.
  */
 
 export type PlanningMode = "planning" | "execution";

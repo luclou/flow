@@ -1,11 +1,9 @@
 import React from "react";
-import { Compass, Play } from "lucide-react";
 import { cn } from "@/src/lib/utils";
 import { DayProgress } from "@/src/lib/planning";
-import { usePlanning } from "@/src/lib/planning-provider";
 
 /**
- * Indicador de modo e progresso do dia.
+ * O progresso do dia.
  *
  * Sobre a linguagem: um plano não cumprido não é mostrado como falha. Não há
  * vermelho, nem ícone de aviso, nem palavras como "falta" ou "incompleto" —
@@ -67,62 +65,6 @@ export const PlanSummary: React.FC<{ progress: DayProgress; className?: string }
 };
 
 /**
- * O interruptor de modo. Planeamento é o estado excepcional, por isso é o que
- * se apresenta cheio e escuro; Execução, onde se passa o dia, fica discreto.
- * A diferença entre os dois lê-se pela mancha, antes de se ler o texto.
- */
-export const PlanningModeToggle: React.FC<{ className?: string; readOnly?: boolean }> = ({
-  className,
-  readOnly = false,
-}) => {
-  const { isPlanning, toggle } = usePlanning();
-
-  // No Hoje o modo é informação, não comando: ali não se planeia, olha-se para
-  // o resultado. O botão continua onde o planeamento acontece.
-  if (readOnly) {
-    return (
-      <span
-        className={cn(
-          "ui-chip flex items-center gap-1.5 border",
-          isPlanning
-            ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300"
-            : "border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400",
-          className,
-        )}
-      >
-        {isPlanning ? <Compass size={11} /> : <Play size={11} />}
-        {isPlanning ? "Planeamento" : "Execução"}
-      </span>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-pressed={isPlanning}
-      title={
-        isPlanning
-          ? "Em Planeamento: o que marcares para hoje entra no plano. Clica para passar a Execução."
-          : "Em Execução: o que marcares para hoje entra como extra. Clica para planear."
-      }
-      className={cn(
-        "ui-chip flex items-center gap-1.5 border transition-colors",
-        // Azul em Planeamento, a condizer com a prancha; cinzento discreto em
-        // Execução, que é onde se passa o dia.
-        isPlanning
-          ? "border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-500"
-          : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800",
-        className,
-      )}
-    >
-      {isPlanning ? <Compass size={11} /> : <Play size={11} />}
-      {isPlanning ? "Planeamento" : "Execução"}
-    </button>
-  );
-};
-
-/**
  * O progresso do dia, para o topo do Hoje.
  *
  * Blocos e não percentagem: cada tarefa do plano é um bloco, e contar cinco
@@ -133,9 +75,9 @@ export const PlanningModeToggle: React.FC<{ className?: string; readOnly?: boole
  * O gráfico é o conteúdo — o texto reduz-se a uma fracção pequena ao lado.
  * Sem vermelho e sem juízo: um plano por acabar são blocos por preencher.
  */
-export const DayProgressPanel: React.FC<{ progress: DayProgress; mode: React.ReactNode }> = ({
+export const DayProgressPanel: React.FC<{ progress: DayProgress; action: React.ReactNode }> = ({
   progress,
-  mode,
+  action,
 }) => {
   const { planDone, planTotal, planStarted, extraDone, extraTotal } = progress;
   if (planTotal === 0 && extraTotal === 0) return null;
@@ -183,7 +125,7 @@ export const DayProgressPanel: React.FC<{ progress: DayProgress; mode: React.Rea
         </div>
       </div>
 
-      <div className="shrink-0">{mode}</div>
+      <div className="shrink-0">{action}</div>
     </section>
   );
 };

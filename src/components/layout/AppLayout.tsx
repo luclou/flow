@@ -10,12 +10,11 @@ import PostalMime from "postal-mime";
 import { List, Task } from "@/src/types";
 import { Button } from "../ui/button";
 import { Logo } from "../ui/logo";
-import { PlanningModeToggle, PlanSummary } from "../PlanningBar";
+import { PlanSummary } from "../PlanningBar";
 import { ExportMarkdownButton } from "../ExportMarkdownButton";
 import { useMarkdownExport } from "@/src/lib/use-markdown-export";
 import { dayProgress, todayStart } from "@/src/lib/planning";
 import { groupByParent } from "@/src/components/SubtaskHint";
-import { usePlanning } from "@/src/lib/planning-provider";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -46,7 +45,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const [todaySubtasks, setTodaySubtasks] = useState<Task[]>([]);
   const { user, isAdmin, logout } = useAuth();
   const { theme, setTheme } = useTheme();
-  const { isPlanning } = usePlanning();
   const location = useLocation();
   const navigate = useNavigate();
   // Start collapsed on phones (drawer); on md+ the sidebar is always shown via md:translate-x-0.
@@ -483,18 +481,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     ? lists.find(l => l.id === location.pathname.split('/')[2])?.name || "Quadro"
                     : lists.find(l => l.slug && location.pathname === `/${l.slug}`)?.name
                       || navItems.find(i => i.path === location.pathname)?.name
+                      // O planeamento não está na barra lateral — é uma acção,
+                      // não um sítio onde se fica —, por isso não vem dos
+                      // navItems e cairia no "Flow" genérico.
+                      || (location.pathname === "/planear" ? "Planear o dia" : null)
                       || "Flow"
                 }
               </h2>
-              {/* Sempre visível, em todos os ecrãs: é o que diz onde é que o
-                  que marcares para hoje vai cair. */}
-              {/* No Hoje o indicador e os números vivem no painel da própria
-                  vista, por isso o cabeçalho cala-se para não os repetir. */}
+              {/* No Hoje os números vivem no painel da própria vista, por isso
+                  o cabeçalho cala-se para não os repetir. */}
               {location.pathname !== "/today" && (
-                <div className="flex items-center gap-3 shrink-0">
-                  <PlanningModeToggle />
-                  <PlanSummary progress={dayProgress(todayTasks, todayStart(), groupByParent(todaySubtasks))} className="hidden sm:flex" />
-                </div>
+                <PlanSummary progress={dayProgress(todayTasks, todayStart(), groupByParent(todaySubtasks))} className="hidden shrink-0 sm:flex" />
               )}
               {(() => {
                 // Resolve por id em /list/<id> e por slug em /principal|/backlog,
@@ -604,7 +601,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         {/* scrollbar-gutter stops the page jumping sideways when a task expands
             and the content outgrows the viewport. */}
         <div className={`flex-1 overflow-x-auto overflow-y-auto scroll-quiet [scrollbar-gutter:stable] relative pb-[env(safe-area-inset-bottom)] transition-colors ${
-          isPlanning ? "bg-blue-50/40 dark:bg-blue-950/20" : "bg-slate-50/50 dark:bg-slate-950"
+          "bg-slate-50/50 dark:bg-slate-950"
         }`}>
           {children}
         </div>

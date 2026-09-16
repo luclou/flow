@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { Link } from "react-router-dom";
 import { format } from "date-fns";
-import { Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight, LockOpen } from "lucide-react";
+import { Compass, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight, LockOpen } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { classifyDue, countsForPlan, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
-import { usePlanning } from "@/src/lib/planning-provider";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
-import { PlanDots, DayProgressPanel, PlanningModeToggle } from "@/src/components/PlanningBar";
+import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
 import { Task, Contact, List, Section, Label, Area } from "@/src/types";
 import { updateTask, createTask, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
@@ -23,6 +23,19 @@ import { DatePicker } from "../ui/date-picker";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
+
+/**
+ * A porta para o ecrã de planeamento. Aparece em dois sítios no Hoje — dentro
+ * do painel do dia, e sozinha quando não há painel — por isso vive aqui.
+ */
+const PlanDayLink = () => (
+  <Link
+    to="/planear"
+    className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+  >
+    <Compass size={14} /> Planear o dia
+  </Link>
+);
 
 interface ListViewProps {
   listId: string | null;
@@ -51,7 +64,6 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const [showDone, setShowDone] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const { isUnlocked, getKey, lock } = useEncryption();
-  const { mode } = usePlanning();
   const currentList = listId ? lists.find(l => l.id === listId) : undefined;
   const encryptKey = currentList?.encrypted ? getKey(currentList.id) : undefined;
 
@@ -148,7 +160,9 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const created = await createTask({
       ...payload,
       listId: targetListId,
-      ...classifyDue(dueDate, mode),
+      // Fora do ecrã de planeamento uma data é sempre reactiva: é
+      // trabalho que apareceu, não trabalho que foi escolhido de véspera.
+      ...classifyDue(dueDate, "execution"),
       labels: taskLabels,
       reference,
     });
@@ -274,7 +288,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         .sort((a, b) => a[1].rank - b[1].rank || a[1].name.localeCompare(b[1].name))
         .forEach(([key, z]) => out.push({ id: `plan:${key}`, name: z.name, tasks: z.tasks }));
 
-      if (extra.length) out.push({ id: "extra", name: "Adicionadas hoje", tasks: extra });
+      if (extra.length) out.push({ id: "extra", name: "Fora do plano com data de hoje", tasks: extra });
       // Sem nada classificado ainda, uma lista só evita cabeçalhos vazios.
       return out.length ? out : [{ id: "all", name: "", tasks: pending }];
     }
@@ -546,11 +560,25 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         </div>
       </div>
       
-      {/* O resultado do dia em grande, antes das tarefas. Leva o indicador de
-          modo consigo: no Hoje o modo é informação, e o botão fica nos ecrãs
-          onde o planeamento se faz. */}
+      {/* O resultado do dia em grande, antes das tarefas. */}
       {filter === "today" && hasLoaded && (
-        <DayProgressPanel progress={todayProgress} mode={<PlanningModeToggle readOnly />} />
+        <>
+          <DayProgressPanel
+            progress={todayProgress}
+            action={<PlanDayLink />}
+          />
+          {/* Fora do painel também, porque o painel não existe num dia sem nada
+              planeado — e é exactamente aí que a porta para o planeamento tem
+              de estar à vista. */}
+          {todayProgress.planTotal === 0 && todayProgress.extraTotal === 0 && (
+            <section className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-200 bg-white px-5 py-4 dark:border-slate-700 dark:bg-slate-900">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                O dia ainda não tem plano.
+              </p>
+              <PlanDayLink />
+            </section>
+          )}
+        </>
       )}
 
       <div className="space-y-4 mb-8">
@@ -579,8 +607,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             {(() => {
               // No Hoje as zonas do plano vivem dentro de uma caixa própria: é
               // o que separa, de relance, o que foi planeado do que apareceu
-              // depois. Sem ela as secções ficavam ao mesmo nível de
-              // "Adicionadas hoje" e a distinção perdia-se.
+              // depois. Sem ela as secções ficavam ao mesmo nível do grupo
+              // "Fora do plano com data de hoje" e a distinção perdia-se.
               const planGroups = groups.filter(g => g.id.startsWith("plan:"));
               const otherGroups = groups.filter(g => !g.id.startsWith("plan:"));
               const planDone = planGroups.reduce(
