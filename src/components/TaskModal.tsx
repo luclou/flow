@@ -75,8 +75,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden border-0 shadow-2xl rounded-2xl">
-        <div className="bg-white dark:bg-slate-900">
+      <DialogContent className="sm:max-w-[680px] p-0 overflow-hidden border-0 shadow-2xl rounded-2xl">
+        {/* `min-w-0` porque o DialogContent é um grid, e o mínimo automático de
+            um item de grid é o seu min-content, não zero. Sem isto, este div
+            crescia até 645px dentro de um diálogo de 600px e o overflow-hidden
+            cortava-lhe a direita — era o que decapitava o "Eliminar tarefa". */}
+        <div className="min-w-0 bg-white dark:bg-slate-900">
           {/* Header area with status toggle */}
           <div className="flex items-center gap-3 px-6 py-4 pr-12 border-b border-slate-100 dark:border-slate-800">
             <button

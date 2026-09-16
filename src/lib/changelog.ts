@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.20.0",
+    date: "2026-09-16",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "O detalhe da tarefa cabe agora num ecrã",
+        body: "Uma tarefa com a descrição vazia ocupava 801 pixels de altura; passa a ocupar 474. As oito propriedades — espaço, responsável, área, prioridade e as outras — deixam de ter o rótulo por cima e o valor por baixo, e passam a uma linha só, com o rótulo à esquerda e o valor à direita.",
+      },
+      {
+        kind: "melhoria",
+        title: "A descrição cresce com o texto",
+        body: "A caixa da descrição esticava para acompanhar a coluna das propriedades, e uma descrição vazia aparecia como um rectângulo cinzento de 411 pixels — a maior mancha do painel, a dizer nada. Agora começa em três linhas e cresce à medida que escreves, até passar a rolar. A descrição subiu também para o topo, acima da referência: é o conteúdo, e começava a meio da altura.",
+      },
+      {
+        kind: "correção",
+        title: "O \"Eliminar tarefa\" aparecia cortado",
+        body: "O conteúdo do painel era 45 pixels mais largo do que a janela que o continha, e a margem direita ficava cortada — o que apanhava o botão de eliminar. A coluna das propriedades também alargou o suficiente para nomes de área compridos deixarem de quebrar para duas linhas.",
+      },
+    ],
+  },
+  {
     version: "1.19.0",
     date: "2026-09-15",
     entries: [

@@ -47,6 +47,37 @@ interface TaskDetailsProps {
  */
 const INBOX_SPACE = { id: "inbox", name: "Entrada", viewType: "list" as const };
 
+/**
+ * Uma propriedade da tarefa: rótulo à esquerda, valor à direita, numa linha só.
+ *
+ * É `forwardRef` porque quase todas são o gatilho de um menu ou do calendário,
+ * e o `asChild` do Radix precisa de pôr aqui a sua ref e os seus handlers.
+ *
+ * O valor trunca em vez de quebrar. Um nome de área comprido a ocupar duas
+ * linhas desalinhava a coluna toda e era o que fazia a lista parecer maior do
+ * que é; o `title` guarda o texto inteiro para quem precisar dele.
+ */
+const PropRow = React.forwardRef<
+  HTMLDivElement,
+  { label: string; children: React.ReactNode } & React.HTMLAttributes<HTMLDivElement>
+>(({ label, children, className, ...rest }, ref) => (
+  <div
+    ref={ref}
+    {...rest}
+    className={cn(
+      "-mx-2 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5 transition-colors",
+      "hover:bg-slate-50 dark:hover:bg-slate-800",
+      className,
+    )}
+  >
+    <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">{label}</span>
+    <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">
+      {children}
+    </span>
+  </div>
+));
+PropRow.displayName = "PropRow";
+
 export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, onEncrypt, onPatch }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
   const [description, setDescription] = useState(task.description || "");
@@ -55,6 +86,18 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   const [copied, setCopied] = useState(false);
   const isEditingDescription = useRef(false);
   const isEditingReference = useRef(false);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+
+  // A textarea acompanha o texto em vez de ter uma altura fixa. `height: auto`
+  // antes de ler o scrollHeight é o que a deixa também encolher — sem isso ela
+  // só cresceria, e apagar texto deixava o buraco para trás. O `max-h` do CSS
+  // continua a valer e é onde ela passa a rolar.
+  useEffect(() => {
+    const el = descriptionRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [description]);
 
   const assignee = contacts?.find((c) => c.id === task.assigneeId);
   const requester = contacts?.find((c) => c.id === task.requesterId);
@@ -111,16 +154,36 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   const priority = priorities.find((p) => p.value === task.priority) ?? priorities[3];
 
   return (
-    <div className="flex flex-col md:flex-row gap-6 md:gap-8">
-      {/* flex-col + a growing textarea: the right column has six fields and
-          used to leave ~300px of nothing under the description. */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <div className="ui-eyebrow flex items-center gap-1.5 mb-2">
+    <div className="flex min-w-0 flex-col gap-6 md:flex-row md:gap-8">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="ui-eyebrow mb-2 flex items-center gap-1.5">
+          <AlignLeft size={12} /> Descrição
+        </div>
+        {/* Sem `flex-1`. A textarea costumava esticar para igualar a altura da
+            coluna da direita, e como essa coluna media 615px, uma descrição
+            vazia aparecia como um rectângulo cinzento de 411px — a mancha
+            maior do modal, a dizer nada. Agora parte de três linhas e cresce
+            com o texto até 240px, onde passa a rolar. */}
+        <textarea
+          ref={descriptionRef}
+          rows={3}
+          className="max-h-[240px] min-h-[76px] w-full resize-none overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm text-slate-900 outline-none transition-colors placeholder-slate-400 focus:border-slate-300 focus:bg-white dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-50 dark:placeholder-slate-500 dark:focus:border-slate-600 dark:focus:bg-slate-800"
+          placeholder="Adicione uma descrição mais detalhada..."
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          onFocus={() => { isEditingDescription.current = true; }}
+          onBlur={saveDescription}
+        />
+
+        {/* A referência desceu para debaixo da descrição. Estava no topo, com o
+            campo mais gordo do modal, para um dado secundário — e a descrição,
+            que é o conteúdo, começava a meio da altura. */}
+        <div className="ui-eyebrow mt-4 mb-2 flex items-center gap-1.5">
           <Link2 size={12} /> Referência
         </div>
-        <div className="mb-4 flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <input
-            className="min-w-0 flex-1 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-300 focus:bg-white dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:border-slate-600 dark:focus:bg-slate-800"
+            className="min-w-0 flex-1 rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-300 focus:bg-white dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:border-slate-600 dark:focus:bg-slate-800"
             placeholder="Assunto de email ou ligação"
             value={reference}
             onChange={(e) => setReference(e.target.value)}
@@ -133,26 +196,14 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             disabled={!reference.trim()}
             title={copied ? "Copiado" : "Copiar referência"}
             aria-label={copied ? "Copiado" : "Copiar referência"}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40 disabled:hover:bg-transparent dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40 disabled:hover:bg-transparent dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
           >
             {copied ? <Check size={14} className="text-green-600 dark:text-green-400" /> : <Copy size={14} />}
           </button>
         </div>
 
-        <div className="ui-eyebrow flex items-center gap-1.5 mb-2">
-          <AlignLeft size={12} /> Descrição
-        </div>
-        <textarea
-          className="w-full flex-1 min-h-[100px] bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm text-slate-900 outline-none focus:bg-white focus:border-slate-300 transition-colors resize-none placeholder-slate-400 dark:bg-slate-800/60 dark:border-slate-800 dark:text-slate-50 dark:focus:bg-slate-800 dark:focus:border-slate-600 dark:placeholder-slate-500"
-          placeholder="Adicione uma descrição mais detalhada..."
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          onFocus={() => { isEditingDescription.current = true; }}
-          onBlur={saveDescription}
-        />
-
         {subtasks && onSubtasksChange && (
-          <div className="mt-4">
+          <div className="mt-5">
             <SubtaskList
               parent={task}
               subtasks={subtasks}
@@ -163,23 +214,23 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
         )}
       </div>
 
-      <div className="w-full md:w-56 md:shrink-0 space-y-4">
-        <div>
-          <div className="ui-eyebrow mb-2">Espaço</div>
-          <DropdownMenu>
+      {/* Oito propriedades, quase todas com um valor de uma palavra. Em vez de
+          rótulo por cima e valor por baixo — 55 a 79px cada, 615px ao todo —,
+          cada uma passa a uma linha só, rótulo à esquerda e valor à direita.
+          A coluna também alargou: em 224px "Infraestruturas e Operações"
+          quebrava para duas linhas. */}
+      <div className="w-full md:w-64 md:shrink-0 md:border-l md:border-slate-100 md:pl-6 dark:md:border-slate-800">
+        <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <div className="flex items-center gap-2 cursor-pointer p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
-                <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center text-slate-500 shrink-0 dark:bg-slate-800 dark:text-slate-400">
-                  {task.listId === "inbox" ? <Inbox size={12} /> : <LayoutGrid size={12} />}
-                </div>
-                <span
-                  className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate min-w-0"
-                  title={(list?.name ?? "") + (section ? ` > ${section.name}` : "")}
-                >
+              <PropRow label="Espaço" title={(list?.name ?? "") + (section ? ` / ${section.name}` : "")}>
+                {task.listId === "inbox"
+                  ? <Inbox size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
+                  : <LayoutGrid size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />}
+                <span className="truncate">
                   {list?.name || "Desconhecido"}
                   {section && <span className="text-slate-400 dark:text-slate-500"> / {section.name}</span>}
                 </span>
-              </div>
+              </PropRow>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto">
               {spaces.map((l) => (
@@ -206,7 +257,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
 
         <PersonField
           label="Responsável"
@@ -226,20 +276,21 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             an area and see nothing change. */}
         {areas && areas.length > 0 && (
           <>
-            <div>
-              <div className="ui-eyebrow mb-2">Área</div>
-              <DropdownMenu>
+            <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <div className="flex items-center gap-2 cursor-pointer p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors text-sm font-medium text-slate-700 dark:text-slate-300">
+                  <PropRow label="Área" title={currentArea?.name}>
                     {currentArea ? (
                       <>
-                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: currentArea.color }} />
-                        {currentArea.name}
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: currentArea.color }} />
+                        <span className="truncate">{currentArea.name}</span>
                       </>
                     ) : (
-                      <><PieChart size={14} className="text-slate-400 dark:text-slate-500" /> Sem área</>
+                      <>
+                        <PieChart size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
+                        <span className="truncate text-slate-500 dark:text-slate-400">Sem área</span>
+                      </>
                     )}
-                  </div>
+                  </PropRow>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuItem onClick={() => onPatch({ areaId: null, responsibility: null })}>
@@ -261,16 +312,18 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-            </div>
 
-            <div>
-              <div className="ui-eyebrow mb-2">Responsabilidade</div>
-              <DropdownMenu>
+            <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <div className="flex items-center gap-2 cursor-pointer p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors text-sm font-medium text-slate-700 dark:text-slate-300">
-                    <Target size={14} className="text-slate-400 dark:text-slate-500" />
-                    {task.responsibility != null ? RESPONSIBILITY_RINGS[task.responsibility].name : "Por definir"}
-                  </div>
+                  <PropRow
+                    label="Responsabilidade"
+                    title={task.responsibility != null ? RESPONSIBILITY_RINGS[task.responsibility].name : undefined}
+                  >
+                    <Target size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
+                    <span className={cn("truncate", task.responsibility == null && "text-slate-500 dark:text-slate-400")}>
+                      {task.responsibility != null ? RESPONSIBILITY_RINGS[task.responsibility].name : "Por definir"}
+                    </span>
+                  </PropRow>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuItem onClick={() => onPatch({ responsibility: null })}>
@@ -289,17 +342,15 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-            </div>
           </>
         )}
 
-        <div>
-          <div className="ui-eyebrow mb-2">Prioridade</div>
-          <DropdownMenu>
+        <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <div className="flex items-center gap-2 cursor-pointer p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors text-sm font-medium text-slate-700 dark:text-slate-300">
-                <Flag size={14} className={priority.className} /> {priority.name}
-              </div>
+              <PropRow label="Prioridade">
+                <Flag size={13} className={cn("shrink-0", priority.className)} />
+                <span className="truncate">{priority.name}</span>
+              </PropRow>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
               {priorities.map((p) => (
@@ -312,61 +363,54 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
 
-        <div>
-          <div className="ui-eyebrow mb-2">Data</div>
-          {/* A data nunca é gravada sozinha: leva com ela a classificação do modo
-              activo neste instante — ver src/lib/planning.ts. */}
-          <DatePicker value={task.dueDate} onChange={(dueDate) => onPatch(classifyDue(dueDate, mode))}>
-            <button
-              type="button"
-              className="flex items-center gap-2 p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors text-left"
-            >
+        {/* A data nunca é gravada sozinha: leva com ela a classificação do modo
+            activo neste instante — ver src/lib/planning.ts. */}
+        <DatePicker value={task.dueDate} onChange={(dueDate) => onPatch(classifyDue(dueDate, mode))}>
+            <PropRow label="Data">
               <CalendarIcon
-                size={14}
+                size={13}
                 className={cn(
-                  "text-slate-400 dark:text-slate-500",
+                  "shrink-0 text-slate-400 dark:text-slate-500",
                   task.dueDate && dueState(task.dueDate, task.status) === "overdue" && "text-red-500 dark:text-red-400",
                 )}
               />
               <span className={cn(
-                "text-sm font-medium",
+                "truncate",
                 !task.dueDate && "text-slate-500 dark:text-slate-400",
-                task.dueDate && dueState(task.dueDate, task.status) === "overdue"
-                  ? "text-red-600 dark:text-red-400"
-                  : task.dueDate && "text-slate-700 dark:text-slate-300",
+                task.dueDate && dueState(task.dueDate, task.status) === "overdue" && "text-red-600 dark:text-red-400",
               )}>
                 {task.dueDate ? formatDue(task.dueDate, "dd MMM yyyy") : "Adicionar data"}
               </span>
-            </button>
+            </PropRow>
           </DatePicker>
-        </div>
 
-        <div>
-          <div className="ui-eyebrow mb-2">Etiquetas</div>
-          <DropdownMenu>
+        <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <div className="flex flex-wrap gap-1.5 cursor-pointer p-1 -ml-1 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors min-h-[32px] items-center">
-                {task.labels && task.labels.length > 0 ? (
-                  task.labels.map((labelId) => {
-                    const label = labels?.find((l) => l.id === labelId);
-                    if (!label) return null;
-                    return (
-                      <span
-                        key={label.id}
-                        className="ui-chip flex items-center gap-1.5 shrink-0"
-                        style={{ backgroundColor: `${label.color}20`, color: label.color }}
-                      >
-                        <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: label.color }} />
-                        {label.name}
-                      </span>
-                    );
-                  })
-                ) : (
-                  <span className="ui-chip border border-dashed border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500">Adicionar</span>
-                )}
-              </div>
+              {/* As etiquetas são as únicas que podem ocupar mais do que uma
+                  linha, porque são várias e cada uma tem de se ler inteira. */}
+              <PropRow label="Etiquetas" className="items-start">
+                <span className="flex min-w-0 flex-wrap justify-end gap-1">
+                  {task.labels && task.labels.length > 0 ? (
+                    task.labels.map((labelId) => {
+                      const label = labels?.find((l) => l.id === labelId);
+                      if (!label) return null;
+                      return (
+                        <span
+                          key={label.id}
+                          className="ui-chip flex shrink-0 items-center gap-1.5"
+                          style={{ backgroundColor: `${label.color}20`, color: label.color }}
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: label.color }} />
+                          {label.name}
+                        </span>
+                      );
+                    })
+                  ) : (
+                    <span className="ui-chip border border-dashed border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500">Adicionar</span>
+                  )}
+                </span>
+              </PropRow>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-48">
               {labels?.length === 0 ? (
@@ -399,7 +443,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
       </div>
     </div>
   );
@@ -416,27 +459,23 @@ const PersonField = ({
   contacts: Contact[];
   onSelect: (id: string | null) => void;
 }) => (
-  <div>
-    <div className="ui-eyebrow mb-2">{label}</div>
-    <DropdownMenu>
+  <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <div className="flex items-center gap-2 cursor-pointer p-2 -ml-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+        <PropRow label={label} title={person?.name}>
           {person ? (
             <>
-              <div className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-2xs font-bold text-blue-700 dark:text-blue-400">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-2xs font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-400">
                 {person.name.charAt(0).toUpperCase()}
-              </div>
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">{person.name}</span>
+              </span>
+              <span className="truncate">{person.name}</span>
             </>
           ) : (
             <>
-              <div className="w-6 h-6 rounded-full border border-dashed border-slate-300 flex items-center justify-center bg-slate-50 text-slate-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-500">
-                <UserPlus size={12} />
-              </div>
-              <span className="text-sm text-slate-500 dark:text-slate-400 font-medium">Atribuir</span>
+              <UserPlus size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
+              <span className="truncate text-slate-500 dark:text-slate-400">Atribuir</span>
             </>
           )}
-        </div>
+        </PropRow>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuItem onClick={() => onSelect(null)}>
@@ -454,5 +493,4 @@ const PersonField = ({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  </div>
 );
