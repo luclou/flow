@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Inbox, Sun, Search, Plus, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes } from "lucide-react";
+import { Inbox, Sun, Search, Plus, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
@@ -11,6 +11,8 @@ import { List, Task } from "@/src/types";
 import { Button } from "../ui/button";
 import { Logo } from "../ui/logo";
 import { PlanningModeToggle, PlanSummary } from "../PlanningBar";
+import { ExportMarkdownButton } from "../ExportMarkdownButton";
+import { useMarkdownExport } from "@/src/lib/use-markdown-export";
 import { dayProgress, todayStart } from "@/src/lib/planning";
 import { groupByParent } from "@/src/components/SubtaskHint";
 import { usePlanning } from "@/src/lib/planning-provider";
@@ -502,6 +504,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                   : lists.find(l => l.slug && location.pathname === `/${l.slug}`);
                 if (!currentList) return null;
                 return (
+                  <div className="flex items-center gap-2">
+                  <ExportMarkdownButton list={currentList} />
                   <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
                     <button
                       onClick={() => setViewType(currentList.id, "list")}
@@ -517,6 +521,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     >
                       <Columns size={14} />
                     </button>
+                  </div>
                   </div>
                 );
               })()}
@@ -819,6 +824,7 @@ const WorkspaceRow = ({
   const [name, setName] = useState(list.name);
   const Icon = list.viewType === "kanban" ? Columns : Hash;
   const { isUnlocked } = useEncryption();
+  const exportMd = useMarkdownExport(list);
 
   useEffect(() => { setName(list.name); }, [list.name]);
 
@@ -882,9 +888,21 @@ const WorkspaceRow = ({
             <MoreHorizontal size={14} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
+        {/* w-56 e não w-48: "Exportar em Markdown" com o ícone à frente não
+            cabia e partia para duas linhas. */}
+        <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuItem onClick={() => setIsRenaming(true)}>
             <Pencil size={14} className="mr-2 text-slate-400 dark:text-slate-500" /> Mudar nome
+          </DropdownMenuItem>
+          {/* Aqui exporta-se sem abrir o espaço, que é a diferença para o botão
+              do cabeçalho. O menu fecha-se ao escolher e o download continua em
+              segundo plano; o `Loader2` é para o caso de se reabrir o menu
+              enquanto os pedidos ainda vão a caminho. */}
+          <DropdownMenuItem onClick={exportMd.run} disabled={exportMd.state === "working"}>
+            {exportMd.state === "working"
+              ? <Loader2 size={14} className="mr-2 animate-spin text-slate-400 dark:text-slate-500" />
+              : <Download size={14} className="mr-2 text-slate-400 dark:text-slate-500" />}
+            Exportar em Markdown
           </DropdownMenuItem>
           {canDelete && (
             <>

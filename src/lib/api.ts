@@ -233,6 +233,25 @@ export const subscribeToSubtasks = (listId: string | null, callback: (tasks: Tas
 
 // One epoch bump and one refresh for the whole batch: a drag-reorder can touch
 // many tasks, and wrapping each PUT would fan out a refresh per task.
+/**
+ * Leituras pontuais de um espaço, fora do ciclo de polls.
+ *
+ * Deliberadamente sem `createPoller`: quem as usa — a exportação para Markdown
+ * — quer uma fotografia de agora e não uma subscrição, e montar um poller de 5s
+ * para depois o desligar seria pedir ao Pi trabalho que ninguém vai ler. Não são
+ * escritas, por isso também não passam pelo `mutate`.
+ */
+export const fetchListSnapshot = async (
+  listId: string,
+): Promise<{ tasks: Task[]; subtasks: Task[]; sections: Section[] }> => {
+  const [tasks, subtasks, sections] = await Promise.all([
+    fetchApi(`/api/tasks?listId=${listId}`) as Promise<Task[]>,
+    fetchApi(`/api/tasks?listId=${listId}&only=subtasks`) as Promise<Task[]>,
+    fetchApi(`/api/sections?listId=${listId}`) as Promise<Section[]>,
+  ]);
+  return { tasks, subtasks, sections };
+};
+
 export const updateTasksBatch = async (tasksToUpdate: {id: string, data: Partial<Task>}[]) => {
   return mutate(async () => {
     for (const t of tasksToUpdate) {

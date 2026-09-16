@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.21.0",
+    date: "2026-09-16",
+    entries: [
+      {
+        kind: "novo",
+        title: "Exportar um espaço em Markdown",
+        body: "O Principal, o Backlog e cada projeto ganham um botão de descarregar no cabeçalho, e a mesma acção no menu \"...\" de cada um na barra lateral — por ali exportas um projeto sem o abrir. Dá um ficheiro .md com a data e a hora da exportação, um resumo de quantas tarefas há e quantas estão feitas, e depois as tarefas agrupadas pelas secções do quadro — por fazer primeiro, concluídas no fim. Cada tarefa leva as caixas de marcar, as subtarefas por baixo, a descrição, e o que tiver de prioridade, data, área, responsável, etiquetas e referência. Uma secção vazia continua a aparecer, e tarefas sem secção vão para um grupo no fim, para nada ficar de fora.",
+      },
+      {
+        kind: "bastidores",
+        title: "A exportação de um espaço cifrado sai legível",
+        body: "Num espaço cifrado o servidor só guarda criptograma, por isso o ficheiro é montado no teu browser, depois de a chave ser usada — de outra forma sairia cheio de texto ilegível. Se o espaço estiver trancado, o botão avisa em vez de exportar.",
+      },
+    ],
+  },
+  {
     version: "1.20.0",
     date: "2026-09-16",
     entries: [
