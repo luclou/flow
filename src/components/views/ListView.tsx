@@ -673,6 +673,9 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                       blocks={blocks}
                       tasks={planGroups.flatMap(g => g.tasks)}
                       subtasksByParent={subtasksByParent}
+                      subtasks={displaySubtasks}
+                      contacts={contacts}
+                      onReorder={(taskId, p2) => { applyLocal(taskId, p2); updateTask(taskId, p2).catch(console.error); }}
                       onToggle={(target) => {
                         const next = target.status === "done" ? "pending" : "done";
                         if (displayTasks.some(t => t.id === target.id)) applyLocal(target.id, { status: next });

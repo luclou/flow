@@ -6,7 +6,7 @@ import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, u
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/src/components/ui/dropdown-menu";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
-import { Area, Block, Contact, List, Section, Task } from "@/src/types";
+import { Area, Block, Contact, List, RESPONSIBILITY_RINGS, Section, Task } from "@/src/types";
 import { subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToSubtasks, updateTask } from "@/src/lib/api";
 import { classifyDue, dayBucket, todayStart, tomorrowStart } from "@/src/lib/planning";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
@@ -40,6 +40,8 @@ import { cn } from "@/src/lib/utils";
 
 type DayChoice = "today" | "tomorrow";
 type Pane = "candidatas" | "plano";
+/** Por que critério as candidatas se arrumam. */
+type GroupBy = "seccao" | "responsabilidade";
 
 interface Group {
   id: string;
@@ -62,6 +64,7 @@ export const PlanDayView: React.FC = () => {
   const navigate = useNavigate();
   const [day, setDay] = useState<DayChoice>("today");
   const [pane, setPane] = useState<Pane>("candidatas");
+  const [groupBy, setGroupBy] = useState<GroupBy>("seccao");
   const [rawTasks, setRawTasks] = useState<Task[]>([]);
   const [rawSubtasks, setRawSubtasks] = useState<Task[]>([]);
   const [lists, setLists] = useState<List[]>([]);
@@ -167,6 +170,25 @@ export const PlanDayView: React.FC = () => {
     const inPlan = new Set(plan.map((t) => t.id));
     const open = tasks.filter((t) => t.status !== "done" && !inPlan.has(t.id));
 
+    // Pelo grau de responsabilidade: os anéis da roda, do centro para fora, e
+    // no fim o que ainda não foi classificado. A ordem dos anéis é a da roda e
+    // não a alfabética — "Executo" vem primeiro porque é o trabalho que é mesmo
+    // meu, e é por aí que se começa a olhar para o dia.
+    if (groupBy === "responsabilidade") {
+      const out: Group[] = [];
+      for (const ring of RESPONSIBILITY_RINGS) {
+        const inRing = open.filter((t) => t.responsibility === ring.value);
+        if (inRing.length > 0) {
+          out.push({ id: `ring:${ring.value}`, label: ring.name, tasks: inRing.sort(byPriority), openByDefault: true });
+        }
+      }
+      const unclassified = open.filter((t) => t.responsibility == null);
+      if (unclassified.length > 0) {
+        out.push({ id: "ring:none", label: "Por definir", hint: "sem grau de responsabilidade", tasks: unclassified.sort(byPriority), openByDefault: false });
+      }
+      return out;
+    }
+
     const out: Group[] = [];
     const ordered = [
       ...lists.filter((l) => l.slug === "principal"),
@@ -176,7 +198,7 @@ export const PlanDayView: React.FC = () => {
 
     for (const list of ordered) {
       const isPrincipal = list.slug === "principal";
-      const cols = sections.filter((s) => s.listId === list.id).sort((a, b) => a.order - b.order);
+      const cols = sections.filter((s2) => s2.listId === list.id).sort((a, b) => a.order - b.order);
       for (const col of cols) {
         const inCol = open.filter((t) => t.listId === list.id && t.sectionId === col.id);
         if (inCol.length > 0) {
@@ -193,7 +215,7 @@ export const PlanDayView: React.FC = () => {
     if (inbox.length > 0) out.push({ id: "inbox", label: "Entrada", tasks: inbox.sort(byPriority), openByDefault: false });
 
     return out;
-  }, [tasks, lists, sections, plan]);
+  }, [tasks, lists, sections, plan, groupBy]);
 
   /**
    * O plano arrumado pelos blocos da agenda. Os blocos existem todos, mesmo
@@ -331,7 +353,31 @@ export const PlanDayView: React.FC = () => {
         >
         <div className="mx-auto flex w-full max-w-[86rem] flex-col gap-6 p-4 md:flex-row md:gap-8 md:p-8">
           <section className={cn("min-w-0 flex-1", pane === "plano" && "hidden md:block")} aria-label="Candidatas">
-            <div className="ui-eyebrow mb-3">Candidatas</div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="ui-eyebrow">Candidatas</span>
+              {/* Dois critérios para olhar para a mesma lista: por secção, que
+                  é onde o trabalho vive, ou pelo grau de responsabilidade, que
+                  é quanto dele é mesmo meu. A ordem dentro de cada grupo é
+                  sempre por prioridade. */}
+              <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                {([["seccao", "Secção"], ["responsabilidade", "Responsabilidade"]] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setGroupBy(value)}
+                    aria-pressed={groupBy === value}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-2xs font-semibold transition-colors",
+                      groupBy === value
+                        ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50"
+                        : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             {groups.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
                 Não há mais nada por fazer. Está tudo no plano.

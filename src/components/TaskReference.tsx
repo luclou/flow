@@ -13,9 +13,13 @@ import { cn, copyToClipboard, parseReference } from "@/src/lib/utils";
 export function TaskReference({
   reference,
   className,
+  revealOnHover = true,
 }: {
   reference: string | null | undefined;
   className?: string;
+  /** No plano do dia a referência está sempre à vista: ali ela é o caminho
+   *  para o sítio onde o trabalho acontece, não um extra a espreitar. */
+  revealOnHover?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -26,7 +30,8 @@ export function TaskReference({
   if (!parsed) return null;
 
   const base = cn(
-    "ui-hover-reveal max-w-[9rem] flex items-center gap-1 text-2xs text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 rounded outline-none focus-visible:ring-2 focus-visible:ring-blue-400",
+    revealOnHover && "ui-hover-reveal",
+    "max-w-[9rem] flex items-center gap-1 text-2xs text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 rounded outline-none focus-visible:ring-2 focus-visible:ring-blue-400",
     className,
   );
 

@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.26.0",
+    date: "2026-09-17",
+    entries: [
+      {
+        kind: "novo",
+        title: "Ver as candidatas por secção ou por responsabilidade",
+        body: "No planeamento há um interruptor para escolher como as candidatas se arrumam: pelas secções dos quadros, que é onde o trabalho vive, ou pelo grau de responsabilidade da roda — Executo, Decido com outros, Delego, Acompanho, e por fim o que ainda não foi classificado. Dentro de cada grupo, a ordem é sempre por prioridade.",
+      },
+      {
+        kind: "melhoria",
+        title: "O check está onde o trabalho está",
+        body: "Numa tarefa com uma subtarefa por fazer, o círculo de concluir passa a estar na linha da subtarefa e não na da tarefa-mãe — é ali que o compromisso do dia se cumpre. E depois de concluíres uma subtarefa ela fica à vista, riscada, antes de a linha avançar para a seguinte: o trabalho feito deixa de desaparecer sem se ver.",
+      },
+      {
+        kind: "novo",
+        title: "Reordenar as tarefas dentro dos blocos",
+        body: "No plano do dia, cada tarefa tem uma alça à esquerda para a arrastar. Reordena dentro do bloco, ou arrasta-a para outro bloco — a ordem fica guardada.",
+      },
+      {
+        kind: "melhoria",
+        title: "Referência e responsável à vista no plano do dia",
+        body: "A referência de cada tarefa deixa de esperar pelo rato: está sempre visível, e continua a abrir a ligação ou a copiar o texto com um clique. Ao lado aparece o responsável, quando existe.",
+      },
+    ],
+  },
+  {
     version: "1.25.0",
     date: "2026-09-17",
     entries: [
