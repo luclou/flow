@@ -26,7 +26,8 @@ import { Task } from "@/src/types";
  * que faz as duas exigências do desenho encaixarem ao mesmo tempo:
  *
  *   - uma tarefa planeada ontem e não concluída tem plannedFor = ontem, logo
- *     não entra no plano de hoje (aparece nas candidatas, em "Por terminar");
+ *     não entra no plano de hoje (aparece nas candidatas, na secção onde
+ *     vive, com a etiqueta vermelha da data atrasada);
  *   - uma tarefa planeada hoje para sexta tem plannedFor = sexta, logo entra no
  *     plano de sexta quando sexta chegar — o que não aconteceria se
  *     guardássemos apenas o instante da classificação.
