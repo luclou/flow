@@ -90,8 +90,9 @@ export interface Task {
   areaId?: string | null;
   responsibility?: Responsibility | null;
   /**
-   * Modo Planeamento vs Execução — ver src/lib/planning.ts. Definidos no
-   * momento em que a tarefa recebe uma data e nunca recalculados.
+   * Plano vs extra — ver src/lib/planning.ts. Definidos no momento em que a
+   * tarefa recebe uma data e nunca recalculados. `planned` é true só para o que
+   * foi escolhido no ecrã de planeamento; tudo o resto é extra.
    */
   planned?: boolean | null;
   /** O dia a que a tarefa foi atribuída, à meia-noite. */
