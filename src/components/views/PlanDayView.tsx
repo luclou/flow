@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronDown, ChevronRight, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2 } from "lucide-react";
-import { Area, List, Section, Task } from "@/src/types";
-import { subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToSubtasks, updateTask } from "@/src/lib/api";
+import { Check, ChevronDown, ChevronRight, Pencil, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2 } from "lucide-react";
+import { Area, Contact, List, Section, Task } from "@/src/types";
+import { subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToContacts, subscribeToSubtasks, updateTask } from "@/src/lib/api";
 import { classifyDue, dayBucket, todayStart, tomorrowStart } from "@/src/lib/planning";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { priorityBorder } from "@/src/lib/task-visuals";
-import { groupByParent } from "@/src/components/SubtaskHint";
+import { SubtaskHint, groupByParent } from "@/src/components/SubtaskHint";
+import { TaskModal } from "@/src/components/TaskModal";
 import { cn } from "@/src/lib/utils";
 
 /**
@@ -26,6 +27,10 @@ import { cn } from "@/src/lib/utils";
  * `planned`: a mesma tarefa aparecia dentro do plano aqui e fora dele lá. Uma
  * tarefa com data de hoje posta no quadro é uma intenção, não um compromisso,
  * por isso fica nas candidatas — com a data à vista — à espera de ser escolhida.
+ *
+ * Os cartões mostram o título inteiro e a próxima subtarefa por fazer, porque é
+ * com ela que o compromisso do dia é assumido numa tarefa grande. Nada aqui
+ * trunca títulos: se não se lê o nome todo, não se escolhe com confiança.
  */
 
 type DayChoice = "today" | "tomorrow";
@@ -34,6 +39,7 @@ type Pane = "candidatas" | "plano";
 interface Group {
   id: string;
   label: string;
+  /** O espaço a que a secção pertence, quando o nome dela não chega. */
   hint?: string;
   tasks: Task[];
   openByDefault: boolean;
@@ -44,17 +50,24 @@ type DateFields = Pick<Task, "dueDate" | "planned" | "plannedFor" | "plannedAt">
 
 const noonOf = (dayStart: number): number => dayStart + 12 * 60 * 60 * 1000;
 
+/** Prioridade primeiro (1 é a mais alta), depois a ordem do quadro. */
+const byPriority = (a: Task, b: Task) => (a.priority ?? 4) - (b.priority ?? 4) || a.order - b.order;
+
 export const PlanDayView: React.FC = () => {
   const navigate = useNavigate();
   const [day, setDay] = useState<DayChoice>("today");
   const [pane, setPane] = useState<Pane>("candidatas");
   const [rawTasks, setRawTasks] = useState<Task[]>([]);
-  const [subtasks, setSubtasks] = useState<Task[]>([]);
+  const [rawSubtasks, setRawSubtasks] = useState<Task[]>([]);
   const [lists, setLists] = useState<List[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
   const [openState, setOpenState] = useState<Record<string, boolean>>({});
   const [justAdded, setJustAdded] = useState<Set<string>>(() => new Set());
+  // Guarda o id e não a tarefa: com o objecto congelado em estado, o modal
+  // deixava de ver o que o poll de 5s traz — ou o que o próprio modal grava.
+  const [editingId, setEditingId] = useState<string | null>(null);
   const { getKey } = useEncryption();
 
   // O que cada tarefa tinha antes de ser posta no plano nesta sessão. Sem isto,
@@ -62,13 +75,19 @@ export const PlanDayView: React.FC = () => {
   // sítio — e "tirar" passava a destruir o que "pôr" não tinha criado.
   const beforeAdd = useRef(new Map<string, DateFields>());
 
+  // Seis subscrições, que é muito para um Pi 2 — mas este ecrã abre-se uma vez
+  // por dia e fecha-se a seguir, e sem contactos e áreas os cartões não podem
+  // dizer quem é o responsável nem de que área é a tarefa.
   useEffect(() => {
-    const unsubTasks = subscribeToTasks(null, setRawTasks);
-    const unsubSubtasks = subscribeToSubtasks(null, setSubtasks);
-    const unsubLists = subscribeToLists(setLists);
-    const unsubSections = subscribeToAllSections(setSections);
-    const unsubAreas = subscribeToAreas(setAreas);
-    return () => { unsubTasks(); unsubSubtasks(); unsubLists(); unsubSections(); unsubAreas(); };
+    const unsubs = [
+      subscribeToTasks(null, setRawTasks),
+      subscribeToSubtasks(null, setRawSubtasks),
+      subscribeToLists(setLists),
+      subscribeToAllSections(setSections),
+      subscribeToAreas(setAreas),
+      subscribeToContacts(setContacts),
+    ];
+    return () => unsubs.forEach((u) => u());
   }, []);
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -77,6 +96,13 @@ export const PlanDayView: React.FC = () => {
     decryptTasksForDisplay(rawTasks, lists, getKey).then((r) => { if (!cancelled) setTasks(r); });
     return () => { cancelled = true; };
   }, [rawTasks, lists, getKey]);
+
+  const [subtasks, setSubtasks] = useState<Task[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    decryptTasksForDisplay(rawSubtasks, lists, getKey).then((r) => { if (!cancelled) setSubtasks(r); });
+    return () => { cancelled = true; };
+  }, [rawSubtasks, lists, getKey]);
 
   const subtasksByParent = useMemo(() => groupByParent(subtasks), [subtasks]);
   const dayStart = day === "today" ? todayStart() : tomorrowStart();
@@ -118,78 +144,88 @@ export const PlanDayView: React.FC = () => {
   };
 
   const plan = useMemo(
-    () => tasks
-      .filter((t) => dayBucket(t, dayStart) === "plan")
-      .sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0) || a.order - b.order),
+    () => tasks.filter((t) => dayBucket(t, dayStart) === "plan"),
     [tasks, dayStart],
   );
 
+  /**
+   * Candidatas por secção, para todos os espaços — e não só para o Principal.
+   * Houve um grupo "Por terminar" à cabeça, com o que estava atrasado; saiu
+   * porque partia a arrumação: a mesma secção aparecia em dois sítios conforme
+   * a data de cada tarefa. Uma tarefa atrasada continua bem visível pela
+   * etiqueta vermelha da data, no sítio onde ela vive.
+   */
   const groups = useMemo<Group[]>(() => {
     const inPlan = new Set(plan.map((t) => t.id));
     const open = tasks.filter((t) => t.status !== "done" && !inPlan.has(t.id));
 
-    const late = open.filter((t) => t.dueDate != null && t.dueDate < dayStart);
-    const lateIds = new Set(late.map((t) => t.id));
-    const rest = open.filter((t) => !lateIds.has(t.id));
-
     const out: Group[] = [];
-    if (late.length > 0) {
-      out.push({
-        id: "atrasadas",
-        label: "Por terminar",
-        // A planear amanhã este grupo inclui o que ficou por fazer hoje, e
-        // chamar-lhe "de dias anteriores" era mentira.
-        hint: day === "today" ? "de dias anteriores" : "de hoje e antes",
-        tasks: late.sort((a, b) => (a.dueDate ?? 0) - (b.dueDate ?? 0)),
-        openByDefault: true,
-      });
-    }
+    const ordered = [
+      ...lists.filter((l) => l.slug === "principal"),
+      ...lists.filter((l) => l.slug === "backlog"),
+      ...lists.filter((l) => !l.slug && l.id !== "inbox"),
+    ];
 
-    const principal = lists.find((l) => l.slug === "principal");
-    if (principal) {
-      const cols = sections.filter((s) => s.listId === principal.id).sort((a, b) => a.order - b.order);
+    for (const list of ordered) {
+      const isPrincipal = list.slug === "principal";
+      const cols = sections.filter((s) => s.listId === list.id).sort((a, b) => a.order - b.order);
       for (const col of cols) {
-        const inCol = rest.filter((t) => t.listId === principal.id && t.sectionId === col.id);
+        const inCol = open.filter((t) => t.listId === list.id && t.sectionId === col.id);
         if (inCol.length > 0) {
-          out.push({ id: `sec:${col.id}`, label: col.name, hint: principal.name, tasks: inCol.sort((a, b) => a.order - b.order), openByDefault: true });
+          out.push({ id: `sec:${col.id}`, label: col.name, hint: list.name, tasks: inCol.sort(byPriority), openByDefault: isPrincipal });
         }
       }
-      const loose = rest.filter((t) => t.listId === principal.id && !cols.some((c) => c.id === t.sectionId));
-      if (loose.length > 0) out.push({ id: "principal:loose", label: "Sem secção", hint: principal.name, tasks: loose, openByDefault: true });
-    }
-
-    // O Backlog e os projectos vêm fechados: são a reserva, e abri-los todos
-    // faria a coluna esquerda começar com dezenas de cartões.
-    const backlog = lists.find((l) => l.slug === "backlog");
-    if (backlog) {
-      const inBacklog = rest.filter((t) => t.listId === backlog.id);
-      if (inBacklog.length > 0) out.push({ id: "backlog", label: backlog.name, tasks: inBacklog.sort((a, b) => a.order - b.order), openByDefault: false });
-    }
-
-    const inbox = rest.filter((t) => t.listId === "inbox");
-    if (inbox.length > 0) out.push({ id: "inbox", label: "Entrada", tasks: inbox, openByDefault: false });
-
-    for (const project of lists.filter((l) => !l.slug && l.id !== "inbox")) {
-      const inProject = rest.filter((t) => t.listId === project.id);
-      if (inProject.length > 0) {
-        out.push({ id: `proj:${project.id}`, label: project.name, hint: "Projeto", tasks: inProject.sort((a, b) => a.order - b.order), openByDefault: false });
+      const loose = open.filter((t) => t.listId === list.id && !cols.some((c) => c.id === t.sectionId));
+      if (loose.length > 0) {
+        out.push({ id: `list:${list.id}`, label: list.name, hint: cols.length > 0 ? "sem secção" : undefined, tasks: loose.sort(byPriority), openByDefault: isPrincipal });
       }
     }
 
+    const inbox = open.filter((t) => t.listId === "inbox");
+    if (inbox.length > 0) out.push({ id: "inbox", label: "Entrada", tasks: inbox.sort(byPriority), openByDefault: false });
+
     return out;
-  }, [tasks, lists, sections, plan, dayStart, day]);
+  }, [tasks, lists, sections, plan]);
+
+  /** O plano agrupado pela secção de origem, na mesma ordem das candidatas. */
+  const planGroups = useMemo(() => {
+    const rank = new Map(groups.map((g, i) => [g.id, i]));
+    const byKey = new Map<string, { label: string; tasks: Task[]; rank: number }>();
+    for (const task of plan) {
+      const section = sections.find((s) => s.id === task.sectionId);
+      const list = lists.find((l) => l.id === task.listId);
+      const key = section ? `sec:${section.id}` : `list:${task.listId}`;
+      const label = section?.name ?? list?.name ?? "Entrada";
+      const entry = byKey.get(key);
+      if (entry) entry.tasks.push(task);
+      else byKey.set(key, { label, tasks: [task], rank: rank.get(key) ?? 999 });
+    }
+    return [...byKey.values()]
+      .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label))
+      .map((g) => ({ ...g, tasks: g.tasks.sort(byPriority) }));
+  }, [plan, sections, lists, groups]);
+
+  /** Quantas do plano em cada área da roda. Sem área conta como um grupo. */
+  const areaTally = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of plan) counts.set(task.areaId ?? "", (counts.get(task.areaId ?? "") ?? 0) + 1);
+    return [...counts.entries()]
+      .map(([id, count]) => ({ id, count, area: areas.find((a) => a.id === id) }))
+      .sort((a, b) => b.count - a.count || (a.area?.name ?? "").localeCompare(b.area?.name ?? ""));
+  }, [plan, areas]);
 
   const isOpen = (g: Group) => openState[g.id] ?? g.openByDefault;
   const toggleGroup = (g: Group) => setOpenState((prev) => ({ ...prev, [g.id]: !isOpen(g) }));
 
   const pending = plan.filter((t) => t.status !== "done");
   const areaOf = (task: Task) => areas.find((a) => a.id === task.areaId);
-  const subCount = (task: Task) => (subtasksByParent.get(task.id) ?? []).length;
+  const assigneeOf = (task: Task) => contacts.find((c) => c.id === task.assigneeId);
+  const editingTask = editingId ? tasks.find((t) => t.id === editingId) ?? null : null;
 
   return (
     <div className="flex h-full flex-col bg-slate-50/60 dark:bg-slate-950">
       <header className="shrink-0 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-8">
+        <div className="mx-auto flex w-full max-w-[86rem] flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-8">
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Planear o dia</h1>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -228,10 +264,9 @@ export const PlanDayView: React.FC = () => {
         </div>
 
         {/* Em telemóvel as duas colunas não cabem lado a lado, e empilhá-las
-            punha o plano a centenas de pixels de scroll das candidatas — longe
-            demais para se ver o que se está a construir. Separadores põem cada
-            metade a um toque da outra. */}
-        <div className="mx-auto flex w-full max-w-6xl gap-1 px-4 pb-2 md:hidden">
+            punha o plano a centenas de píxeis de scroll das candidatas — longe
+            demais para se ver o que se está a construir. */}
+        <div className="mx-auto flex w-full max-w-[86rem] gap-1 px-4 pb-2 md:hidden">
           {([["candidatas", "Candidatas"], ["plano", `O plano · ${pending.length}`]] as const).map(([value, label]) => (
             <button
               key={value}
@@ -252,10 +287,7 @@ export const PlanDayView: React.FC = () => {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto scroll-quiet">
-        {/* max-w-6xl porque sem limite os cartões esticavam-se pelo ecrã todo:
-            uma tarefa de três palavras numa linha de 1200px é impossível de
-            percorrer com os olhos. */}
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 md:flex-row md:gap-8 md:p-8">
+        <div className="mx-auto flex w-full max-w-[86rem] flex-col gap-6 p-4 md:flex-row md:gap-8 md:p-8">
           <section className={cn("min-w-0 flex-1", pane === "plano" && "hidden md:block")} aria-label="Candidatas">
             <div className="ui-eyebrow mb-3">Candidatas</div>
             {groups.length === 0 ? (
@@ -282,51 +314,77 @@ export const PlanDayView: React.FC = () => {
                         </span>
                       </button>
                       {open && (
-                        // Grelha em vez de linhas: em duas colunas cada cartão
-                        // fica com uma largura que se lê de um relance.
-                        <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
                           {group.tasks.map((task) => {
                             const area = areaOf(task);
-                            const subs = subCount(task);
+                            const assignee = assigneeOf(task);
+                            const subs = subtasksByParent.get(task.id) ?? [];
                             return (
-                              <button
+                              // Um <button> não pode conter outro, e aqui há
+                              // duas acções — acrescentar e editar. Daí o
+                              // cartão ser uma caixa com dois botões irmãos.
+                              <div
                                 key={task.id}
-                                type="button"
-                                onClick={() => addToPlan(task)}
                                 className={cn(
-                                  "group flex min-h-[3.25rem] items-center gap-3 rounded-xl border bg-white p-3 text-left shadow-sm transition-all",
-                                  "hover:-translate-y-px hover:border-blue-300 hover:shadow-md dark:bg-slate-900 dark:hover:border-blue-700",
+                                  "group relative flex items-start rounded-xl border bg-white shadow-sm transition-all",
+                                  "hover:-translate-y-px hover:shadow-md dark:bg-slate-900",
                                   priorityBorder(task.priority),
                                 )}
                               >
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-sm text-slate-800 dark:text-slate-200">{task.title}</span>
-                                  {(task.dueDate || area || subs > 0) && (
-                                    <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                                      {/* A data fica à vista porque é o que
-                                          distingue "já lhe tinha posto hoje"
-                                          de "nunca lhe toquei". */}
-                                      {task.dueDate && (
-                                        <span className={cn("ui-chip flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
-                                          <CalendarIcon size={9} /> {formatDue(task.dueDate)}
-                                        </span>
-                                      )}
-                                      {area && (
-                                        <span className="flex items-center gap-1 text-2xs text-slate-400 dark:text-slate-500">
-                                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: area.color }} />
-                                          <span className="max-w-[9rem] truncate">{area.name}</span>
-                                        </span>
-                                      )}
-                                      {subs > 0 && (
-                                        <span className="text-2xs text-slate-400 dark:text-slate-500">{subs} subtarefas</span>
-                                      )}
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400 transition-colors group-hover:bg-blue-600 group-hover:text-white dark:bg-slate-800 dark:text-slate-500 dark:group-hover:bg-blue-500">
-                                  <Plus size={15} />
-                                </span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => addToPlan(task)}
+                                  title="Acrescentar ao plano"
+                                  className="flex min-w-0 flex-1 items-start gap-3 p-3 pr-1 text-left"
+                                >
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block break-words text-sm text-slate-800 dark:text-slate-200">{task.title}</span>
+                                    <SubtaskHint subtasks={subs} wrap className="mt-1" />
+                                    {(task.dueDate || area || assignee) && (
+                                      <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        {task.dueDate && (
+                                          <span className={cn("ui-chip flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
+                                            <CalendarIcon size={9} /> {formatDue(task.dueDate)}
+                                          </span>
+                                        )}
+                                        {area && (
+                                          <span className="flex items-center gap-1 text-2xs text-slate-400 dark:text-slate-500">
+                                            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: area.color }} />
+                                            {area.name}
+                                          </span>
+                                        )}
+                                        {assignee && (
+                                          <span className="flex items-center gap-1 text-2xs text-slate-500 dark:text-slate-400">
+                                            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-400">
+                                              {assignee.name.charAt(0).toUpperCase()}
+                                            </span>
+                                            {assignee.name}
+                                          </span>
+                                        )}
+                                      </span>
+                                    )}
+                                  </span>
+                                </button>
+
+                                <div className="flex shrink-0 flex-col items-center gap-1 p-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => addToPlan(task)}
+                                    aria-label={`Acrescentar "${task.title}" ao plano`}
+                                    className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-400 transition-colors group-hover:bg-blue-600 group-hover:text-white dark:bg-slate-800 dark:text-slate-500 dark:group-hover:bg-blue-500"
+                                  >
+                                    <Plus size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingId(task.id)}
+                                    aria-label={`Editar "${task.title}"`}
+                                    className="ui-hover-reveal flex h-7 w-7 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+                                  >
+                                    <Pencil size={13} />
+                                  </button>
+                                </div>
+                              </div>
                             );
                           })}
                         </div>
@@ -338,7 +396,7 @@ export const PlanDayView: React.FC = () => {
             )}
           </section>
 
-          <section className={cn("min-w-0 md:w-80 md:shrink-0", pane === "candidatas" && "hidden md:block")} aria-label="O plano">
+          <section className={cn("min-w-0 md:w-[27rem] md:shrink-0", pane === "candidatas" && "hidden md:block")} aria-label="O plano">
             <div className="md:sticky md:top-0">
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-end justify-between">
@@ -348,10 +406,6 @@ export const PlanDayView: React.FC = () => {
                   </span>
                 </div>
 
-                {/* Um traço por tarefa escolhida. Diz o tamanho do dia de
-                    relance, sem número nenhum a julgá-lo — os primeiros seis
-                    traços são mais largos, e daí para cima vão-se apertando,
-                    que é a única coisa que a barra "diz" sobre um dia cheio. */}
                 <div className="mt-3 flex h-1.5 items-stretch gap-1 overflow-hidden rounded-full">
                   {pending.length === 0 ? (
                     <span className="flex-1 rounded-full bg-slate-100 dark:bg-slate-800" />
@@ -362,6 +416,25 @@ export const PlanDayView: React.FC = () => {
                   )}
                 </div>
 
+                {/* Quanto de cada área é que o dia leva. É a leitura que a roda
+                    da responsabilidade dá ao mês, aplicada ao dia que se está a
+                    montar — sem juízo nenhum sobre o equilíbrio, só a conta. */}
+                {areaTally.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                    {areaTally.map(({ id, count, area }) => (
+                      <span key={id || "sem-area"} className="flex items-center gap-1.5 text-2xs text-slate-500 dark:text-slate-400">
+                        <span
+                          className={cn("h-2 w-2 shrink-0 rounded-full", !area && "border border-dashed border-slate-300 dark:border-slate-600")}
+                          style={area ? { backgroundColor: area.color } : undefined}
+                        />
+                        {/* Sem truncate: o contador só serve se se souber de que área é. */}
+                        <span>{area?.name ?? "Sem área"}</span>
+                        <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">{count}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 <div className="mt-4">
                   {plan.length === 0 ? (
                     <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">
@@ -369,32 +442,56 @@ export const PlanDayView: React.FC = () => {
                       <span className="text-xs">Escolhe das candidatas.</span>
                     </p>
                   ) : (
-                    <ul className="space-y-1.5">
-                      {plan.map((task) => (
-                        <li
-                          key={task.id}
-                          className={cn(
-                            "group flex items-center gap-2.5 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 transition-colors dark:border-slate-800 dark:bg-slate-800/40",
-                            task.status === "done" && "opacity-60",
-                            justAdded.has(task.id) && "animate-plan-land",
-                          )}
-                        >
-                          <span className={cn("h-3 w-3 shrink-0 rounded-full border-2", priorityBorder(task.priority))} />
-                          <span className={cn("truncate text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
-                            {task.title}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeFromPlan(task)}
-                            title="Tirar do plano"
-                            aria-label={`Tirar "${task.title}" do plano`}
-                            className="ml-auto shrink-0 rounded p-1 text-slate-300 transition-colors hover:text-red-600 md:opacity-0 md:focus-visible:opacity-100 md:group-hover:opacity-100 dark:text-slate-600 dark:hover:text-red-400"
-                          >
-                            <X size={14} />
-                          </button>
-                        </li>
+                    <div className="space-y-3">
+                      {planGroups.map((group) => (
+                        // A chaveta à direita: uma linha vertical a abraçar o
+                        // grupo e um bico a meio a apontar ao nome. Feita em
+                        // CSS e não em SVG porque tem de esticar com o número
+                        // de tarefas, que muda a cada clique.
+                        <div key={group.label} className="flex items-stretch gap-2">
+                          <ul className="min-w-0 flex-1 space-y-1.5">
+                            {group.tasks.map((task) => (
+                              <li
+                                key={task.id}
+                                className={cn(
+                                  "group flex items-start gap-2.5 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 transition-colors dark:border-slate-800 dark:bg-slate-800/40",
+                                  task.status === "done" && "opacity-60",
+                                  justAdded.has(task.id) && "animate-plan-land",
+                                )}
+                              >
+                                <span className={cn("mt-1 h-3 w-3 shrink-0 rounded-full border-2", priorityBorder(task.priority))} />
+                                <span className="min-w-0 flex-1">
+                                  <span className={cn("block break-words text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
+                                    {task.title}
+                                  </span>
+                                  <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap className="mt-0.5" />
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => removeFromPlan(task)}
+                                  title="Tirar do plano"
+                                  aria-label={`Tirar "${task.title}" do plano`}
+                                  className="mt-0.5 shrink-0 rounded p-1 text-slate-300 transition-colors hover:text-red-600 md:opacity-0 md:focus-visible:opacity-100 md:group-hover:opacity-100 dark:text-slate-600 dark:hover:text-red-400"
+                                >
+                                  <X size={14} />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+
+                          <div className="relative flex w-[5.5rem] shrink-0 items-center pl-2.5" aria-hidden="true">
+                            <span className="absolute left-0 top-2 bottom-2 w-px rounded-full bg-slate-300 dark:bg-slate-600" />
+                            <span className="absolute left-0 top-1/2 h-px w-2 bg-slate-300 dark:bg-slate-600" />
+                            <span className="text-2xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                              <span className="block break-words leading-tight">{group.label}</span>
+                              <span className="mt-0.5 block font-mono normal-case tracking-normal text-slate-400 dark:text-slate-500">
+                                {group.tasks.length}
+                              </span>
+                            </span>
+                          </div>
+                        </div>
                       ))}
-                    </ul>
+                    </div>
                   )}
                 </div>
               </div>
@@ -409,6 +506,10 @@ export const PlanDayView: React.FC = () => {
           </section>
         </div>
       </div>
+
+      {editingTask && (
+        <TaskModal task={editingTask} contacts={contacts} isOpen onClose={() => setEditingId(null)} />
+      )}
     </div>
   );
 };

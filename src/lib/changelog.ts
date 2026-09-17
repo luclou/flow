@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.23.0",
+    date: "2026-09-17",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "As candidatas dizem tudo o que é preciso para escolher",
+        body: "Nada trunca: o nome da tarefa lê-se inteiro, e por baixo aparece a próxima subtarefa por fazer — que é com ela que o compromisso do dia é assumido numa tarefa grande. Cada cartão mostra também o responsável, a área e a data, e ganhou um lápis para editar a tarefa sem sair do planeamento. Ficam ordenadas por prioridade dentro de cada grupo.",
+      },
+      {
+        kind: "melhoria",
+        title: "Tudo arrumado por secção, dos dois lados",
+        body: "As candidatas passam a estar agrupadas pelas secções dos quadros, e não já num grupo \"Por terminar\" à cabeça — o que estava atrasado continua bem visível pela etiqueta vermelha da data, mas no sítio onde a tarefa vive. Do lado do plano, uma chaveta à direita abraça as tarefas de cada secção e diz o nome dela e quantas são.",
+      },
+      {
+        kind: "novo",
+        title: "Quanto de cada área leva o dia",
+        body: "Por cima do plano, um contador diz quantas das tarefas escolhidas são de cada área da roda. É a leitura que a roda da responsabilidade dá ao mês, aplicada ao dia que estás a montar — sem juízo nenhum sobre o equilíbrio, só a conta.",
+      },
+    ],
+  },
+  {
     version: "1.22.0",
     date: "2026-09-16",
     entries: [

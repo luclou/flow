@@ -16,7 +16,13 @@ import { cn } from "@/src/lib/utils";
  * Nothing is rendered when a task has no subtasks, so cards that do not use
  * them are unchanged.
  */
-export const SubtaskHint: React.FC<{ subtasks: Task[]; className?: string }> = ({ subtasks, className }) => {
+export const SubtaskHint: React.FC<{
+  subtasks: Task[];
+  className?: string;
+  /** No planeamento o nome tem de se ler inteiro: é com a subtarefa que se
+   *  assume o compromisso do dia, e cortá-la a meio esconde justamente isso. */
+  wrap?: boolean;
+}> = ({ subtasks, className, wrap = false }) => {
   if (subtasks.length === 0) return null;
 
   const next = nextPendingSubtask(subtasks);
@@ -24,7 +30,7 @@ export const SubtaskHint: React.FC<{ subtasks: Task[]; className?: string }> = (
   const allDone = !next;
 
   return (
-    <div className={cn("flex min-w-0 items-center gap-1.5 text-xs", className)}>
+    <div className={cn("flex min-w-0 gap-1.5 text-xs", wrap ? "items-start" : "items-center", className)}>
       <span
         aria-hidden
         className={cn("shrink-0", allDone ? "text-green-600 dark:text-green-500" : "text-slate-300 dark:text-slate-600")}
@@ -33,7 +39,8 @@ export const SubtaskHint: React.FC<{ subtasks: Task[]; className?: string }> = (
       </span>
       <span
         className={cn(
-          "min-w-0 flex-1 truncate",
+          "min-w-0 flex-1",
+          wrap ? "break-words" : "truncate",
           allDone ? "text-slate-400 dark:text-slate-500" : "text-slate-500 dark:text-slate-400",
         )}
         title={next ? next.title : undefined}
