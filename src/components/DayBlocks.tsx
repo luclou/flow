@@ -1,0 +1,153 @@
+import React from "react";
+import { Pencil } from "lucide-react";
+import { Block, Task } from "@/src/types";
+import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad } from "@/src/lib/blocks";
+import { nextPendingSubtask } from "@/src/components/SubtaskList";
+import { countsForPlan } from "@/src/lib/planning";
+import { TaskCheckbox } from "@/src/components/TaskCheckbox";
+import { cn } from "@/src/lib/utils";
+
+/**
+ * O plano do dia mostrado pelos blocos da agenda.
+ *
+ * Substitui o agrupamento por secção: uma vez que o dia foi arrumado em blocos
+ * no planeamento, é assim que ele se vive. A barra de cada bloco é a mesma do
+ * ecrã de planeamento — mesma conta, mesmas cores, vindas de src/lib/blocks.ts.
+ *
+ * SOBRE O CLIQUE DE CONCLUIR: numa tarefa com subtarefas, o círculo fecha a
+ * PRIMEIRA SUBTAREFA por fazer, e não a tarefa-mãe. É o que corresponde ao
+ * compromisso que foi assumido no planeamento — numa tarefa grande, o que se
+ * planeia para o dia é o próximo passo dela, não o todo. Fechar a tarefa
+ * inteira continua a ser possível abrindo-a.
+ */
+
+export interface DayBlocksProps {
+  blocks: Block[];
+  /** As tarefas do plano do dia, já decifradas. */
+  tasks: Task[];
+  subtasksByParent: Map<string, Task[]>;
+  /** Fecha (ou reabre) o que o clique no círculo deve fechar. */
+  onToggle: (task: Task) => void;
+  onEdit: (task: Task) => void;
+}
+
+/** O que um clique no círculo desta tarefa vai fechar. */
+export const targetOfClick = (task: Task, subtasks: Task[]): Task =>
+  nextPendingSubtask(subtasks) ?? task;
+
+export const DayBlocks: React.FC<DayBlocksProps> = ({ blocks, tasks, subtasksByParent, onToggle, onEdit }) => {
+  const zones = [
+    ...blocks.map((block) => ({ block, tasks: tasks.filter((t) => t.blockId === block.id) })),
+    { block: null, tasks: tasks.filter((t) => !t.blockId || !blocks.some((b) => b.id === t.blockId)) },
+  ].filter((z) => z.tasks.length > 0);
+
+  if (zones.length === 0) return null;
+
+  return (
+    <div className="mb-8 space-y-3">
+      {zones.map(({ block, tasks: inBlock }) => {
+        const load = block ? blockLoad(block, inBlock) : null;
+        const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
+        // `countsForPlan` e não "a tarefa está fechada": uma tarefa grande
+        // conta assim que uma subtarefa dela estiver feita. É a mesma regra da
+        // barra do dia — se aqui fosse outra, os dois números discordavam no
+        // mesmo ecrã, que foi exactamente o que aconteceu no primeiro teste.
+        const done = inBlock.filter((t) => countsForPlan(t, subtasksByParent.get(t.id) ?? [])).length;
+
+        return (
+          <section
+            key={block?.id ?? "sem-bloco"}
+            className={cn("overflow-hidden rounded-2xl border bg-white dark:bg-slate-900", tone.ring)}
+          >
+            <header className="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                  {block?.name ?? "Sem bloco"}
+                </h3>
+                <span className={cn("text-2xs tabular-nums", tone.text)}>
+                  {load ? formatLoad(load) : `${inBlock.length} ${inBlock.length === 1 ? "tarefa" : "tarefas"}`}
+                </span>
+              </div>
+
+              {load && (
+                <div className="mt-2 flex items-center gap-1.5">
+                  {/* Duas barras sobrepostas: a clara diz quanto do bloco está
+                      ocupado, a escura por cima quanto disso já está feito. É
+                      a mesma leitura do planeamento, mais o progresso. */}
+                  <div className="relative flex h-2 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <span
+                      className={cn("absolute inset-y-0 left-0 rounded-full opacity-30", tone.bar)}
+                      style={{ width: `${load.ratio * 100}%` }}
+                    />
+                    <span
+                      className={cn("absolute inset-y-0 left-0 rounded-full transition-all duration-300", tone.bar)}
+                      style={{ width: `${(inBlock.length ? done / inBlock.length : 0) * load.ratio * 100}%` }}
+                    />
+                  </div>
+                  {load.overMinutes > 0 && (
+                    <span className={cn("h-2 w-6 shrink-0 rounded-full opacity-30", BLOCK_FILL_CLASS.excesso.bar)} />
+                  )}
+                  <span className={cn("shrink-0 text-2xs tabular-nums", tone.text)}>
+                    {done}/{inBlock.length}
+                  </span>
+                  <span className={cn("shrink-0 text-2xs", tone.text)}>{FILL_LABEL[load.fill]}</span>
+                </div>
+              )}
+            </header>
+
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {inBlock.map((task) => {
+                const subs = subtasksByParent.get(task.id) ?? [];
+                const target = targetOfClick(task, subs);
+                const isSubtask = target.id !== task.id;
+                const finished = target.status === "done";
+                return (
+                  <li key={task.id} className="group flex items-start gap-3 px-4 py-3">
+                    <TaskCheckbox
+                      status={target.status}
+                      priority={task.priority}
+                      onToggle={() => onToggle(target)}
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className={cn(
+                        "break-words text-sm text-slate-800 dark:text-slate-200",
+                        // Riscar a tarefa-mãe quando o que fechou foi uma
+                        // subtarefa seria mentira: ela continua por fazer.
+                        !isSubtask && finished && "text-slate-400 line-through dark:text-slate-500",
+                      )}>
+                        {task.title}
+                      </div>
+                      {isSubtask && (
+                        <div className="mt-0.5 flex items-center gap-1.5 text-xs">
+                          <span aria-hidden className="shrink-0 text-slate-300 dark:text-slate-600">↳</span>
+                          <span className={cn(
+                            "min-w-0 break-words",
+                            finished ? "text-slate-400 line-through dark:text-slate-500" : "text-slate-500 dark:text-slate-400",
+                          )}>
+                            {target.title}
+                          </span>
+                          <span className="shrink-0 font-mono text-2xs text-slate-400 dark:text-slate-500">
+                            {subs.filter((s) => s.status === "done").length}/{subs.length}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onEdit(task)}
+                      aria-label={`Editar "${task.title}"`}
+                      className="ui-hover-reveal shrink-0 rounded p-1 text-slate-300 transition-colors hover:text-slate-700 dark:text-slate-600 dark:hover:text-slate-300"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+};

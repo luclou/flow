@@ -9,13 +9,15 @@ import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visua
 import { classifyDue, countsForPlan, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
-import { Task, Contact, List, Section, Label, Area } from "@/src/types";
-import { updateTask, createTask, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
+import { DayBlocks } from "@/src/components/DayBlocks";
+import { Task, Contact, List, Section, Label, Area, Block } from "@/src/types";
+import { updateTask, createTask, subscribeToBlocks, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
 import { cn } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "../ui/dropdown-menu";
 import { TaskDetails } from "../TaskDetails";
+import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
@@ -54,6 +56,11 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   // the same panel the modal shows, and hiding the wheel fields only here would
   // make the two disagree.
   const [areas, setAreas] = useState<Area[]>([]);
+  // Só no Hoje: é lá que o plano é mostrado pelos blocos da agenda.
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  // Editar a partir da vista de blocos: o modal, pelo id — a linha expansível
+  // do resto da lista não existe dentro de um bloco.
+  const [editingBlockTaskId, setEditingBlockTaskId] = useState<string | null>(null);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDesc, setNewTaskDesc] = useState("");
@@ -88,6 +95,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   }, [subtasks, lists, getKey]);
   const subtasksByParent = useMemo(() => groupByParent(displaySubtasks), [displaySubtasks]);
   const heldDone = useCompletionGrace(displayTasks);
+  const editingBlockTask = editingBlockTaskId ? displayTasks.find(t => t.id === editingBlockTaskId) ?? null : null;
 
   // Sort and Filter state
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
@@ -105,8 +113,9 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setLabels);
     const unsubAreas = subscribeToAreas(setAreas);
+    const unsubBlocks = filter === "today" ? subscribeToBlocks(setBlocks) : undefined;
     const unsubSubtasks = subscribeToSubtasks(filter === "today" ? "today" : listId, setSubtasks);
-    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); unsubSubtasks(); };
+    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); unsubSubtasks(); unsubBlocks?.(); };
   }, [listId, filter]);
 
   // Optimistic helpers: reflect changes in the UI immediately instead of
@@ -619,7 +628,24 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
 
               return (
                 <>
-                  {planGroups.length > 0 && (
+                  {/* Com blocos configurados, o dia vive-se por blocos e não
+                      por secção de origem — foi para isso que foram arrumadas
+                      lá no planeamento. Sem blocos, fica como estava. */}
+                  {planGroups.length > 0 && blocks.length > 0 && (
+                    <DayBlocks
+                      blocks={blocks}
+                      tasks={planGroups.flatMap(g => g.tasks)}
+                      subtasksByParent={subtasksByParent}
+                      onToggle={(target) => {
+                        const next = target.status === "done" ? "pending" : "done";
+                        if (displayTasks.some(t => t.id === target.id)) applyLocal(target.id, { status: next });
+                        else setSubtasks(prev => prev.map(s2 => (s2.id === target.id ? { ...s2, status: next } : s2)));
+                        updateTask(target.id, { status: next }).catch(console.error);
+                      }}
+                      onEdit={(task) => setEditingBlockTaskId(task.id)}
+                    />
+                  )}
+                  {planGroups.length > 0 && blocks.length === 0 && (
                     <section className="mb-8 rounded-2xl border border-slate-200 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-900/30">
                       <div className="mb-4 flex items-baseline gap-2 px-1">
                         <h2 className="ui-eyebrow text-slate-600 dark:text-slate-300">Plano de hoje</h2>
@@ -770,6 +796,15 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             </div>
           )}
         </div>
+      )}
+
+      {editingBlockTask && (
+        <TaskModal
+          task={editingBlockTask}
+          contacts={contacts}
+          isOpen
+          onClose={() => setEditingBlockTaskId(null)}
+        />
       )}
     </div>
   );

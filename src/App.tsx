@@ -11,6 +11,7 @@ import { ContactsView } from "./components/views/ContactsView";
 import { LabelsView } from "./components/views/LabelsView";
 import { ResponsibilityWheelView } from "./components/views/ResponsibilityWheelView";
 import { AreasView } from "./components/views/AreasView";
+import { BlocksView } from "./components/views/BlocksView";
 import { SettingsView } from "./components/views/SettingsView";
 import { AdminView } from "./components/views/AdminView";
 import { ChangelogPage } from "./components/ChangelogPage";
@@ -80,6 +81,14 @@ export default function App() {
         element={
           <AppLayout>
             <AreasView />
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/blocos"
+        element={
+          <AppLayout>
+            <BlocksView />
           </AppLayout>
         }
       />

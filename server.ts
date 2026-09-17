@@ -141,6 +141,29 @@ async function setupDatabase() {
     console.log("migração: colunas tasks.planned/plannedFor/plannedAt adicionadas");
   }
 
+  /**
+   * Blocos: os pedaços em que o dia está dividido na agenda ("Manhã", "Tarde").
+   * `totalMinutes` é quanto tempo o bloco tem, `perTaskMinutes` o que se conta
+   * por cada tarefa que lá entra — é a multiplicação dos dois que diz se o
+   * bloco tem folga, está cheio ou sobrealocado.
+   */
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS blocks (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      totalMinutes INTEGER,
+      perTaskMinutes INTEGER,
+      ownerId TEXT,
+      "order" INTEGER,
+      createdAt INTEGER
+    );
+  `);
+
+  if (!taskColumns.some((c: any) => c.name === "blockId")) {
+    await db.exec(`ALTER TABLE tasks ADD COLUMN blockId TEXT`);
+    console.log("migração: coluna tasks.blockId adicionada");
+  }
+
   await db.exec(`
     CREATE TABLE IF NOT EXISTS areas (
       id TEXT PRIMARY KEY,
@@ -540,10 +563,10 @@ async function startServer() {
     const task = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       // areaId/responsibility use `?? null`, not `|| null`: responsibility 0
       // ("Executo") is a legitimate value that `||` would turn into null.
-      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null]
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null]
     );
     res.json({ ...task, id, ownerId: req.user.uid });
   }));
@@ -555,7 +578,7 @@ async function startServer() {
       res.status(404).json({ error: "Not found" }); return;
     }
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -578,6 +601,7 @@ async function startServer() {
         updates.planned === undefined ? t.planned : (updates.planned === null ? null : (updates.planned ? 1 : 0)),
         updates.plannedFor !== undefined ? updates.plannedFor : t.plannedFor,
         updates.plannedAt !== undefined ? updates.plannedAt : t.plannedAt,
+        updates.blockId !== undefined ? updates.blockId : t.blockId,
         req.params.id,
         req.user.uid
       ]
@@ -652,6 +676,50 @@ async function startServer() {
     // removing an area never loses work.
     await db.run("UPDATE tasks SET areaId = NULL WHERE areaId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     await db.run("DELETE FROM areas WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.get("/api/blocks", authMiddleware, ah(async (req, res) => {
+    const blocks = await db.all(`SELECT * FROM blocks WHERE ownerId = ? ORDER BY "order" ASC, createdAt ASC`, [req.user.uid]);
+    res.json(blocks);
+  }));
+
+  app.post("/api/blocks", authMiddleware, ah(async (req, res) => {
+    const { name, totalMinutes, perTaskMinutes } = req.body;
+    if (!name?.trim()) return res.status(400).json({ error: "O bloco precisa de um nome." });
+    const id = generateId();
+    const last = await db.get(`SELECT MAX("order") as m FROM blocks WHERE ownerId = ?`, [req.user.uid]);
+    const order = (last?.m ?? 0) + 1;
+    await db.run(
+      `INSERT INTO blocks (id, name, totalMinutes, perTaskMinutes, ownerId, "order", createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, name.trim(), Number(totalMinutes) || 0, Number(perTaskMinutes) || 0, req.user.uid, order, Date.now()],
+    );
+    res.json({ id, name: name.trim(), totalMinutes: Number(totalMinutes) || 0, perTaskMinutes: Number(perTaskMinutes) || 0, ownerId: req.user.uid, order });
+  }));
+
+  app.put("/api/blocks/:id", authMiddleware, ah(async (req, res) => {
+    const existing = await db.get("SELECT * FROM blocks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    if (!existing) return res.status(404).json({ error: "Bloco não encontrado" });
+    const { name, totalMinutes, perTaskMinutes, order } = req.body;
+    await db.run(
+      `UPDATE blocks SET name = ?, totalMinutes = ?, perTaskMinutes = ?, "order" = ? WHERE id = ? AND ownerId = ?`,
+      [
+        name?.trim() || existing.name,
+        totalMinutes === undefined ? existing.totalMinutes : Number(totalMinutes) || 0,
+        perTaskMinutes === undefined ? existing.perTaskMinutes : Number(perTaskMinutes) || 0,
+        order === undefined ? existing.order : order,
+        req.params.id,
+        req.user.uid,
+      ],
+    );
+    res.json({ success: true });
+  }));
+
+  app.delete("/api/blocks/:id", authMiddleware, ah(async (req, res) => {
+    // Como nas áreas: as tarefas não são apagadas com o bloco, só deixam de lhe
+    // pertencer. Apagar um bloco nunca pode perder trabalho.
+    await db.run("UPDATE tasks SET blockId = NULL WHERE blockId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    await db.run("DELETE FROM blocks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
 

@@ -1,8 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronDown, ChevronRight, Pencil, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2 } from "lucide-react";
-import { Area, Contact, List, Section, Task } from "@/src/types";
-import { subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToContacts, subscribeToSubtasks, updateTask } from "@/src/lib/api";
+import { Check, ChevronDown, ChevronRight, Clock, Pencil, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2, Settings2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
+import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/src/components/ui/dropdown-menu";
+import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
+import { Area, Block, Contact, List, Section, Task } from "@/src/types";
+import { subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToSubtasks, updateTask } from "@/src/lib/api";
 import { classifyDue, dayBucket, todayStart, tomorrowStart } from "@/src/lib/planning";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
 import { useEncryption } from "@/src/lib/encryption-provider";
@@ -46,7 +51,7 @@ interface Group {
 }
 
 /** Os campos de data que este ecrã escreve, para os poder repor tal e qual. */
-type DateFields = Pick<Task, "dueDate" | "planned" | "plannedFor" | "plannedAt">;
+type DateFields = Pick<Task, "dueDate" | "planned" | "plannedFor" | "plannedAt" | "blockId">;
 
 const noonOf = (dayStart: number): number => dayStart + 12 * 60 * 60 * 1000;
 
@@ -63,6 +68,7 @@ export const PlanDayView: React.FC = () => {
   const [sections, setSections] = useState<Section[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [blocks, setBlocks] = useState<Block[]>([]);
   const [openState, setOpenState] = useState<Record<string, boolean>>({});
   const [justAdded, setJustAdded] = useState<Set<string>>(() => new Set());
   // Guarda o id e não a tarefa: com o objecto congelado em estado, o modal
@@ -86,6 +92,7 @@ export const PlanDayView: React.FC = () => {
       subscribeToAllSections(setSections),
       subscribeToAreas(setAreas),
       subscribeToContacts(setContacts),
+      subscribeToBlocks(setBlocks),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -112,19 +119,20 @@ export const PlanDayView: React.FC = () => {
     updateTask(id, p).catch((err) => console.error("Falhou o planeamento", err));
   };
 
-  const addToPlan = (task: Task) => {
+  const addToPlan = (task: Task, blockId: string | null = null) => {
     beforeAdd.current.set(task.id, {
       dueDate: task.dueDate ?? null,
       planned: task.planned ?? null,
       plannedFor: task.plannedFor ?? null,
       plannedAt: task.plannedAt ?? null,
+      blockId: task.blockId ?? null,
     });
     // Uma tarefa que já tinha data nesse dia mantém a hora que tinha; só passa
     // a estar comprometida.
     const due = task.dueDate != null && Math.floor((task.dueDate - dayStart) / 86_400_000) === 0
       ? task.dueDate
       : noonOf(dayStart);
-    patch(task.id, classifyDue(due, "planning"));
+    patch(task.id, { ...classifyDue(due, "planning"), blockId });
 
     setJustAdded((prev) => new Set(prev).add(task.id));
     window.setTimeout(() => setJustAdded((prev) => {
@@ -140,7 +148,7 @@ export const PlanDayView: React.FC = () => {
   const removeFromPlan = (task: Task) => {
     const previous = beforeAdd.current.get(task.id);
     beforeAdd.current.delete(task.id);
-    patch(task.id, previous ?? classifyDue(null, "planning"));
+    patch(task.id, previous ?? { ...classifyDue(null, "planning"), blockId: null });
   };
 
   const plan = useMemo(
@@ -187,23 +195,24 @@ export const PlanDayView: React.FC = () => {
     return out;
   }, [tasks, lists, sections, plan]);
 
-  /** O plano agrupado pela secção de origem, na mesma ordem das candidatas. */
-  const planGroups = useMemo(() => {
-    const rank = new Map(groups.map((g, i) => [g.id, i]));
-    const byKey = new Map<string, { label: string; tasks: Task[]; rank: number }>();
-    for (const task of plan) {
-      const section = sections.find((s) => s.id === task.sectionId);
-      const list = lists.find((l) => l.id === task.listId);
-      const key = section ? `sec:${section.id}` : `list:${task.listId}`;
-      const label = section?.name ?? list?.name ?? "Entrada";
-      const entry = byKey.get(key);
-      if (entry) entry.tasks.push(task);
-      else byKey.set(key, { label, tasks: [task], rank: rank.get(key) ?? 999 });
-    }
-    return [...byKey.values()]
-      .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label))
-      .map((g) => ({ ...g, tasks: g.tasks.sort(byPriority) }));
-  }, [plan, sections, lists, groups]);
+  /**
+   * O plano arrumado pelos blocos da agenda. Os blocos existem todos, mesmo
+   * vazios — são zonas onde se larga, e uma zona que só aparece depois de ter
+   * conteúdo não serve para lá pôr o primeiro.
+   */
+  const planByBlock = useMemo(() => {
+    const out = blocks.map((block) => ({
+      block,
+      tasks: plan.filter((t) => t.blockId === block.id).sort(byPriority),
+    }));
+    const loose = plan.filter((t) => !t.blockId || !blocks.some((b) => b.id === t.blockId));
+    return { blocks: out, loose: loose.sort(byPriority) };
+  }, [plan, blocks]);
+
+  const tasksByBlock = useMemo(
+    () => new Map(planByBlock.blocks.map(({ block, tasks: inBlock }) => [block.id, inBlock])),
+    [planByBlock],
+  );
 
   /** Quantas do plano em cada área da roda. Sem área conta como um grupo. */
   const areaTally = useMemo(() => {
@@ -213,6 +222,32 @@ export const PlanDayView: React.FC = () => {
       .map(([id, count]) => ({ id, count, area: areas.find((a) => a.id === id) }))
       .sort((a, b) => b.count - a.count || (a.area?.name ?? "").localeCompare(b.area?.name ?? ""));
   }, [plan, areas]);
+
+  /**
+   * Arrastar. Os ids das zonas dizem o que cada uma é: `block:<id>` é um bloco,
+   * `block:none` a zona sem bloco, `cand:<id>` um grupo de candidatas. Largar
+   * numa candidata tira do plano, que é o gesto inverso e sai de graça.
+   */
+  const handleDragEnd = (result: DropResult) => {
+    const { destination, draggableId } = result;
+    if (!destination) return;
+    const task = tasks.find((t) => t.id === draggableId);
+    if (!task) return;
+
+    if (destination.droppableId.startsWith("block:")) {
+      const id = destination.droppableId.slice("block:".length);
+      const blockId = id === "none" ? null : id;
+      // Já no plano: é só mudar de bloco, sem mexer na data nem reiniciar a
+      // memória do "tirar do plano".
+      if (dayBucket(task, dayStart) === "plan") patch(task.id, { blockId });
+      else addToPlan(task, blockId);
+      return;
+    }
+
+    if (destination.droppableId.startsWith("cand:") && dayBucket(task, dayStart) === "plan") {
+      removeFromPlan(task);
+    }
+  };
 
   const isOpen = (g: Group) => openState[g.id] ?? g.openByDefault;
   const toggleGroup = (g: Group) => setOpenState((prev) => ({ ...prev, [g.id]: !isOpen(g) }));
@@ -287,6 +322,13 @@ export const PlanDayView: React.FC = () => {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto scroll-quiet">
+        {/* Sensor próprio: 12px de tolerância em vez dos 5px da biblioteca, ou
+            um clique com a mão menos firme vira arrasto — ver dnd-mouse-sensor. */}
+        <DragDropContext
+          onDragEnd={handleDragEnd}
+          enableDefaultSensors={false}
+          sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
+        >
         <div className="mx-auto flex w-full max-w-[86rem] flex-col gap-6 p-4 md:flex-row md:gap-8 md:p-8">
           <section className={cn("min-w-0 flex-1", pane === "plano" && "hidden md:block")} aria-label="Candidatas">
             <div className="ui-eyebrow mb-3">Candidatas</div>
@@ -314,21 +356,29 @@ export const PlanDayView: React.FC = () => {
                         </span>
                       </button>
                       {open && (
-                        <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
-                          {group.tasks.map((task) => {
+                        <Droppable droppableId={`cand:${group.id}`} type="task" direction="vertical">
+                          {(dropProvided) => (
+                        <div ref={dropProvided.innerRef} {...dropProvided.droppableProps} className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+                          {group.tasks.map((task, index) => {
                             const area = areaOf(task);
                             const assignee = assigneeOf(task);
                             const subs = subtasksByParent.get(task.id) ?? [];
                             return (
                               // Um <button> não pode conter outro, e aqui há
-                              // duas acções — acrescentar e editar. Daí o
-                              // cartão ser uma caixa com dois botões irmãos.
+                              // três acções — arrastar, acrescentar e editar.
+                              // Daí o cartão ser uma caixa com botões irmãos.
+                              <Draggable key={task.id} draggableId={task.id} index={index}>
+                                {(dragProvided, dragSnapshot) => (
                               <div
-                                key={task.id}
+                                ref={dragProvided.innerRef}
+                                {...dragProvided.draggableProps}
+                                {...dragProvided.dragHandleProps}
+                                style={dragProvided.draggableProps.style as React.CSSProperties}
                                 className={cn(
-                                  "group relative flex items-start rounded-xl border bg-white shadow-sm transition-all",
-                                  "hover:-translate-y-px hover:shadow-md dark:bg-slate-900",
+                                  "group relative flex items-start rounded-xl border bg-white shadow-sm transition-shadow",
+                                  "hover:shadow-md dark:bg-slate-900",
                                   priorityBorder(task.priority),
+                                  dragSnapshot.isDragging && "rotate-1 shadow-xl",
                                 )}
                               >
                                 <button
@@ -367,14 +417,12 @@ export const PlanDayView: React.FC = () => {
                                 </button>
 
                                 <div className="flex shrink-0 flex-col items-center gap-1 p-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => addToPlan(task)}
-                                    aria-label={`Acrescentar "${task.title}" ao plano`}
-                                    className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-400 transition-colors group-hover:bg-blue-600 group-hover:text-white dark:bg-slate-800 dark:text-slate-500 dark:group-hover:bg-blue-500"
-                                  >
-                                    <Plus size={15} />
-                                  </button>
+                                  {/* Arrastar é o gesto principal no
+                                      computador. Este menu é o caminho para
+                                      telemóvel — onde as duas metades vivem em
+                                      separadores e não há como arrastar entre
+                                      elas — e para teclado. */}
+                                  <AddButton task={task} blocks={blocks} tasksByBlock={tasksByBlock} onAdd={addToPlan} />
                                   <button
                                     type="button"
                                     onClick={() => setEditingId(task.id)}
@@ -385,9 +433,14 @@ export const PlanDayView: React.FC = () => {
                                   </button>
                                 </div>
                               </div>
+                                )}
+                              </Draggable>
                             );
                           })}
+                          {dropProvided.placeholder}
                         </div>
+                          )}
+                        </Droppable>
                       )}
                     </div>
                   );
@@ -435,63 +488,44 @@ export const PlanDayView: React.FC = () => {
                   </div>
                 )}
 
-                <div className="mt-4">
-                  {plan.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">
-                      Ainda sem nada.<br />
-                      <span className="text-xs">Escolhe das candidatas.</span>
-                    </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {planGroups.map((group) => (
-                        // A chaveta à direita: uma linha vertical a abraçar o
-                        // grupo e um bico a meio a apontar ao nome. Feita em
-                        // CSS e não em SVG porque tem de esticar com o número
-                        // de tarefas, que muda a cada clique.
-                        <div key={group.label} className="flex items-stretch gap-2">
-                          <ul className="min-w-0 flex-1 space-y-1.5">
-                            {group.tasks.map((task) => (
-                              <li
-                                key={task.id}
-                                className={cn(
-                                  "group flex items-start gap-2.5 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 transition-colors dark:border-slate-800 dark:bg-slate-800/40",
-                                  task.status === "done" && "opacity-60",
-                                  justAdded.has(task.id) && "animate-plan-land",
-                                )}
-                              >
-                                <span className={cn("mt-1 h-3 w-3 shrink-0 rounded-full border-2", priorityBorder(task.priority))} />
-                                <span className="min-w-0 flex-1">
-                                  <span className={cn("block break-words text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
-                                    {task.title}
-                                  </span>
-                                  <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap className="mt-0.5" />
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => removeFromPlan(task)}
-                                  title="Tirar do plano"
-                                  aria-label={`Tirar "${task.title}" do plano`}
-                                  className="mt-0.5 shrink-0 rounded p-1 text-slate-300 transition-colors hover:text-red-600 md:opacity-0 md:focus-visible:opacity-100 md:group-hover:opacity-100 dark:text-slate-600 dark:hover:text-red-400"
-                                >
-                                  <X size={14} />
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
+                <div className="mt-4 space-y-2.5">
+                  {blocks.length === 0 && (
+                    <Link
+                      to="/blocos"
+                      className="flex items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                    >
+                      <Clock size={15} className="shrink-0" />
+                      Ainda não tens blocos. Cria-os para arrumar o dia por pedaços de tempo.
+                    </Link>
+                  )}
 
-                          <div className="relative flex w-[5.5rem] shrink-0 items-center pl-2.5" aria-hidden="true">
-                            <span className="absolute left-0 top-2 bottom-2 w-px rounded-full bg-slate-300 dark:bg-slate-600" />
-                            <span className="absolute left-0 top-1/2 h-px w-2 bg-slate-300 dark:bg-slate-600" />
-                            <span className="text-2xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                              <span className="block break-words leading-tight">{group.label}</span>
-                              <span className="mt-0.5 block font-mono normal-case tracking-normal text-slate-400 dark:text-slate-500">
-                                {group.tasks.length}
-                              </span>
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                  {planByBlock.blocks.map(({ block, tasks: inBlock }) => (
+                    <BlockZone
+                      key={block.id}
+                      droppableId={`block:${block.id}`}
+                      title={block.name}
+                      load={blockLoad(block, inBlock)}
+                      tasks={inBlock}
+                      subtasksByParent={subtasksByParent}
+                      justAdded={justAdded}
+                      onRemove={removeFromPlan}
+                    />
+                  ))}
+
+                  {/* A zona sem bloco existe sempre que há blocos: é onde uma
+                      tarefa espera enquanto ainda não se sabe em que pedaço do
+                      dia cabe. Sem ela, acrescentar ao plano obrigava a decidir
+                      duas coisas ao mesmo tempo. */}
+                  {(blocks.length > 0 || planByBlock.loose.length > 0) && (
+                    <BlockZone
+                      droppableId="block:none"
+                      title="Sem bloco"
+                      load={null}
+                      tasks={planByBlock.loose}
+                      subtasksByParent={subtasksByParent}
+                      justAdded={justAdded}
+                      onRemove={removeFromPlan}
+                    />
                   )}
                 </div>
               </div>
@@ -505,11 +539,167 @@ export const PlanDayView: React.FC = () => {
             </div>
           </section>
         </div>
+        </DragDropContext>
       </div>
 
       {editingTask && (
         <TaskModal task={editingTask} contacts={contacts} isOpen onClose={() => setEditingId(null)} />
       )}
     </div>
+  );
+};
+
+/**
+ * Um bloco como zona onde se larga trabalho.
+ *
+ * A barra é o que diz o estado, e as palavras vêm a seguir para quem não a lê:
+ * a cor sozinha nunca carrega a informação. O excesso não é vermelho — um dia
+ * com trabalho a mais é uma informação, não uma falha, e é a mesma regra que
+ * rege a barra do plano do dia.
+ */
+const BlockZone: React.FC<{
+  droppableId: string;
+  title: string;
+  /** Nulo na zona sem bloco, que não tem capacidade nenhuma para medir. */
+  load: BlockLoad | null;
+  tasks: Task[];
+  subtasksByParent: Map<string, Task[]>;
+  justAdded: Set<string>;
+  onRemove: (task: Task) => void;
+}> = ({ droppableId, title, load, tasks, subtasksByParent, justAdded, onRemove }) => {
+  const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
+
+  return (
+    <Droppable droppableId={droppableId} type="task">
+      {(provided, snapshot) => (
+        <div
+          ref={provided.innerRef}
+          {...provided.droppableProps}
+          className={cn(
+            "rounded-xl border p-3 transition-colors",
+            tone.ring,
+            snapshot.isDraggingOver
+              ? "border-blue-400 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-950/30"
+              : "bg-slate-50/50 dark:bg-slate-800/30",
+          )}
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">{title}</span>
+            <span className={cn("shrink-0 text-2xs tabular-nums", tone.text)}>
+              {load ? formatLoad(load) : `${tasks.length} ${tasks.length === 1 ? "tarefa" : "tarefas"}`}
+            </span>
+          </div>
+
+          {load && (
+            <div className="mt-2 flex items-center gap-1.5">
+              <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-700">
+                <span className={cn("h-full rounded-full transition-all duration-300", tone.bar)} style={{ width: `${load.ratio * 100}%` }} />
+              </div>
+              {/* O excesso sai para fora da barra em vez de a repintar: a barra
+                  cheia continua a valer o tempo do bloco, e o que transborda
+                  lê-se como o que é — trabalho que não lá cabe. */}
+              {load.overMinutes > 0 && (
+                <span className={cn("h-1.5 w-6 shrink-0 rounded-full", BLOCK_FILL_CLASS.excesso.bar)} />
+              )}
+              <span className={cn("shrink-0 text-2xs", tone.text)}>{FILL_LABEL[load.fill]}</span>
+            </div>
+          )}
+
+          <ul className="mt-2.5 space-y-1.5 empty:mt-0">
+            {tasks.map((task, index) => (
+              <Draggable key={task.id} draggableId={task.id} index={index}>
+                {(dragProvided, dragSnapshot) => (
+                  <li
+                    ref={dragProvided.innerRef}
+                    {...dragProvided.draggableProps}
+                    {...dragProvided.dragHandleProps}
+                    style={dragProvided.draggableProps.style as React.CSSProperties}
+                    className={cn(
+                      "group flex items-start gap-2.5 rounded-lg border border-slate-100 bg-white px-2.5 py-2 transition-shadow dark:border-slate-800 dark:bg-slate-900",
+                      task.status === "done" && "opacity-60",
+                      justAdded.has(task.id) && "animate-plan-land",
+                      dragSnapshot.isDragging && "rotate-1 shadow-lg",
+                    )}
+                  >
+                    <span className={cn("mt-1 h-3 w-3 shrink-0 rounded-full border-2", priorityBorder(task.priority))} />
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block break-words text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
+                        {task.title}
+                      </span>
+                      <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap className="mt-0.5" />
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRemove(task)}
+                      title="Tirar do plano"
+                      aria-label={`Tirar "${task.title}" do plano`}
+                      className="mt-0.5 shrink-0 rounded p-1 text-slate-300 transition-colors hover:text-red-600 md:opacity-0 md:focus-visible:opacity-100 md:group-hover:opacity-100 dark:text-slate-600 dark:hover:text-red-400"
+                    >
+                      <X size={14} />
+                    </button>
+                  </li>
+                )}
+              </Draggable>
+            ))}
+            {provided.placeholder}
+          </ul>
+
+          {tasks.length === 0 && !snapshot.isDraggingOver && (
+            <p className="mt-2 text-2xs text-slate-400 dark:text-slate-500">Larga aqui uma tarefa.</p>
+          )}
+        </div>
+      )}
+    </Droppable>
+  );
+};
+
+/**
+ * O "+" do cartão. Com blocos configurados abre a lista deles; sem blocos
+ * acrescenta ao plano e pronto, porque não há escolha nenhuma a oferecer.
+ */
+const AddButton: React.FC<{
+  task: Task;
+  blocks: Block[];
+  /** As tarefas já arrumadas em cada bloco, para o menu dizer quanto lá cabe. */
+  tasksByBlock: Map<string, Task[]>;
+  onAdd: (task: Task, blockId: string | null) => void;
+}> = ({ task, blocks, tasksByBlock, onAdd }) => {
+  const trigger = (
+    <button
+      type="button"
+      aria-label={`Acrescentar "${task.title}" ao plano`}
+      title={blocks.length > 0 ? "Acrescentar a um bloco" : "Acrescentar ao plano"}
+      className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-400 transition-colors group-hover:bg-blue-600 group-hover:text-white dark:bg-slate-800 dark:text-slate-500 dark:group-hover:bg-blue-500"
+    >
+      <Plus size={15} />
+    </button>
+  );
+
+  if (blocks.length === 0) {
+    return React.cloneElement(trigger, { onClick: () => onAdd(task, null) });
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {blocks.map((block) => {
+          const load = blockLoad(block, tasksByBlock.get(block.id) ?? []);
+          return (
+            <DropdownMenuItem key={block.id} onClick={() => onAdd(task, block.id)}>
+              <div className="flex w-full items-center justify-between gap-3">
+                <span className="truncate">{block.name}</span>
+                <span className={cn("shrink-0 text-2xs tabular-nums", BLOCK_FILL_CLASS[load.fill].text)}>
+                  {load.count}/{load.capacity || "—"}
+                </span>
+              </div>
+            </DropdownMenuItem>
+          );
+        })}
+        <DropdownMenuItem onClick={() => onAdd(task, null)}>
+          <span className="text-slate-500 dark:text-slate-400">Sem bloco</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Inbox, Sun, Search, Plus, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes } from "lucide-react";
+import { Inbox, Sun, Search, Plus, Clock, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
@@ -169,6 +169,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     { name: "Diretório", path: "/contacts", icon: BookUser },
     { name: "Etiquetas", path: "/labels", icon: Tags },
     { name: "Áreas", path: "/areas", icon: Shapes },
+    { name: "Blocos", path: "/blocos", icon: Clock },
   ];
   const navItems = [...navDaily, ...navReference];
 

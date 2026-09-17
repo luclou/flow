@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.24.0",
+    date: "2026-09-17",
+    entries: [
+      {
+        kind: "novo",
+        title: "Blocos: o dia dividido pelos pedaços da tua agenda",
+        body: "Há uma entrada nova na barra lateral, ao lado das Áreas. Cada bloco tem um nome, quanto tempo tem ao todo e quanto se conta por cada tarefa que lá entra — e a página diz-te logo quantas tarefas cabem. Criar um bloco por cada pedaço que reservas na agenda: manhã, tarde, fim do dia.",
+      },
+      {
+        kind: "novo",
+        title: "No planeamento, as tarefas vão para blocos",
+        body: "Do lado direito do \"Planear o dia\" estão os teus blocos em vez das secções. Arrasta uma tarefa para um bloco, ou usa o \"+\" do cartão para escolher da lista — que é o caminho no telemóvel, onde as duas metades vivem em separadores. Quem não souber ainda em que bloco cabe fica em \"Sem bloco\" e continua a contar para o plano.",
+      },
+      {
+        kind: "novo",
+        title: "Cada bloco diz se tem folga, se está cheio ou a abarrotar",
+        body: "Uma barra por bloco, com a conta feita a partir do que configuraste. Cheio é quando já não cabe mais uma tarefa, e não só quando os minutos batem certo: um bloco de 90 minutos com tarefas de 45 está cheio com duas. O excesso sai para fora da barra, em âmbar e não em vermelho — um dia com trabalho a mais é uma informação, não uma falha. A palavra vem sempre ao lado da cor.",
+      },
+      {
+        kind: "novo",
+        title: "O Hoje passa a mostrar o dia pelos blocos",
+        body: "Terminado o planeamento, cada bloco aparece com as suas tarefas dentro e com a mesma barra — agora também a dizer quanto já está feito. Podes concluir com um clique e editar pelo lápis. Numa tarefa com subtarefas, o clique fecha a primeira subtarefa por fazer e não a tarefa toda: numa tarefa grande, o que se planeia para o dia é o próximo passo dela.",
+      },
+    ],
+  },
+  {
     version: "1.23.0",
     date: "2026-09-17",
     entries: [

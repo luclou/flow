@@ -95,6 +95,8 @@ export interface Task {
    * foi escolhido no ecrã de planeamento; tudo o resto é extra.
    */
   planned?: boolean | null;
+  /** Em que bloco da agenda a tarefa foi arrumada, no planeamento do dia. */
+  blockId?: string | null;
   /** O dia a que a tarefa foi atribuída, à meia-noite. */
   plannedFor?: number | null;
   plannedAt?: number | null;
@@ -109,6 +111,26 @@ export const RESPONSIBILITY_RINGS: { value: Responsibility; name: string }[] = [
   { value: 2, name: "Delego" },
   { value: 3, name: "Acompanho" },
 ];
+
+/**
+ * Um bloco da agenda: um pedaço de tempo do dia com um nome ("Manhã", "Tarde").
+ *
+ * `perTaskMinutes` é o custo que se conta por cada tarefa arrumada no bloco —
+ * uma estimativa grosseira de propósito. A alternativa era estimar tarefa a
+ * tarefa, que é trabalho a mais no momento do planeamento e mais errado na
+ * mesma; o que interessa é saber se o bloco já vai cheio.
+ */
+export interface Block {
+  id: string;
+  name: string;
+  /** Quanto tempo o bloco tem ao todo. */
+  totalMinutes: number;
+  /** O que se conta por cada tarefa que lá entra. */
+  perTaskMinutes: number;
+  ownerId: string;
+  order: number;
+  createdAt: number;
+}
 
 /** A slice of the wheel: an area of work, ordered by `order`. */
 export interface Area {
