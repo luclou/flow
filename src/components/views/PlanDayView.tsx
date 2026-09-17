@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronDown, ChevronRight, Clock, Pencil, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2, Settings2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Clock, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
@@ -381,11 +381,21 @@ export const PlanDayView: React.FC = () => {
                                   dragSnapshot.isDragging && "rotate-1 shadow-xl",
                                 )}
                               >
-                                <button
-                                  type="button"
-                                  onClick={() => addToPlan(task)}
-                                  title="Acrescentar ao plano"
-                                  className="flex min-w-0 flex-1 items-start gap-3 p-3 pr-1 text-left"
+                                {/* Um div e não um <button>: o
+                                    @hello-pangea/dnd recusa-se a iniciar um
+                                    arrasto quando o mousedown cai dentro de um
+                                    elemento interactivo, e com a face do cartão
+                                    a ser botão o arrasto só pegava nas frestas
+                                    entre os controlos. Agora a face é a alça, e
+                                    o clique — que o limiar de 12px distingue do
+                                    arrasto — abre a tarefa. */}
+                                <div
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => setEditingId(task.id)}
+                                  onKeyDown={(e) => { if (e.key === "Enter") setEditingId(task.id); }}
+                                  title="Abrir a tarefa"
+                                  className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 p-3 pr-1 text-left"
                                 >
                                   <span className="min-w-0 flex-1">
                                     <span className="block break-words text-sm text-slate-800 dark:text-slate-200">{task.title}</span>
@@ -414,7 +424,7 @@ export const PlanDayView: React.FC = () => {
                                       </span>
                                     )}
                                   </span>
-                                </button>
+                                </div>
 
                                 <div className="flex shrink-0 flex-col items-center gap-1 p-2">
                                   {/* Arrastar é o gesto principal no
@@ -423,14 +433,6 @@ export const PlanDayView: React.FC = () => {
                                       separadores e não há como arrastar entre
                                       elas — e para teclado. */}
                                   <AddButton task={task} blocks={blocks} tasksByBlock={tasksByBlock} onAdd={addToPlan} />
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingId(task.id)}
-                                    aria-label={`Editar "${task.title}"`}
-                                    className="ui-hover-reveal flex h-7 w-7 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
-                                  >
-                                    <Pencil size={13} />
-                                  </button>
                                 </div>
                               </div>
                                 )}
@@ -509,6 +511,7 @@ export const PlanDayView: React.FC = () => {
                       subtasksByParent={subtasksByParent}
                       justAdded={justAdded}
                       onRemove={removeFromPlan}
+                      onOpen={(t) => setEditingId(t.id)}
                     />
                   ))}
 
@@ -525,6 +528,7 @@ export const PlanDayView: React.FC = () => {
                       subtasksByParent={subtasksByParent}
                       justAdded={justAdded}
                       onRemove={removeFromPlan}
+                      onOpen={(t) => setEditingId(t.id)}
                     />
                   )}
                 </div>
@@ -566,7 +570,8 @@ const BlockZone: React.FC<{
   subtasksByParent: Map<string, Task[]>;
   justAdded: Set<string>;
   onRemove: (task: Task) => void;
-}> = ({ droppableId, title, load, tasks, subtasksByParent, justAdded, onRemove }) => {
+  onOpen: (task: Task) => void;
+}> = ({ droppableId, title, load, tasks, subtasksByParent, justAdded, onRemove, onOpen }) => {
   const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
 
   return (
@@ -622,7 +627,14 @@ const BlockZone: React.FC<{
                     )}
                   >
                     <span className={cn("mt-1 h-3 w-3 shrink-0 rounded-full border-2", priorityBorder(task.priority))} />
-                    <span className="min-w-0 flex-1">
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onOpen(task)}
+                      onKeyDown={(e) => { if (e.key === "Enter") onOpen(task); }}
+                      title="Abrir a tarefa"
+                      className="min-w-0 flex-1 cursor-pointer"
+                    >
                       <span className={cn("block break-words text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
                         {task.title}
                       </span>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
+import { pt } from "date-fns/locale";
 import { Compass, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight, LockOpen } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
@@ -96,6 +97,18 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const subtasksByParent = useMemo(() => groupByParent(displaySubtasks), [displaySubtasks]);
   const heldDone = useCompletionGrace(displayTasks);
   const editingBlockTask = editingBlockTaskId ? displayTasks.find(t => t.id === editingBlockTaskId) ?? null : null;
+
+  /** Quantas do plano de hoje em cada área da roda — a mesma leitura do
+   *  planeamento, agora também durante o dia. */
+  const areaTally = useMemo(() => {
+    if (filter !== "today") return [];
+    const planned = displayTasks.filter(t => dayBucket(t, todayStart()) === "plan");
+    const counts = new Map<string, number>();
+    for (const t of planned) counts.set(t.areaId ?? "", (counts.get(t.areaId ?? "") ?? 0) + 1);
+    return [...counts.entries()]
+      .map(([id, count]) => ({ id, count, area: areas.find(a => a.id === id) }))
+      .sort((a, b) => b.count - a.count || (a.area?.name ?? "").localeCompare(b.area?.name ?? ""));
+  }, [displayTasks, areas, filter]);
 
   // Sort and Filter state
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
@@ -445,8 +458,16 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
 
   return (
     <div className="max-w-3xl mx-auto py-6 md:py-12 px-4 md:px-6 lg:px-8">
-      {/* The title lives in the top bar; repeating it here put the same words
-          twice on screen, inches apart. */}
+      {/* No Hoje, o título é a data por extenso — a única coisa que a barra de
+          topo não diz, e a que enquadra tudo o que está por baixo. Nas outras
+          vistas o nome já está na barra e repeti-lo punha as mesmas palavras
+          duas vezes no ecrã, a centímetros uma da outra. */}
+      {filter === "today" && (
+        <h1 className="mb-5 text-2xl font-semibold tracking-tight text-slate-900 first-letter:uppercase dark:text-slate-50">
+          {format(Date.now(), "EEEE, d 'de' MMMM", { locale: pt })}
+        </h1>
+      )}
+
       <div className="flex items-center mb-6">
         <div className="flex items-center gap-2">
           {!!currentList?.encrypted && (
@@ -572,6 +593,22 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       {/* O resultado do dia em grande, antes das tarefas. */}
       {filter === "today" && hasLoaded && (
         <>
+          {/* A contagem por área acima da barra: diz de que é feito o dia antes
+              de dizer quanto dele já foi. */}
+          {areaTally.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 px-1">
+              {areaTally.map(({ id, count, area }) => (
+                <span key={id || "sem-area"} className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <span
+                    className={cn("h-2 w-2 shrink-0 rounded-full", !area && "border border-dashed border-slate-300 dark:border-slate-600")}
+                    style={area ? { backgroundColor: area.color } : undefined}
+                  />
+                  {area?.name ?? "Sem área"}
+                  <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">{count}</span>
+                </span>
+              ))}
+            </div>
+          )}
           <DayProgressPanel
             progress={todayProgress}
             action={<PlanDayLink />}

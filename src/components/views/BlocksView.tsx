@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock, Compass, Plus, Trash2, Pencil, X } from "lucide-react";
+import { Clock, Compass, Info, Plus, Trash2, Pencil } from "lucide-react";
 import { Block, Task } from "@/src/types";
 import { subscribeToBlocks, createBlock, updateBlock, deleteBlock, subscribeToTasks } from "@/src/lib/api";
 import { blockCapacity } from "@/src/lib/blocks";
@@ -31,9 +31,10 @@ interface Draft {
   name: string;
   totalMinutes: number;
   perTaskMinutes: number;
+  instructions: string;
 }
 
-const EMPTY: Draft = { name: "", totalMinutes: 90, perTaskMinutes: 15 };
+const EMPTY: Draft = { name: "", totalMinutes: 90, perTaskMinutes: 15, instructions: "" };
 
 export const BlocksView = () => {
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -67,7 +68,7 @@ export const BlocksView = () => {
 
   const startEdit = (block: Block) => {
     setEditingId(block.id);
-    setDraft({ name: block.name, totalMinutes: block.totalMinutes, perTaskMinutes: block.perTaskMinutes });
+    setDraft({ name: block.name, totalMinutes: block.totalMinutes, perTaskMinutes: block.perTaskMinutes, instructions: block.instructions ?? "" });
     setIsAdding(true);
   };
 
@@ -109,6 +110,23 @@ export const BlocksView = () => {
             hint="o que se conta por cada uma"
             value={draft.perTaskMinutes}
             onChange={(v) => setDraft((d) => ({ ...d, perTaskMinutes: v }))}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="bloco-instr" className="ui-eyebrow mb-1.5 flex items-baseline gap-1.5">
+            Instruções
+            <span className="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">
+              como executar este bloco
+            </span>
+          </label>
+          <textarea
+            id="bloco-instr"
+            rows={3}
+            value={draft.instructions}
+            onChange={(e) => setDraft((d) => ({ ...d, instructions: e.target.value }))}
+            placeholder="Ex: telefone em silêncio, email fechado. Uma tarefa de cada vez."
+            className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:focus:border-slate-500"
           />
         </div>
 
@@ -177,6 +195,12 @@ export const BlocksView = () => {
                       <>
                         <span className="text-slate-300 dark:text-slate-600">·</span>
                         <span>cabem {capacity}</span>
+                      </>
+                    )}
+                    {block.instructions?.trim() && (
+                      <>
+                        <span className="text-slate-300 dark:text-slate-600">·</span>
+                        <span className="flex items-center gap-1"><Info size={11} /> com instruções</span>
                       </>
                     )}
                     {used > 0 && (

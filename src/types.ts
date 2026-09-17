@@ -127,6 +127,8 @@ export interface Block {
   totalMinutes: number;
   /** O que se conta por cada tarefa que lá entra. */
   perTaskMinutes: number;
+  /** Texto livre sobre como executar o bloco, à mão no plano do dia. */
+  instructions?: string | null;
   ownerId: string;
   order: number;
   createdAt: number;

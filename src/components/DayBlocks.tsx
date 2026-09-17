@@ -1,5 +1,5 @@
-import React from "react";
-import { Pencil } from "lucide-react";
+import React, { useState } from "react";
+import { ChevronDown, ChevronRight, Info } from "lucide-react";
 import { Block, Task } from "@/src/types";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad } from "@/src/lib/blocks";
 import { nextPendingSubtask } from "@/src/components/SubtaskList";
@@ -36,6 +36,13 @@ export const targetOfClick = (task: Task, subtasks: Task[]): Task =>
   nextPendingSubtask(subtasks) ?? task;
 
 export const DayBlocks: React.FC<DayBlocksProps> = ({ blocks, tasks, subtasksByParent, onToggle, onEdit }) => {
+  // Só o que o utilizador abriu ou fechou à mão fica guardado; o resto segue a
+  // regra — o primeiro bloco aberto, os outros fechados. O dia começa no
+  // primeiro bloco, e ver os cinco ao mesmo tempo é ver trabalho que ainda não
+  // é para agora.
+  const [openState, setOpenState] = useState<Record<string, boolean>>({});
+  const [showInstructions, setShowInstructions] = useState<Record<string, boolean>>({});
+
   const zones = [
     ...blocks.map((block) => ({ block, tasks: tasks.filter((t) => t.blockId === block.id) })),
     { block: null, tasks: tasks.filter((t) => !t.blockId || !blocks.some((b) => b.id === t.blockId)) },
@@ -43,9 +50,12 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({ blocks, tasks, subtasksByP
 
   if (zones.length === 0) return null;
 
+  const keyOf = (block: Block | null) => block?.id ?? "sem-bloco";
+  const isOpen = (block: Block | null, index: number) => openState[keyOf(block)] ?? index === 0;
+
   return (
     <div className="mb-8 space-y-3">
-      {zones.map(({ block, tasks: inBlock }) => {
+      {zones.map(({ block, tasks: inBlock }, index) => {
         const load = block ? blockLoad(block, inBlock) : null;
         const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
         // `countsForPlan` e não "a tarefa está fechada": uma tarefa grande
@@ -53,21 +63,60 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({ blocks, tasks, subtasksByP
         // barra do dia — se aqui fosse outra, os dois números discordavam no
         // mesmo ecrã, que foi exactamente o que aconteceu no primeiro teste.
         const done = inBlock.filter((t) => countsForPlan(t, subtasksByParent.get(t.id) ?? [])).length;
+        const open = isOpen(block, index);
 
         return (
           <section
             key={block?.id ?? "sem-bloco"}
             className={cn("overflow-hidden rounded-2xl border bg-white dark:bg-slate-900", tone.ring)}
           >
-            <header className="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+            <header className={cn("px-4 py-3", open && "border-b border-slate-100 dark:border-slate-800")}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
-                  {block?.name ?? "Sem bloco"}
-                </h3>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenState((prev) => ({ ...prev, [keyOf(block)]: !open }))}
+                    aria-expanded={open}
+                    className="flex min-w-0 items-center gap-1.5 text-left"
+                  >
+                    {open
+                      ? <ChevronDown size={14} className="shrink-0 text-slate-400" />
+                      : <ChevronRight size={14} className="shrink-0 text-slate-400" />}
+                    <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">
+                      {block?.name ?? "Sem bloco"}
+                    </h3>
+                  </button>
+                  {/* O sinal das instruções fica encostado ao título, e não no
+                      corpo do bloco: é uma nota sobre como executar, para ler
+                      quando se entra no bloco, não conteúdo a ocupar espaço. */}
+                  {block?.instructions?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setShowInstructions((prev) => ({ ...prev, [block.id]: !prev[block.id] }))}
+                      aria-expanded={!!showInstructions[block.id]}
+                      aria-label={`Instruções de "${block.name}"`}
+                      title="Instruções"
+                      className={cn(
+                        "shrink-0 rounded-full p-0.5 transition-colors",
+                        showInstructions[block.id]
+                          ? "text-blue-600 dark:text-blue-400"
+                          : "text-slate-300 hover:text-slate-600 dark:text-slate-600 dark:hover:text-slate-300",
+                      )}
+                    >
+                      <Info size={14} />
+                    </button>
+                  )}
+                </div>
                 <span className={cn("text-2xs tabular-nums", tone.text)}>
                   {load ? formatLoad(load) : `${inBlock.length} ${inBlock.length === 1 ? "tarefa" : "tarefas"}`}
                 </span>
               </div>
+
+              {block?.instructions?.trim() && showInstructions[block.id] && (
+                <p className="mt-2 whitespace-pre-wrap rounded-lg bg-blue-50/70 px-3 py-2 text-xs text-slate-600 dark:bg-blue-950/30 dark:text-slate-300">
+                  {block.instructions}
+                </p>
+              )}
 
               {load && (
                 <div className="mt-2 flex items-center gap-1.5">
@@ -95,6 +144,7 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({ blocks, tasks, subtasksByP
               )}
             </header>
 
+            {open && (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {inBlock.map((task) => {
                 const subs = subtasksByParent.get(task.id) ?? [];
@@ -102,7 +152,16 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({ blocks, tasks, subtasksByP
                 const isSubtask = target.id !== task.id;
                 const finished = target.status === "done";
                 return (
-                  <li key={task.id} className="group flex items-start gap-3 px-4 py-3">
+                  // Todo o rectângulo abre a tarefa. O círculo trava a
+                  // propagação por sua conta, senão concluir abria o modal.
+                  <li
+                    key={task.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onEdit(task)}
+                    onKeyDown={(e) => { if (e.key === "Enter") onEdit(task); }}
+                    className="group flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                  >
                     <TaskCheckbox
                       status={target.status}
                       priority={task.priority}
@@ -133,18 +192,11 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({ blocks, tasks, subtasksByP
                         </div>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onEdit(task)}
-                      aria-label={`Editar "${task.title}"`}
-                      className="ui-hover-reveal shrink-0 rounded p-1 text-slate-300 transition-colors hover:text-slate-700 dark:text-slate-600 dark:hover:text-slate-300"
-                    >
-                      <Pencil size={13} />
-                    </button>
                   </li>
                 );
               })}
             </ul>
+            )}
           </section>
         );
       })}

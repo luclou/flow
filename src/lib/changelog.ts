@@ -42,6 +42,42 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.25.0",
+    date: "2026-09-17",
+    entries: [
+      {
+        kind: "correção",
+        title: "Arrastar tarefas para os blocos funciona",
+        body: "Não pegava. A face do cartão era um botão, e a biblioteca de arrastar recusa-se a começar um arrasto a partir de um elemento clicável — só funcionava nas frestas entre os controlos. A face passou a ser a alça, e agora arrasta-se de qualquer ponto do cartão.",
+      },
+      {
+        kind: "novo",
+        title: "Instruções em cada bloco",
+        body: "Cada bloco pode ter um texto sobre como o executar — \"telefone em silêncio, email fechado\" — que fica guardado na configuração. No plano do dia aparece um sinal ao lado do nome do bloco: clica para ler, clica outra vez para fechar.",
+      },
+      {
+        kind: "novo",
+        title: "Os blocos abrem e fecham",
+        body: "No plano do dia, o primeiro bloco começa aberto e os outros fechados. O dia começa no primeiro, e ver os cinco ao mesmo tempo é ver trabalho que ainda não é para agora. Fica como o deixares.",
+      },
+      {
+        kind: "novo",
+        title: "Passado o dia, as tarefas largam os blocos",
+        body: "Um bloco é a arrumação de um dia. Uma tarefa que fique por fazer deixa de pertencer ao bloco onde estava, para não reaparecer no bloco da semana passada quando a voltares a planear. As que foram concluídas mantêm o bloco — é o registo de onde o trabalho foi feito.",
+      },
+      {
+        kind: "melhoria",
+        title: "O Hoje diz a data e de que é feito o dia",
+        body: "O título da página passa a ser a data por extenso, e acima da barra de progresso aparece a contagem das tarefas planeadas por área — de que é feito o dia, antes de dizer quanto dele já foi.",
+      },
+      {
+        kind: "melhoria",
+        title: "Clicar numa tarefa abre-a",
+        body: "No plano do dia e no planeamento, todo o rectângulo da tarefa abre a edição. O lápis desapareceu por já não ser preciso. O título só se edita no modal — não há mais edição no meio da lista.",
+      },
+    ],
+  },
+  {
     version: "1.24.0",
     date: "2026-09-17",
     entries: [

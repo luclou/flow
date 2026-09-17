@@ -9,6 +9,13 @@ import fs from "fs";
 
 const JWT_SECRET = process.env.JWT_SECRET || "super_secret_key_123";
 
+/**
+ * O último dia em que os blocos de cada utilizador foram libertados. Em memória
+ * de propósito: se o processo reiniciar, a varredura corre outra vez e não faz
+ * mal nenhum — é idempotente.
+ */
+const lastBlockSweep = new Map<string, number>();
+
 const DB_PATH = process.env.DB_PATH || "./database.sqlite";
 
 async function setupDatabase() {
@@ -153,11 +160,18 @@ async function setupDatabase() {
       name TEXT,
       totalMinutes INTEGER,
       perTaskMinutes INTEGER,
+      instructions TEXT,
       ownerId TEXT,
       "order" INTEGER,
       createdAt INTEGER
     );
   `);
+
+  const blockColumns = await db.all(`PRAGMA table_info(blocks)`);
+  if (blockColumns.length > 0 && !blockColumns.some((c: any) => c.name === "instructions")) {
+    await db.exec(`ALTER TABLE blocks ADD COLUMN instructions TEXT`);
+    console.log("migração: coluna blocks.instructions adicionada");
+  }
 
   if (!taskColumns.some((c: any) => c.name === "blockId")) {
     await db.exec(`ALTER TABLE tasks ADD COLUMN blockId TEXT`);
@@ -536,6 +550,23 @@ async function startServer() {
           )
         : await db.all("SELECT * FROM tasks WHERE ownerId = ? AND parentId IS NOT NULL", [req.user.uid]);
     } else if (listId === "today") {
+      // Um bloco é a arrumação de UM dia. Passado esse dia, uma tarefa que
+      // ficou por fazer deixa de pertencer ao bloco onde estava — senão, ao
+      // ser replaneada, reaparecia no bloco da semana passada como se a
+      // decisão ainda valesse. Corre à primeira leitura do Hoje de cada dia e
+      // não em cada poll: são 12 leituras por minuto e o UPDATE só tem
+      // trabalho para fazer uma vez.
+      const dayStartForSweep = Number(req.query.dayStart);
+      if (Number.isFinite(dayStartForSweep) && dayStartForSweep > 0 && lastBlockSweep.get(req.user.uid) !== dayStartForSweep) {
+        lastBlockSweep.set(req.user.uid, dayStartForSweep);
+        await db.run(
+          `UPDATE tasks SET blockId = NULL
+             WHERE ownerId = ? AND blockId IS NOT NULL AND status != 'done'
+               AND (plannedFor IS NOT NULL AND plannedFor < ? OR plannedFor IS NULL AND dueDate < ?)`,
+          [req.user.uid, dayStartForSweep, dayStartForSweep],
+        );
+      }
+
       // As concluídas de hoje têm de vir também, senão o progresso do plano
       // ("3/5") não tem numerador. O limite do dia chega do cliente, que é
       // quem conhece o fuso; sem ele, só as pendentes.
@@ -685,28 +716,29 @@ async function startServer() {
   }));
 
   app.post("/api/blocks", authMiddleware, ah(async (req, res) => {
-    const { name, totalMinutes, perTaskMinutes } = req.body;
+    const { name, totalMinutes, perTaskMinutes, instructions } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: "O bloco precisa de um nome." });
     const id = generateId();
     const last = await db.get(`SELECT MAX("order") as m FROM blocks WHERE ownerId = ?`, [req.user.uid]);
     const order = (last?.m ?? 0) + 1;
     await db.run(
-      `INSERT INTO blocks (id, name, totalMinutes, perTaskMinutes, ownerId, "order", createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, name.trim(), Number(totalMinutes) || 0, Number(perTaskMinutes) || 0, req.user.uid, order, Date.now()],
+      `INSERT INTO blocks (id, name, totalMinutes, perTaskMinutes, instructions, ownerId, "order", createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, name.trim(), Number(totalMinutes) || 0, Number(perTaskMinutes) || 0, instructions?.trim() || null, req.user.uid, order, Date.now()],
     );
-    res.json({ id, name: name.trim(), totalMinutes: Number(totalMinutes) || 0, perTaskMinutes: Number(perTaskMinutes) || 0, ownerId: req.user.uid, order });
+    res.json({ id, name: name.trim(), totalMinutes: Number(totalMinutes) || 0, perTaskMinutes: Number(perTaskMinutes) || 0, instructions: instructions?.trim() || null, ownerId: req.user.uid, order });
   }));
 
   app.put("/api/blocks/:id", authMiddleware, ah(async (req, res) => {
     const existing = await db.get("SELECT * FROM blocks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     if (!existing) return res.status(404).json({ error: "Bloco não encontrado" });
-    const { name, totalMinutes, perTaskMinutes, order } = req.body;
+    const { name, totalMinutes, perTaskMinutes, instructions, order } = req.body;
     await db.run(
-      `UPDATE blocks SET name = ?, totalMinutes = ?, perTaskMinutes = ?, "order" = ? WHERE id = ? AND ownerId = ?`,
+      `UPDATE blocks SET name = ?, totalMinutes = ?, perTaskMinutes = ?, instructions = ?, "order" = ? WHERE id = ? AND ownerId = ?`,
       [
         name?.trim() || existing.name,
         totalMinutes === undefined ? existing.totalMinutes : Number(totalMinutes) || 0,
         perTaskMinutes === undefined ? existing.perTaskMinutes : Number(perTaskMinutes) || 0,
+        instructions === undefined ? existing.instructions : (instructions?.trim() || null),
         order === undefined ? existing.order : order,
         req.params.id,
         req.user.uid,
