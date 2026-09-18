@@ -149,6 +149,28 @@ async function setupDatabase() {
   }
 
   /**
+   * Comentários de uma tarefa: o registo do que foi acontecendo enquanto ela
+   * esteve aberta. Separados da descrição de propósito — a descrição diz o que
+   * a tarefa é, os comentários dizem o que se passou, e misturar as duas coisas
+   * num campo só faz perder as duas.
+   *
+   * `body` é cifrado quando a tarefa vive num espaço cifrado, com a mesma chave
+   * do título: um comentário costuma dizer mais do que o nome da tarefa, e
+   * deixá-lo em claro esvaziava a cifra.
+   */
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY,
+      taskId TEXT,
+      body TEXT,
+      ownerId TEXT,
+      createdAt INTEGER,
+      updatedAt INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_comments_task ON comments(taskId);
+  `);
+
+  /**
    * Blocos: os pedaços em que o dia está dividido na agenda ("Manhã", "Tarde").
    * `totalMinutes` é quanto tempo o bloco tem, `perTaskMinutes` o que se conta
    * por cada tarefa que lá entra — é a multiplicação dos dois que diz se o
@@ -645,6 +667,12 @@ async function startServer() {
     // them orphaned: invisible everywhere (they are filtered out of the task
     // lists) but still counted in the database forever.
     await db.run("DELETE FROM tasks WHERE parentId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    // Os comentários da tarefa e os das suas subtarefas: pela mesma razão que
+    // as subtarefas acima, ficariam invisíveis mas eternos.
+    await db.run(
+      "DELETE FROM comments WHERE ownerId = ? AND (taskId = ? OR taskId IN (SELECT id FROM tasks WHERE parentId = ? AND ownerId = ?))",
+      [req.user.uid, req.params.id, req.params.id, req.user.uid],
+    );
     await db.run("DELETE FROM tasks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
@@ -707,6 +735,40 @@ async function startServer() {
     // removing an area never loses work.
     await db.run("UPDATE tasks SET areaId = NULL WHERE areaId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     await db.run("DELETE FROM areas WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.get("/api/comments", authMiddleware, ah(async (req, res) => {
+    const { taskId } = req.query;
+    const rows = taskId
+      ? await db.all("SELECT * FROM comments WHERE ownerId = ? AND taskId = ? ORDER BY createdAt ASC", [req.user.uid, taskId])
+      : await db.all("SELECT * FROM comments WHERE ownerId = ? ORDER BY createdAt ASC", [req.user.uid]);
+    res.json(rows);
+  }));
+
+  app.post("/api/comments", authMiddleware, ah(async (req, res) => {
+    const { taskId, body } = req.body;
+    if (!taskId || !body?.trim()) return res.status(400).json({ error: "Falta a tarefa ou o texto." });
+    const id = generateId();
+    const now = Date.now();
+    await db.run(
+      "INSERT INTO comments (id, taskId, body, ownerId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+      [id, taskId, body, req.user.uid, now, now],
+    );
+    res.json({ id, taskId, body, ownerId: req.user.uid, createdAt: now, updatedAt: now });
+  }));
+
+  app.put("/api/comments/:id", authMiddleware, ah(async (req, res) => {
+    const existing = await db.get("SELECT * FROM comments WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    if (!existing) return res.status(404).json({ error: "Comentário não encontrado" });
+    const body = req.body.body;
+    if (!body?.trim()) return res.status(400).json({ error: "O comentário não pode ficar vazio." });
+    await db.run("UPDATE comments SET body = ?, updatedAt = ? WHERE id = ? AND ownerId = ?", [body, Date.now(), req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.delete("/api/comments/:id", authMiddleware, ah(async (req, res) => {
+    await db.run("DELETE FROM comments WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
 

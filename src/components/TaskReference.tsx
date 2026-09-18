@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { ArrowUpRight, Check, Copy, ExternalLink } from "lucide-react";
 import { cn, copyToClipboard, parseReference } from "@/src/lib/utils";
 
 /**
@@ -37,6 +37,22 @@ export function TaskReference({
 
   // Both branches stop propagation: the whole row/card is a click target that
   // expands the task, and that must not fire when the reference is clicked.
+  // Um esquema de aplicação abre na mesma janela: o browser entrega-o ao
+  // sistema e um target="_blank" deixava para trás um separador em branco.
+  if (parsed.kind === "app") {
+    return (
+      <a
+        href={parsed.href}
+        onClick={(e) => e.stopPropagation()}
+        title={`Abrir em ${parsed.display}`}
+        className={base}
+      >
+        <ArrowUpRight size={11} className="shrink-0" />
+        <span className="truncate">{parsed.display}</span>
+      </a>
+    );
+  }
+
   if (parsed.kind === "url") {
     return (
       <a

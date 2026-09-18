@@ -11,6 +11,7 @@ import { DatePicker } from "@/src/components/ui/date-picker";
 import { dueState, formatDue } from "@/src/lib/dates";
 import { classifyDue } from "@/src/lib/planning";
 import { SubtaskList } from "@/src/components/SubtaskList";
+import { TaskComments } from "@/src/components/TaskComments";
 import { cn, copyToClipboard } from "@/src/lib/utils";
 
 interface TaskDetailsProps {
@@ -154,29 +155,12 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   return (
     <div className="flex min-w-0 flex-col gap-6 md:flex-row md:gap-8">
       <div className="flex min-w-0 flex-1 flex-col">
+        {/* A referência à cabeça: é por ela que se chega ao sítio onde o
+            trabalho está — o email, a nota do Obsidian, o processo — e isso
+            consulta-se mais vezes do que se lê a descrição. Esteve por baixo
+            durante uma versão, quando o problema era ela ocupar o campo mais
+            gordo do modal; isso resolveu-se encolhendo o campo, não descendo-o. */}
         <div className="ui-eyebrow mb-2 flex items-center gap-1.5">
-          <AlignLeft size={12} /> Descrição
-        </div>
-        {/* Sem `flex-1`. A textarea costumava esticar para igualar a altura da
-            coluna da direita, e como essa coluna media 615px, uma descrição
-            vazia aparecia como um rectângulo cinzento de 411px — a mancha
-            maior do modal, a dizer nada. Agora parte de três linhas e cresce
-            com o texto até 240px, onde passa a rolar. */}
-        <textarea
-          ref={descriptionRef}
-          rows={3}
-          className="max-h-[240px] min-h-[76px] w-full resize-none overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm text-slate-900 outline-none transition-colors placeholder-slate-400 focus:border-slate-300 focus:bg-white dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-50 dark:placeholder-slate-500 dark:focus:border-slate-600 dark:focus:bg-slate-800"
-          placeholder="Adicione uma descrição mais detalhada..."
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          onFocus={() => { isEditingDescription.current = true; }}
-          onBlur={saveDescription}
-        />
-
-        {/* A referência desceu para debaixo da descrição. Estava no topo, com o
-            campo mais gordo do modal, para um dado secundário — e a descrição,
-            que é o conteúdo, começava a meio da altura. */}
-        <div className="ui-eyebrow mt-4 mb-2 flex items-center gap-1.5">
           <Link2 size={12} /> Referência
         </div>
         <div className="flex items-center gap-1.5">
@@ -200,6 +184,25 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           </button>
         </div>
 
+        <div className="ui-eyebrow mb-2 flex items-center gap-1.5">
+          <AlignLeft size={12} /> Descrição
+        </div>
+        {/* Sem `flex-1`. A textarea costumava esticar para igualar a altura da
+            coluna da direita, e como essa coluna media 615px, uma descrição
+            vazia aparecia como um rectângulo cinzento de 411px — a mancha
+            maior do modal, a dizer nada. Agora parte de três linhas e cresce
+            com o texto até 240px, onde passa a rolar. */}
+        <textarea
+          ref={descriptionRef}
+          rows={3}
+          className="max-h-[240px] min-h-[76px] w-full resize-none overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm text-slate-900 outline-none transition-colors placeholder-slate-400 focus:border-slate-300 focus:bg-white dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-50 dark:placeholder-slate-500 dark:focus:border-slate-600 dark:focus:bg-slate-800"
+          placeholder="Adicione uma descrição mais detalhada..."
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          onFocus={() => { isEditingDescription.current = true; }}
+          onBlur={saveDescription}
+        />
+
         {subtasks && onSubtasksChange && (
           <div className="mt-5">
             <SubtaskList
@@ -210,6 +213,13 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             />
           </div>
         )}
+
+        {/* Por baixo das subtarefas: as subtarefas são o que falta fazer, os
+            comentários são o que já se passou. A ordem no ecrã segue a do
+            tempo. */}
+        <div className="mt-5">
+          <TaskComments task={task} encrypted={!!lists?.find((l) => l.id === task.listId)?.encrypted} />
+        </div>
       </div>
 
       {/* Oito propriedades, quase todas com um valor de uma palavra. Em vez de
@@ -217,7 +227,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           cada uma passa a uma linha só, rótulo à esquerda e valor à direita.
           A coluna também alargou: em 224px "Infraestruturas e Operações"
           quebrava para duas linhas. */}
-      <div className="w-full md:w-64 md:shrink-0 md:border-l md:border-slate-100 md:pl-6 dark:md:border-slate-800">
+      <div className="w-full md:w-72 md:shrink-0 md:border-l md:border-slate-100 md:pl-6 dark:md:border-slate-800">
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <PropRow label="Espaço" title={(list?.name ?? "") + (section ? ` / ${section.name}` : "")}>

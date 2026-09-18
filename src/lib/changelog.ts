@@ -42,6 +42,32 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.27.0",
+    date: "2026-09-18",
+    entries: [
+      {
+        kind: "novo",
+        title: "Comentários nas tarefas",
+        body: "Cada tarefa passa a ter comentários, por baixo das subtarefas: a descrição diz o que a tarefa é, os comentários dizem o que se passou. Enter guarda, Shift+Enter faz parágrafo, e cada um mostra quando foi escrito — e se foi editado depois. Num espaço cifrado, o comentário é cifrado como o título: um comentário costuma dizer mais do que o nome da tarefa.",
+      },
+      {
+        kind: "novo",
+        title: "Ligações de aplicação no campo referência",
+        body: "Uma referência como obsidian://open?vault=… passa a abrir a aplicação com um clique, em vez de ficar só como texto para copiar. Funciona com qualquer esquema — message://, zotero://, x-devonthink-item:// —, e os três que executam código a partir de um endereço continuam a ser tratados como texto.",
+      },
+      {
+        kind: "melhoria",
+        title: "A referência voltou para cima da descrição",
+        body: "É por ela que se chega ao sítio onde o trabalho está — o email, a nota, o processo — e isso consulta-se mais vezes do que se lê a descrição.",
+      },
+      {
+        kind: "correção",
+        title: "O detalhe da tarefa estava atarracado à direita",
+        body: "A coluna das propriedades era estreita de mais e os valores compridos cortavam — \"Decido com outros\" aparecia como \"Decido com o…\". A coluna e a janela alargaram o suficiente para nada cortar.",
+      },
+    ],
+  },
+  {
     version: "1.26.0",
     date: "2026-09-17",
     entries: [

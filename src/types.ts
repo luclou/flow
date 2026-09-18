@@ -113,6 +113,21 @@ export const RESPONSIBILITY_RINGS: { value: Responsibility; name: string }[] = [
 ];
 
 /**
+ * Um comentário numa tarefa: o registo do que foi acontecendo enquanto ela
+ * esteve aberta. A descrição diz o que a tarefa é; os comentários dizem o que
+ * se passou.
+ */
+export interface Comment {
+  id: string;
+  taskId: string;
+  /** Em claro no cliente; cifrado se a tarefa viver num espaço cifrado. */
+  body: string;
+  ownerId: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
  * Um bloco da agenda: um pedaço de tempo do dia com um nome ("Manhã", "Tarde").
  *
  * `perTaskMinutes` é o custo que se conta por cada tarefa arrumada no bloco —

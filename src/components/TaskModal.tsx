@@ -75,7 +75,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[680px] p-0 overflow-hidden border-0 shadow-2xl rounded-2xl">
+      <DialogContent className="sm:max-w-[760px] p-0 overflow-hidden border-0 shadow-2xl rounded-2xl">
         {/* `min-w-0` porque o DialogContent é um grid, e o mínimo automático de
             um item de grid é o seu min-content, não zero. Sem isto, este div
             crescia até 645px dentro de um diálogo de 600px e o overflow-hidden

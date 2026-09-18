@@ -51,7 +51,21 @@ const FILE_EXTENSION =
 
 export type ParsedReference =
   | { kind: "url"; href: string; display: string }
+  /** Um esquema de aplicação — obsidian://, message://, zotero://. Abre-se como
+   *  uma ligação, mas na mesma janela: um `target="_blank"` para um esquema que
+   *  o browser entrega ao sistema deixava para trás um separador em branco. */
+  | { kind: "app"; href: string; display: string }
   | { kind: "text"; display: string };
+
+/**
+ * Esquemas que nunca viram ligação, por muito que se pareçam com uma. Os três
+ * executam código a partir de um href, e o campo referência é texto livre —
+ * basta colar a coisa errada. Tudo o resto passa: é uma app pessoal e o valor
+ * de abrir o Obsidian, o Mail ou o Zotero com um clique é real.
+ */
+const DANGEROUS_SCHEMES = /^(?:javascript|data|vbscript):/i;
+/** `obsidian:`, `message:`, `x-devonthink-item:` — letra, depois o que a norma permite. */
+const APP_SCHEME = /^([a-z][a-z0-9+.-]*):\/\/?\S/i;
 
 /**
  * Classify a task's `reference` so the UI knows what a click should do: open a
@@ -61,6 +75,15 @@ export type ParsedReference =
 export function parseReference(raw: string | null | undefined): ParsedReference | null {
   const value = (raw ?? "").trim();
   if (!value) return null;
+
+  if (DANGEROUS_SCHEMES.test(value)) return { kind: "text", display: value };
+
+  // Esquemas de aplicação antes do resto: `obsidian://open?vault=...` não é
+  // http, não é um domínio nu, e sem isto caía em texto e só dava para copiar.
+  const appMatch = !/^https?:/i.test(value) && APP_SCHEME.exec(value);
+  if (appMatch) {
+    return { kind: "app", href: value, display: appMatch[1].toLowerCase() };
+  }
 
   let href: string | null = null;
   if (/^https?:\/\//i.test(value)) {

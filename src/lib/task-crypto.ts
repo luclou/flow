@@ -1,4 +1,4 @@
-import { Task, List } from "@/src/types";
+import { Task, List, Comment } from "@/src/types";
 import { decryptField, encryptField } from "./crypto";
 
 /** Only title/description are encrypted — dates, priority, labels, section and
@@ -34,4 +34,20 @@ export const decryptTasksForDisplay = async (
       };
     }),
   );
+};
+
+/**
+ * Os comentários seguem a mesma regra do título: cifrados quando a tarefa vive
+ * num espaço cifrado. Um comentário costuma dizer mais do que o nome da tarefa
+ * — "falei com o fornecedor, o preço subiu 12%" —, e deixá-lo em claro
+ * esvaziava a cifra do espaço.
+ */
+export const decryptComments = async (
+  comments: Comment[],
+  key: CryptoKey | undefined,
+  encrypted: boolean,
+): Promise<Comment[]> => {
+  if (!encrypted) return comments;
+  if (!key) return comments.map((c) => ({ ...c, body: "🔒 Comentário cifrado" }));
+  return Promise.all(comments.map(async (c) => ({ ...c, body: await decryptField(key, c.body) })));
 };
