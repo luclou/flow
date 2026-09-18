@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Traz os snapshots da Flow do Pi para este Mac, uma vez por dia.
+
+  INSTALAR:
+    cp scripts/com.luclou.flow-pull-backups.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.luclou.flow-pull-backups.plist
+
+  CORRER JÁ, sem esperar pela hora:
+    launchctl kickstart -k gui/$(id -u)/com.luclou.flow-pull-backups
+
+  DESINSTALAR:
+    launchctl bootout gui/$(id -u)/com.luclou.flow-pull-backups
+
+  PORQUÊ ASSIM:
+
+  PI_HOST=flow-pi-lan e não flow-pi — o alias do túnel Cloudflare passa pelo
+  Access, e com a sessão expirada o `cloudflared access ssh` fica à espera de um
+  login no browser. Um launchd à espera de um browser espera para sempre. Pela
+  LAN não há Access nenhum, e o script leva na mesma um BatchMode e um
+  ConnectTimeout para nada poder ficar pendurado.
+
+  RunAtLoad também: cada arranque de sessão é mais uma oportunidade de ter uma
+  cópia fresca, e o custo é um rsync de alguns KB. Se a rede ainda não estiver
+  de pé, falha em 10 segundos e a corrida das 09:30 apanha-o.
+
+  A hora é 09:30 e não 03:15 (a hora do snapshot no Pi) porque a esta hora o Mac
+  está desperto. Se estiver a dormir, o launchd corre o trabalho ao acordar.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.luclou.flow-pull-backups</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>/Users/luclou/dev/flow/scripts/pull-backups.sh</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PI_HOST</key>
+    <string>flow-pi-lan</string>
+    <key>HOME</key>
+    <string>/Users/luclou</string>
+  </dict>
+
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>9</integer>
+    <key>Minute</key><integer>30</integer>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/luclou/Library/Logs/flow-pull-backups.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/luclou/Library/Logs/flow-pull-backups.log</string>
+</dict>
+</plist>
