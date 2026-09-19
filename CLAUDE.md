@@ -1,0 +1,148 @@
+# Flow — como trabalhar neste repositório
+
+Notas para quem (ou o quê) pegar neste código. A secção do orçamento vem
+primeiro por ter sido o problema mais caro até hoje, e não por ser o mais
+importante do projeto.
+
+---
+
+## Orçamento de contexto: o erro a não repetir
+
+Medido no transcrito da sessão de 12–18 set 2026:
+
+```
+1287 turnos do assistente para 51 pedidos   →  25 turnos por pedido
+198 desses turnos (15%) foram a sondar o log de um build já em curso
+31 resultados de comandos acima de 12k caracteres, 5,4 MB ao todo
+```
+
+**Cada turno reenvia a conversa inteira.** Um `tail -1` ao log do Pi no turno
+1200 custa quase o mesmo que uma operação grande, porque leva o contexto todo
+atrás. Os comandos em si valiam 0,4 MB; os 198 turnos é que pesaram.
+
+### Regras
+
+1. **Deploy sem sondagens.** Lançar o build, armar UM watcher em segundo plano
+   (`until … ; do sleep 20; done` com `run_in_background: true`), e calar até
+   ele disparar. Não perguntar "já?" ao Pi. O watcher existe para isso.
+
+2. **Ler o que é determinístico, correr o que é emergente.**
+   - Ler o código: uma string está no bundle, uma rota existe, uma função
+     devolve X, um campo persiste.
+   - Correr o browser: disposição, arrasto, animação, o que uma biblioteca
+     recusa fazer. Estes não se vêem em leitura nenhuma — ver os exemplos em
+     "O que testar", abaixo.
+   - Uma passagem de browser por funcionalidade, no fim. Não por sub-alteração.
+
+3. **Nunca deixar um comando despejar tudo.** Filtrar à saída (`head`, `tail`,
+   colunas escolhidas). O maior resultado desta sessão tinha 482k caracteres.
+
+4. **Selectores de teste por nome, nunca por posição.** Um `.first()` numa base
+   de dados com dados reais já pôs uma tarefa do utilizador no plano por engano.
+   E um selector errado obriga a repetir a suite inteira — aconteceu cinco
+   vezes, cada uma a arrancar um browser do zero.
+
+5. **Uma verificação agrupada**, não seis corridas separadas.
+
+6. **Editar com a ferramenta Edit.** Reescrever ficheiros com python faz o
+   sistema devolver o ficheiro inteiro de volta ao contexto.
+
+---
+
+## O que testar (e porquê vale a pena)
+
+Estes bugs foram todos apanhados a correr a app, e nenhum era visível em
+revisão de código. Servem de calibração do que justifica um browser:
+
+| Bug | Porque a leitura não o mostrava |
+|---|---|
+| Arrastar não pegava | `@hello-pangea/dnd` recusa iniciar um arrasto quando o `mousedown` cai num elemento interactivo (`<button>`) |
+| Animação de concluir nunca tocava | o CSS estava correto; a linha desmontava-se no mesmo fotograma |
+| Contador de bloco a recuar 1/1 → 0/1 | só aparece depois de fechar uma subtarefa |
+| "Eliminar tarefa" cortado | mínimo automático de um item de `grid` é `min-content`, não zero |
+| Porta do planeamento a desaparecer | o painel devolve `null` num dia sem plano |
+
+Falsos alarmes do **teste**, não da app (verificar antes de reportar um bug):
+- `.click()` dentro de `page.evaluate` não dispara `pointerdown`, e o Radix abre
+  os menus em `pointerdown`.
+- `[data-rfd-draggable-id]` também apanha secções, que contêm o texto dos seus
+  cartões.
+- `[role="dialog"] li` apanha as subtarefas antes dos comentários.
+
+---
+
+## Fluxo de trabalho
+
+1. **Implementar**, incluindo a entrada no changelog (`src/lib/changelog.ts`) —
+   faz parte da mesma alteração, nunca de uma seguinte.
+2. **Verificar**: `tsc --noEmit` e `vite build` têm de passar. Dizer claramente
+   o que foi lido e o que foi visto a correr.
+3. **O utilizador revê localmente** — servidor de dev a correr, e esperar pela
+   palavra dele. **Nunca fazer deploy sem ser pedido.**
+4. **Commit depois da aprovação, antes do deploy**, para todo o estado que
+   chegou ao Pi ter um commit correspondente.
+5. **Deploy** e confirmar (ver abaixo).
+
+Git: correções pequenas vão direto a `main`; trabalho grande ou especulativo
+leva um ramo. **Não mostrar `git diff` antes do deploy** — o utilizador não
+quer.
+
+### Limpar sempre a base de dados de dev
+
+Criar dados de teste com prefixo `ZZ`, apagá-los no fim, e **diferenciar contra
+uma cópia tirada antes**. A base de dev tem dados reais do utilizador.
+
+---
+
+## Deploy
+
+O alvo é um **Raspberry Pi 2 B**. Ver a memória do projeto para o detalhe; o
+essencial:
+
+- `dist/` é construído no Mac (`npm run build`) e enviado — o Pi não aguenta o
+  vite/esbuild em contentor.
+- `rm -rf ~/flow/dist` no Pi, depois `rsync` **incluindo** `dist/`.
+- `docker compose up -d --build` lançado destacado
+  (`(setsid nohup … &)`), porque a ligação SSH cai e isso já me levou a
+  reportar um deploy falhado que tinha corrido bem.
+- **Capturar o `StartedAt` do contentor ANTES de lançar o build.** Capturá-lo
+  depois já deixou um watcher à espera de uma mudança que já tinha acontecido.
+
+### Confirmar, sempre
+
+- Backup de produção **antes** (`sqlite3 .backup`, com `sudo` — a base é do
+  root e o WAL exige escrita; nunca `cp`).
+- SHA-256 do JS/CSS servido contra o build local.
+- `comm -23` dos ids das tarefas contra o backup pré-deploy.
+- `PRAGMA integrity_check`.
+- Uma rota nova prova-se por **comparação**: 401 numa rota que existe, 404 numa
+  inventada. Um 401 sozinho não prova nada.
+- Migrações: confirmar o esquema, não o log — a linha de migração pode ainda
+  não estar escrita quando se lê `docker logs`.
+
+---
+
+## Convenções do código
+
+- Comentários e texto de interface em **pt-PT**. Os comentários explicam
+  **porquê**, sobretudo quando o código parece estranho por uma razão.
+- Tailwind v4, configuração em CSS (`@theme` em `src/index.css`). Não há
+  `tailwind.config.js`.
+- Escala de tipos fixa: `text-2xl` título, `text-lg` diálogo, `text-sm` corpo,
+  `text-xs` secundário, `text-2xs` micro. Utilitários `ui-eyebrow` e `ui-chip`.
+  Não inventar tamanhos.
+- **Todas as escritas passam por `mutate()`** e todas as leituras por
+  `createPoller()` (`src/lib/api.ts`). Um `fetchApi` cru reintroduz a corrida
+  que fazia o ecrã saltar para trás.
+- Migrações à mão em `setupDatabase()`: `PRAGMA table_info` + `ALTER TABLE`,
+  sempre aditivas e idempotentes, colunas anuláveis.
+- Apagar uma entidade tem de levar o que só existe dentro dela (subtarefas,
+  comentários) ou ficam invisíveis e eternas.
+- Espaços cifrados: título, descrição e comentários são cifrados no cliente. O
+  servidor só vê criptograma — por isso a exportação para Markdown corre no
+  browser.
+- Uma conta que apareça em três ecrãs vive numa função só (`countsForPlan`,
+  `blockLoad`). Quando está escrita em três sítios, acaba por discordar.
+- Sem juízo na interface: um plano por cumprir não é vermelho nem tem palavras
+  de falha. Excesso num bloco é âmbar, e a cor nunca carrega a informação
+  sozinha — vem sempre uma palavra ao lado.
