@@ -6,6 +6,7 @@ import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { dueState, formatDue } from "@/src/lib/dates";
 import { cn } from "@/src/lib/utils";
+import { useOpenTask } from "@/src/lib/use-open-task";
 import { Cell, TaskWheel, dotState } from "@/src/components/TaskWheel";
 
 /** Remembered across sessions, like the other views' view-mode toggles. */
@@ -34,7 +35,7 @@ export const ResponsibilityWheelView: React.FC = () => {
   const [dense, setDense] = useState(() => readFlag(DENSE_KEY));
   const [showDone, setShowDone] = useState(() => readFlag(SHOW_DONE_KEY));
   /** The task whose full detail is open. Clicking a dot opens it. */
-  const [modalTask, setModalTask] = useState<Task | null>(null);
+  const [modalTaskId, setModalTaskId] = useState<string | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([]);
 
   // The three subscriptions this view needs. No new pollers beyond areas —
@@ -45,13 +46,14 @@ export const ResponsibilityWheelView: React.FC = () => {
   // Only while the modal needs them: the detail panel shows assignee and
   // requester, and an idle poller on a Pi 2 is a poller worth not having.
   useEffect(() => {
-    if (!modalTask) return;
+    if (!modalTaskId) return;
     return subscribeToContacts(setContacts);
-  }, [modalTask]);
+  }, [modalTaskId]);
 
   // Titles are shown in the tray, the list and the tooltips, so they must come
   // through the decryption path — never `task.title` raw.
   const [displayTasks, setDisplayTasks] = useState<Task[]>([]);
+  const modalTask = useOpenTask(displayTasks, modalTaskId);
   useEffect(() => {
     let cancelled = false;
     decryptTasksForDisplay(tasks, lists, getKey).then((r) => { if (!cancelled) setDisplayTasks(r); });
@@ -178,7 +180,7 @@ export const ResponsibilityWheelView: React.FC = () => {
               onHoverCell={setHovered}
               onHoverTask={setHoveredTask}
               onActivateCell={onActivateCell}
-              onOpenTask={setModalTask}
+              onOpenTask={(t) => setModalTaskId(t.id)}
               onDropTask={allocate}
             />
 
@@ -278,7 +280,7 @@ export const ResponsibilityWheelView: React.FC = () => {
                       />
                       <button
                         type="button"
-                        onClick={() => setModalTask(t)}
+                        onClick={() => setModalTaskId(t.id)}
                         className="min-w-0 flex-1 text-left"
                       >
                         <div className={cn("truncate text-sm text-slate-900 hover:underline dark:text-slate-50", st === "done" && "text-slate-400 line-through dark:text-slate-500")}>
@@ -314,14 +316,16 @@ export const ResponsibilityWheelView: React.FC = () => {
         </div>
       )}
 
-      {/* Resolved by id against the live list, not held as a snapshot, so an
-          edit made inside the modal is reflected rather than going stale. */}
+      {/* Resolvida pelo id contra a lista viva, para uma edição feita dentro do
+          modal se reflectir aqui em vez de envelhecer — e com a última versão
+          guardada, para o modal não se fechar sozinho quando a tarefa muda de
+          espaço e sai desta lista. */}
       {modalTask && (
         <TaskModal
-          task={displayTasks.find((t) => t.id === modalTask.id) ?? modalTask}
+          task={modalTask}
           contacts={contacts}
           isOpen
-          onClose={() => setModalTask(null)}
+          onClose={() => setModalTaskId(null)}
         />
       )}
     </div>

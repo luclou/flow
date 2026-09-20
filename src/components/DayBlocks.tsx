@@ -9,6 +9,7 @@ import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
 import { TaskReference } from "@/src/components/TaskReference";
+import { AssigneeChip } from "@/src/components/AssigneeChip";
 import { cn } from "@/src/lib/utils";
 
 /**
@@ -316,14 +317,7 @@ const DayTaskRow: React.FC<{
         {(task.reference || assignee) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
             <TaskReference reference={task.reference} revealOnHover={false} />
-            {assignee && (
-              <span className="flex items-center gap-1 text-2xs text-slate-500 dark:text-slate-400">
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-400">
-                  {assignee.name.charAt(0).toUpperCase()}
-                </span>
-                {assignee.name}
-              </span>
-            )}
+            <AssigneeChip person={assignee} />
           </div>
         )}
       </div>

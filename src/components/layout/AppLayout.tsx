@@ -11,6 +11,7 @@ import { List, Task } from "@/src/types";
 import { Button } from "../ui/button";
 import { Logo } from "../ui/logo";
 import { PlanSummary } from "../PlanningBar";
+import { ConnectionBar } from "../ConnectionBar";
 import { ExportMarkdownButton } from "../ExportMarkdownButton";
 import { useMarkdownExport } from "@/src/lib/use-markdown-export";
 import { dayProgress, todayStart } from "@/src/lib/planning";
@@ -607,6 +608,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           {children}
         </div>
       </main>
+
+      <ConnectionBar />
 
       {dropMessage && (
         <div

@@ -29,6 +29,34 @@ export interface BlockLoad {
 export const blockCapacity = (block: Block): number =>
   block.perTaskMinutes > 0 ? Math.floor(block.totalMinutes / block.perTaskMinutes) : 0;
 
+/**
+ * Se uma tarefa está MESMO arrumada no bloco que a sua linha diz.
+ *
+ * O `blockId` fica na linha depois de o dia passar, por duas razões que não são
+ * enganos:
+ *
+ *  - as concluídas guardam o bloco onde foram feitas (a varredura da meia-noite
+ *    salta-as de propósito, `status != 'done'`), que é o que permite olhar para
+ *    trás e ver onde o trabalho caiu;
+ *  - e uma tarefa sem `plannedFor` e sem `dueDate` escapa à varredura por
+ *    construção, porque a condição dela compara datas, e comparar com NULL em
+ *    SQL nunca dá verdadeiro.
+ *
+ * Nenhuma das duas está arrumada em lado nenhum hoje — o plano do dia, que só
+ * mostra o que está planeado, não as mostra. A página dos Blocos mostrava, e
+ * anunciava tarefas em blocos onde já não havia nada, às vezes de semanas
+ * atrás. Esta é a pergunta que ela devia ter feito desde o início.
+ *
+ * Uma tarefa planeada para amanhã conta: está de facto arrumada naquele bloco,
+ * só que ainda não chegou o dia.
+ */
+export const stillInBlock = (task: Task, dayStart: number): boolean => {
+  if (!task.blockId) return false;
+  if (task.status === "done") return false;
+  const day = task.plannedFor ?? task.dueDate;
+  return day != null && day >= dayStart;
+};
+
 export const blockLoad = (block: Block, tasks: Task[]): BlockLoad => {
   const count = tasks.length;
   const usedMinutes = count * (block.perTaskMinutes || 0);

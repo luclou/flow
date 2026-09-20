@@ -42,6 +42,37 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.28.0",
+    date: "2026-09-20",
+    entries: [
+      {
+        kind: "novo",
+        title: "O responsável aparece nas tarefas",
+        body: "Quando uma tarefa está atribuída a alguém, o nome dessa pessoa passa a ver-se no próprio cartão, na lista e no quadro — já se via no planeamento e nos blocos do dia. Uma tarefa que é de outra pessoa lê-se de maneira diferente de uma que é nossa: não é trabalho para fazer, é trabalho para acompanhar, e isso não devia obrigar a abrir o detalhe.",
+      },
+      {
+        kind: "correção",
+        title: "O detalhe da tarefa fechava-se ao mudar de espaço",
+        body: "Mudar uma tarefa de espaço de trabalho fazia a janela de edição desaparecer a meio, como se a acção tivesse corrido mal — tinha corrido bem, mas a tarefa saía da lista que estava a alimentar a janela. Agora fica aberta, e mostra logo o espaço novo.",
+      },
+      {
+        kind: "correção",
+        title: "Os Blocos contavam tarefas que já lá não estavam",
+        body: "A página dos Blocos anunciava tarefas arrumadas em blocos onde já não havia nada — às vezes de dias antes. Contava as concluídas, que guardam o bloco onde foram feitas de propósito, e também as que ficaram sem dia nenhum. Passa a contar só o que está mesmo por fazer e tem dia marcado.",
+      },
+      {
+        kind: "novo",
+        title: "A Flow avisa quando perde o servidor",
+        body: "Se o Pi deixar de responder — rede em baixo, túnel caído, telemóvel fora de alcance —, aparece uma barra a dizê-lo, com um botão para tentar de novo. Até agora isso acontecia em silêncio: o ecrã ficava com os dados da última atualização, com um ar perfeitamente normal, e aceitava cliques que não chegavam a lado nenhum. Quando a ligação volta, também o diz — as alterações feitas durante a queda não foram guardadas e vale a pena confirmá-las.",
+      },
+      {
+        kind: "bastidores",
+        title: "Metade dos pedidos ao Pi desapareceram",
+        body: "Cada parte do ecrã pedia os seus dados por sua conta, e várias pediam o mesmo ao mesmo tempo: com o detalhe de uma tarefa aberto, a lista de espaços era pedida três vezes de cinco em cinco segundos para trazer exatamente o mesmo. Agora cada endereço é pedido uma só vez e a resposta é partilhada por quem precisa dela. São menos de metade dos pedidos, e abrir uma tarefa passou a aproveitar o que o ecrã por baixo já tinha em vez de ir buscar tudo outra vez.",
+      },
+    ],
+  },
+  {
     version: "1.27.0",
     date: "2026-09-18",
     entries: [

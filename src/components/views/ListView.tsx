@@ -9,6 +9,7 @@ import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { classifyDue, countsForPlan, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
+import { useOpenTask } from "@/src/lib/use-open-task";
 import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
 import { DayBlocks } from "@/src/components/DayBlocks";
 import { Task, Contact, List, Section, Label, Area, Block } from "@/src/types";
@@ -20,6 +21,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { TaskDetails } from "../TaskDetails";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
+import { AssigneeChip } from "../AssigneeChip";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { DatePicker } from "../ui/date-picker";
@@ -96,7 +98,9 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   }, [subtasks, lists, getKey]);
   const subtasksByParent = useMemo(() => groupByParent(displaySubtasks), [displaySubtasks]);
   const heldDone = useCompletionGrace(displayTasks);
-  const editingBlockTask = editingBlockTaskId ? displayTasks.find(t => t.id === editingBlockTaskId) ?? null : null;
+  // `useOpenTask` e não um `find` directo: mudar a tarefa de espaço tira-a de
+  // `displayTasks` e o modal fechava-se sozinho a meio da edição.
+  const editingBlockTask = useOpenTask(displayTasks, editingBlockTaskId);
 
   /** Quantas do plano de hoje em cada área da roda — a mesma leitura do
    *  planeamento, agora também durante o dia. */
@@ -992,6 +996,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
           // of the strip is inert, so this stays without a blanket handler —
           // one used to live here and swallowed clicks meant to open the task.
           <div className="flex items-center gap-2 flex-shrink-0">
+            <AssigneeChip person={contacts.find(c => c.id === task.assigneeId)} compact />
             <TaskReference reference={task.reference} />
             {task.labels && task.labels.length > 0 && (
               <span className="flex items-center gap-1">

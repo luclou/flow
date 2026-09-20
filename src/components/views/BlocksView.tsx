@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Clock, Compass, Info, Plus, Trash2, Pencil } from "lucide-react";
 import { Block, Task } from "@/src/types";
 import { subscribeToBlocks, createBlock, updateBlock, deleteBlock, subscribeToTasks } from "@/src/lib/api";
-import { blockCapacity } from "@/src/lib/blocks";
+import { blockCapacity, stillInBlock } from "@/src/lib/blocks";
 import { Button } from "../ui/button";
 import { cn } from "@/src/lib/utils";
 
@@ -50,8 +50,15 @@ export const BlocksView = () => {
   }, []);
 
   const usage = useMemo(() => {
+    // `stillInBlock` e não `task.blockId`: a coluna sobrevive ao dia, e contá-la
+    // em cru fazia esta página anunciar tarefas arrumadas em blocos onde já não
+    // havia nada — ver a explicação em src/lib/blocks.ts.
+    const dayStart = new Date().setHours(0, 0, 0, 0);
     const counts = new Map<string, number>();
-    for (const task of tasks) if (task.blockId) counts.set(task.blockId, (counts.get(task.blockId) ?? 0) + 1);
+    for (const task of tasks) {
+      if (!stillInBlock(task, dayStart)) continue;
+      counts.set(task.blockId!, (counts.get(task.blockId!) ?? 0) + 1);
+    }
     return counts;
   }, [tasks]);
 

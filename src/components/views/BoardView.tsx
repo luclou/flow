@@ -11,9 +11,11 @@ import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
+import { AssigneeChip } from "../AssigneeChip";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
+import { useOpenTask } from "@/src/lib/use-open-task";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
@@ -53,6 +55,15 @@ export const BoardView = ({ list }: { list: List }) => {
   // callback: decryption is async, and it must react to `list` too (unlocking
   // mid-session should decrypt immediately, not wait for the next poll).
   const [displayTasks, setDisplayTasks] = useState<Task[]>([]);
+  /**
+   * O detalhe aberto vive aqui e não dentro do cartão.
+   *
+   * Dentro do cartão, mudar a tarefa de espaço de trabalho tirava-a desta
+   * coluna, o cartão desmontava-se e levava o modal com ele a meio da edição.
+   * Ao nível da vista, o modal sobrevive ao cartão que o abriu.
+   */
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const openTask = useOpenTask(displayTasks, openTaskId);
   useEffect(() => {
     let cancelled = false;
     decryptTasksForDisplay(tasks, [list], getKey).then((result) => {
@@ -363,7 +374,7 @@ export const BoardView = ({ list }: { list: List }) => {
                         )}
                       >
                         {unsectionedPending.map((task, index) => (
-                          <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} />
+                          <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} onOpen={setOpenTaskId} />
                         ))}
                         {provided.placeholder}
                       </div>
@@ -424,7 +435,7 @@ export const BoardView = ({ list }: { list: List }) => {
                                   )}
                                 >
                                   {colPending.map((task, index) => (
-                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} />
+                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} onOpen={setOpenTaskId} />
                                   ))}
                                   {provided.placeholder}
                                 </div>
@@ -474,6 +485,15 @@ export const BoardView = ({ list }: { list: List }) => {
           </div>
         </DragDropContext>
       </div>
+
+      {openTask && (
+        <TaskModal
+          task={openTask}
+          contacts={contacts}
+          isOpen
+          onClose={() => setOpenTaskId(null)}
+        />
+      )}
 
       <BoardDoneDrawer
         tasks={displayTasks.filter(t => t.status === "done" && !heldDone.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt)}
@@ -706,11 +726,11 @@ const BoardDoneDrawer = ({
   );
 };
 
-const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean }) => {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true, onOpen }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean, onOpen: (taskId: string) => void }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
   const { getKey } = useEncryption();
+  const assignee = contacts?.find(c => c.id === task.assigneeId);
 
   const toggleStatus = async () => {
     await updateTask(task.id, { status: task.status === "done" ? "pending" : "done" });
@@ -746,7 +766,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
               glowsToday(task.dueDate, task.status) && todayGlowClass,
               isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700"
             )}
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => onOpen(task.id)}
           >
             {/* The priority flag went: the completion circle already carries the
                 priority colour, so the flag repeated it. */}
@@ -820,7 +840,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 Sem stopPropagation geral: um já viveu aqui e engolia os
                 cliques destinados a abrir a tarefa. Os dois filhos
                 interactivos travam a propagação por sua conta. */}
-            {(task.dueDate || parseReference(task.reference)) && (
+            {(task.dueDate || parseReference(task.reference) || assignee) && (
               <div className="flex items-center gap-2 mt-2.5 ml-[30px] min-w-0">
                 {task.dueDate && (
                   <div className={cn("ui-chip flex items-center gap-1 shrink-0", dueChipClass[dueState(task.dueDate, task.status)])}>
@@ -828,6 +848,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                   </div>
                 )}
                 <TaskReference reference={task.reference} />
+                <AssigneeChip person={assignee} />
               </div>
             )}
 
@@ -839,7 +860,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                    <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 text-slate-400 dark:text-slate-500"><MoreHorizontal size={12}/></Button>
                  </DropdownMenuTrigger>
                  <DropdownMenuContent align="end" className="w-32">
-                   <DropdownMenuItem onClick={() => setIsModalOpen(true)}>Editar</DropdownMenuItem>
+                   <DropdownMenuItem onClick={() => onOpen(task.id)}>Editar</DropdownMenuItem>
                    <DropdownMenuItem onClick={handleDelete} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10">Eliminar</DropdownMenuItem>
                  </DropdownMenuContent>
                </DropdownMenu>
@@ -847,25 +868,12 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
           </div>
   );
 
-  return (
-    <>
-      {draggable ? (
-        <Draggable draggableId={task.id} index={index} isDragDisabled={isDragDisabled}>
-          {(provided, snapshot) => renderCard(provided.innerRef, provided.draggableProps, provided.dragHandleProps, snapshot.isDragging)}
-        </Draggable>
-      ) : (
-        renderCard()
-      )}
-
-      {isModalOpen && (
-        <TaskModal
-          task={task}
-          contacts={contacts}
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-        />
-      )}
-    </>
+  return draggable ? (
+    <Draggable draggableId={task.id} index={index} isDragDisabled={isDragDisabled}>
+      {(provided, snapshot) => renderCard(provided.innerRef, provided.draggableProps, provided.dragHandleProps, snapshot.isDragging)}
+    </Draggable>
+  ) : (
+    renderCard()
   );
 };
 

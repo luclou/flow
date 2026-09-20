@@ -36,15 +36,111 @@ export const readJson = async (res: Response) => {
   }
 };
 
-export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
-  const res = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      ...getHeaders(),
-      ...options.headers,
-    },
+// --- Estado da ligação -------------------------------------------------------
+// O Pi está numa casa, ao fim de um túnel, e isto é consultado do telemóvel:
+// ficar sem ele é o modo de falha mais provável que esta app tem. Era também o
+// único invisível — o poller engolia o erro, o ecrã ficava com os dados da
+// última resposta boa, com um ar perfeitamente normal, e continuava a aceitar
+// cliques que não chegavam a lado nenhum.
+//
+// O sinal é recolhido aqui dentro e não em cada chamada, porque é aqui que se
+// sabe a distinção que interessa: uma RESPOSTA do servidor, ainda que seja um
+// 400 ou um 404, prova que ele está de pé. Só a ausência de resposta é uma
+// quebra de ligação.
+
+export type ConnectionState = "ok" | "down";
+
+/**
+ * Quanto tempo sem uma única resposta boa antes de o admitir no ecrã. Duas
+ * voltas do poll mais folga: um pedido que falha sozinho enquanto os outros
+ * respondem é um erro daquele pedido, não da ligação, e não merece uma barra.
+ */
+const DOWN_AFTER_MS = 12_000;
+
+let connection: ConnectionState = "ok";
+let lastOkAt = Date.now();
+let lastError = "";
+const connectionListeners = new Set<(state: ConnectionState, message: string) => void>();
+
+const announceConnection = () =>
+  connectionListeners.forEach((listener) => listener(connection, lastError));
+
+const noteReachable = () => {
+  lastOkAt = Date.now();
+  if (connection === "ok") return;
+  connection = "ok";
+  lastError = "";
+  announceConnection();
+};
+
+const noteUnreachable = (err: unknown) => {
+  lastError = err instanceof Error ? err.message : String(err);
+  if (connection === "down") return;
+  if (Date.now() - lastOkAt < DOWN_AFTER_MS) return;
+  connection = "down";
+  announceConnection();
+};
+
+/**
+ * Avisa quando a app deixa de chegar ao servidor — e quando volta a chegar. O
+ * estado actual é entregue já, para quem subscreve não ficar à espera de uma
+ * mudança que pode nunca vir.
+ */
+export const subscribeToConnection = (
+  listener: (state: ConnectionState, message: string) => void,
+) => {
+  connectionListeners.add(listener);
+  listener(connection, lastError);
+  return () => {
+    connectionListeners.delete(listener);
+  };
+};
+
+/** Pedir tudo outra vez, agora. É o "tentar de novo" da barra de ligação. */
+export const retryNow = () => scheduleRefresh();
+
+if (typeof window !== "undefined") {
+  // O sistema a dizer que não há rede é definitivo, e chega antes de qualquer
+  // pedido chegar a falhar: não vale a pena esperar pelos 12 segundos.
+  window.addEventListener("offline", () => {
+    if (connection === "down") return;
+    connection = "down";
+    lastError = "";
+    announceConnection();
   });
-  const body = await readJson(res); // throws with a clear message if intercepted
+  // A rede ter voltado não prova que o Pi responda, por isso não se declara
+  // aqui a ligação reposta — pede-se, e é a resposta que o diz.
+  window.addEventListener("online", () => retryNow());
+}
+
+export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      headers: {
+        ...getHeaders(),
+        ...options.headers,
+      },
+    });
+  } catch (err) {
+    // fetch() só rejeita quando não houve resposta nenhuma: DNS, ligação
+    // recusada, rede em baixo. Um erro do servidor não passa por aqui.
+    noteUnreachable(err);
+    throw new Error(SERVER_UNREACHABLE_MESSAGE);
+  }
+
+  let body: any;
+  try {
+    body = await readJson(res); // throws with a clear message if intercepted
+  } catch (err) {
+    // HTML onde devia vir JSON: quem respondeu foi um filtro de rede ou a
+    // página de erro da Cloudflare, e não nós. Também é não chegar lá.
+    noteUnreachable(err);
+    throw err;
+  }
+
+  noteReachable();
   if (!res.ok) {
     throw new Error(body?.error || "Network error");
   }
@@ -64,8 +160,32 @@ export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
 // server was still holding the old value. Responses from a stale epoch are
 // dropped rather than applied.
 let writeEpoch = 0;
-const refreshers = new Set<() => void>();
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+const POLL_MS = 5000;
+
+/**
+ * Um grupo de subscritores da MESMA URL.
+ *
+ * Antes, cada subscribeTo* montava o seu próprio intervalo, e vários
+ * componentes pediam exactamente a mesma coisa ao mesmo tempo: com o modal de
+ * edição aberto no Principal eram 16 pollers para 9 URLs distintas — o
+ * /api/lists ia ao Pi três vezes de cinco em cinco segundos para trazer o
+ * mesmo, byte a byte. Agora há um intervalo por URL e a resposta é distribuída
+ * por quem a estiver a ouvir.
+ */
+type PollGroup = {
+  key: string;
+  url: () => string;
+  subscribers: Set<(data: any) => void>;
+  timer: ReturnType<typeof setInterval>;
+  fetch: () => void;
+  inFlight: boolean;
+  /** A última resposta aceite, com o epoch em que o foi (ver a barreira acima). */
+  cache?: { epoch: number; data: unknown };
+};
+
+const groups = new Map<string, PollGroup>();
 
 // Dropping a response leaves the UI on optimistic state, so re-poll instead of
 // waiting out the 5s tick. Debounced: a burst of edits refreshes once, which
@@ -75,7 +195,7 @@ const scheduleRefresh = () => {
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
-    refreshers.forEach(refresh => refresh());
+    groups.forEach((group) => group.fetch());
   }, 150);
 };
 
@@ -90,22 +210,83 @@ const mutate = async <T>(op: () => Promise<T>): Promise<T> => {
   }
 };
 
+/**
+ * A URL de um grupo é recalculada a cada ciclo — a do Hoje leva o início do dia
+ * e muda à meia-noite (ver subscribeToTasks). Quando muda, a chave do grupo tem
+ * de mudar com ela; senão um componente montado já depois da meia-noite abria
+ * um segundo grupo para a mesma URL, que é precisamente o duplicado que isto
+ * veio remover.
+ */
+const rekey = (group: PollGroup, next: string) => {
+  // Se já existe um grupo nessa URL, este fica onde está. Fundir os dois
+  // obrigava a reescrever funções de cancelamento que já estão nas mãos dos
+  // subscritores, e o pior caso de não o fazer — dois pollers para a mesma URL,
+  // numa sessão que atravessou a meia-noite — é o que havia antes de tudo isto.
+  if (groups.has(next)) return;
+  groups.delete(group.key);
+  group.key = next;
+  group.cache = undefined; // era a resposta da URL antiga
+  groups.set(next, group);
+};
+
 const createPoller = <T>(url: () => string, callback: (data: T) => void) => {
-  const fetcher = () => {
-    const issuedAt = writeEpoch;
-    fetchApi(url())
-      .then(data => {
-        if (issuedAt !== writeEpoch) return; // predates a local write — discard
-        callback(data);
-      })
-      .catch(console.error);
-  };
-  fetcher();
-  const interval = setInterval(fetcher, 5000);
-  refreshers.add(fetcher);
+  const listener = callback as (data: unknown) => void;
+  const key = url();
+  let group = groups.get(key);
+
+  if (group) {
+    group.subscribers.add(listener);
+    if (group.cache && group.cache.epoch === writeEpoch) {
+      // Há resposta em casa e ninguém escreveu desde que ela chegou: serve-se
+      // essa. Abrir o modal deixa de disparar pedidos para ir buscar o que o
+      // ecrã por baixo já tinha.
+      listener(group.cache.data);
+    } else if (!group.inFlight) {
+      // Sem pedido a caminho, pede-se. Com um a caminho, não — a resposta que
+      // vem já é entregue a toda a gente, e um segundo pedido seria o
+      // duplicado que se quis evitar.
+      group.fetch();
+    }
+  } else {
+    const fresh: PollGroup = {
+      key,
+      url,
+      subscribers: new Set([listener]),
+      timer: 0 as unknown as ReturnType<typeof setInterval>,
+      fetch: () => {},
+      inFlight: false,
+    };
+    fresh.fetch = () => {
+      const issuedAt = writeEpoch;
+      const requested = fresh.url();
+      if (requested !== fresh.key) rekey(fresh, requested);
+      fresh.inFlight = true;
+      fetchApi(requested)
+        .then((data) => {
+          if (issuedAt !== writeEpoch) return; // predates a local write — discard
+          fresh.cache = { epoch: issuedAt, data };
+          fresh.subscribers.forEach((fn) => fn(data));
+        })
+        .catch(console.error)
+        .finally(() => {
+          fresh.inFlight = false;
+        });
+    };
+    groups.set(key, fresh);
+    fresh.timer = setInterval(fresh.fetch, POLL_MS);
+    fresh.fetch();
+    group = fresh;
+  }
+
+  const joined = group;
   return () => {
-    clearInterval(interval);
-    refreshers.delete(fetcher);
+    joined.subscribers.delete(listener);
+    // O último a sair apaga a luz: sem isto o intervalo continuava a pedir ao
+    // Pi dados que já ninguém mostra.
+    if (joined.subscribers.size === 0) {
+      clearInterval(joined.timer);
+      groups.delete(joined.key);
+    }
   };
 };
 // -----------------------------------------------------------------------------

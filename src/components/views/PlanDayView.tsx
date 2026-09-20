@@ -9,11 +9,13 @@ import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } f
 import { Area, Block, Contact, List, RESPONSIBILITY_RINGS, Section, Task } from "@/src/types";
 import { subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToSubtasks, updateTask } from "@/src/lib/api";
 import { classifyDue, dayBucket, todayStart, tomorrowStart } from "@/src/lib/planning";
+import { useOpenTask } from "@/src/lib/use-open-task";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { priorityBorder } from "@/src/lib/task-visuals";
 import { SubtaskHint, groupByParent } from "@/src/components/SubtaskHint";
+import { AssigneeChip } from "@/src/components/AssigneeChip";
 import { TaskModal } from "@/src/components/TaskModal";
 import { cn } from "@/src/lib/utils";
 
@@ -277,7 +279,9 @@ export const PlanDayView: React.FC = () => {
   const pending = plan.filter((t) => t.status !== "done");
   const areaOf = (task: Task) => areas.find((a) => a.id === task.areaId);
   const assigneeOf = (task: Task) => contacts.find((c) => c.id === task.assigneeId);
-  const editingTask = editingId ? tasks.find((t) => t.id === editingId) ?? null : null;
+  // `useOpenTask` e não um `find` directo: mudar a tarefa de espaço tira-a de
+  // `tasks` e o modal fechava-se sozinho a meio da edição.
+  const editingTask = useOpenTask(tasks, editingId);
 
   return (
     <div className="flex h-full flex-col bg-slate-50/60 dark:bg-slate-950">
@@ -459,14 +463,7 @@ export const PlanDayView: React.FC = () => {
                                             {area.name}
                                           </span>
                                         )}
-                                        {assignee && (
-                                          <span className="flex items-center gap-1 text-2xs text-slate-500 dark:text-slate-400">
-                                            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[9px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-400">
-                                              {assignee.name.charAt(0).toUpperCase()}
-                                            </span>
-                                            {assignee.name}
-                                          </span>
-                                        )}
+                                        <AssigneeChip person={assignee} />
                                       </span>
                                     )}
                                   </span>
