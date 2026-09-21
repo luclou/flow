@@ -55,6 +55,24 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
   // trabalho feito desaparecia sem se ver — a mesma rede que segura uma tarefa
   // concluída na lista antes de ela sair.
   const heldSubtasks = useCompletionGrace(subtasks);
+  const heldDone = useCompletionGrace(tasks);
+
+  /**
+   * Uma tarefa fechada vai para o fim do bloco.
+   *
+   * Fica à vista e riscada — serviu-se dela hoje, e apagá-la do bloco era
+   * esconder trabalho feito —, mas deixa de se meter à frente do que ainda
+   * falta. Só conta o `status === "done"`: uma tarefa apenas COMEÇADA (com uma
+   * subtarefa fechada) continua a ser trabalho por fazer e não se mexe do
+   * sítio, por mais que conte para o plano.
+   *
+   * A rede de graça segura no lugar a que acabou de fechar: sem ela a linha
+   * saltava para o fim no mesmo fotograma do clique e o risco nunca se via a
+   * ser desenhado.
+   */
+  const isClosed = (task: Task) => task.status === "done" && !heldDone.has(task.id);
+  const byPlanOrder = (a: Task, b: Task) =>
+    Number(isClosed(a)) - Number(isClosed(b)) || a.order - b.order;
 
   const zones = [
     ...blocks.map((block) => ({ block, tasks: tasks.filter((t) => t.blockId === block.id) })),
@@ -82,9 +100,12 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
 
     const destId = destination.droppableId.slice("day:".length);
     const blockId = destId === "sem-bloco" ? null : destId;
+    // A MESMA ordenação que o ecrã mostra. Com `a.order - b.order` aqui e as
+    // concluídas no fim lá em cima, o índice que o arrasto devolve apontava
+    // para outra tarefa e a linha largada aterrava no sítio errado.
     const destTasks = (zones.find((z) => keyOf(z.block) === destId)?.tasks ?? [])
       .filter((t) => t.id !== draggableId)
-      .sort((a, b) => a.order - b.order);
+      .sort(byPlanOrder);
 
     // A mesma aritmética do quadro: a ordem é a média dos vizinhos, e nos
     // extremos afasta-se 1000 para haver sempre espaço entre duas.
@@ -113,7 +134,7 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
           // no mesmo ecrã.
           const done = inBlock.filter((t) => countsForPlan(t, subtasksByParent.get(t.id) ?? [])).length;
           const open = isOpen(block, index);
-          const ordered = [...inBlock].sort((a, b) => a.order - b.order);
+          const ordered = [...inBlock].sort(byPlanOrder);
 
           return (
             <section
@@ -287,9 +308,12 @@ const DayTaskRow: React.FC<{
       <div className="min-w-0 flex-1">
         <div className={cn(
           "break-words text-sm text-slate-800 dark:text-slate-200",
-          // Riscar a tarefa-mãe quando o que fechou foi uma subtarefa seria
-          // mentira: ela continua por fazer.
-          !onSubtask && finished && "text-slate-400 line-through dark:text-slate-500",
+          // O risco segue o estado da TAREFA e não o do que o círculo fecha.
+          // Riscá-la porque uma subtarefa fechou seria mentira — ela continua
+          // por fazer; e não a riscar quando ela própria está fechada era a
+          // mentira simétrica, que acontecia numa tarefa dada por concluída
+          // com uma subtarefa ainda em aberto.
+          task.status === "done" && "text-slate-400 line-through dark:text-slate-500",
         )}>
           {task.title}
         </div>

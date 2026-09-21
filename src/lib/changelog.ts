@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.28.1",
+    date: "2026-09-21",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "As tarefas concluídas descem para o fim do bloco",
+        body: "No plano do dia, uma tarefa fechada deixa de ficar entre as que ainda falta fazer: desce para o fim do seu bloco, riscada. Continua à vista — serviste-te dela hoje e escondê-la seria apagar trabalho feito —, mas deixa de disputar a atenção com o que está por fazer. A que acabas de fechar fica um instante no sítio, para se ver o risco a ser desenhado, e só depois desce. Uma tarefa apenas começada não se mexe: continua a ser trabalho por fazer.",
+      },
+      {
+        kind: "correção",
+        title: "O risco seguia o círculo em vez da tarefa",
+        body: "Uma tarefa dada por concluída que ainda tivesse uma subtarefa em aberto aparecia sem o risco no título, como se estivesse por fazer. O risco passa a seguir o estado da própria tarefa.",
+      },
+    ],
+  },
+  {
     version: "1.28.0",
     date: "2026-09-20",
     entries: [
