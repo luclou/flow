@@ -102,11 +102,37 @@ essencial:
 - `dist/` é construído no Mac (`npm run build`) e enviado — o Pi não aguenta o
   vite/esbuild em contentor.
 - `rm -rf ~/flow/dist` no Pi, depois `rsync` **incluindo** `dist/`.
+- **`--delete` exige excluir o `.env`.** Ele só existe no Pi — aqui há apenas
+  um `.env.example` —, por isso um `rsync -a --delete` apaga-o, e o
+  `docker compose` recusa-se a arrancar com
+  `required variable JWT_SECRET is missing a value`. Aconteceu. A lista
+  mínima:
+
+  ```
+  rsync -az --delete \
+    --exclude .git --exclude node_modules --exclude data \
+    --exclude backups --exclude 'database.sqlite*' --exclude .env \
+    -e ssh ./ flow-pi-lan:~/flow/
+  ```
+
+  Regra geral: **o que só existe no servidor tem de ser excluído**, senão o
+  `--delete` trata-o como lixo a limpar. Dentro de `~/flow/` isso é hoje só o
+  `.env`; confirma-se com `tar tzf backups/config-*.tar.gz`.
+
+  Se acontecer outra vez, o segredo recupera-se de dois sítios, sem inventar um
+  novo (um segredo novo invalida os tokens e põe toda a gente fora):
+  `docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' flow-app`
+  no contentor que ainda corre, ou o `config-*.tar.gz` do backup nocturno.
 - `docker compose up -d --build` lançado destacado
   (`(setsid nohup … &)`), porque a ligação SSH cai e isso já me levou a
   reportar um deploy falhado que tinha corrido bem.
 - **Capturar o `StartedAt` do contentor ANTES de lançar o build.** Capturá-lo
   depois já deixou um watcher à espera de uma mudança que já tinha acontecido.
+- **O veredicto tem de ficar escrito no Pi**, não na ligação SSH. Um watcher
+  que vive dentro de um `ssh` morre com ele — e a ligação ao Pi cai mesmo, a
+  meio de um build. Lançar a comparação destacada a escrever para
+  `/tmp/flow-deploy-verdict.txt` e depois ler o ficheiro: uma queda passa a
+  custar uma reconexão em vez de todo o deploy.
 
 ### Confirmar, sempre
 
