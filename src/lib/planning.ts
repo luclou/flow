@@ -107,20 +107,49 @@ export const dayBucket = (task: Task, day: number = todayStart()): DayBucket => 
 };
 
 /**
+ * A subtarefa cujo fecho foi o passo DESTE dia, se houve algum.
+ *
+ * Fechar a subtarefa activa não fecha a tarefa-mãe — uma tarefa grande
+ * continua por fazer depois de se lhe dar um passo. Mas no âmbito do plano a
+ * acção necessária do dia em relação a ela ficou feita, e é isso que esta
+ * função identifica.
+ *
+ * O instante vem do `updatedAt`, porque não há coluna de conclusão. Não é
+ * perfeito — editar o título de uma subtarefa já fechada hoje faria com que ela
+ * passasse por passo de hoje —, mas é o único sinal que existe e funciona
+ * retroactivamente, ao contrário de uma coluna nova que só começaria a gravar a
+ * partir de agora.
+ */
+export const stepTakenOn = (subtasks: Task[] | undefined, day: number): Task | undefined => {
+  // O fim do dia avança pelo calendário e não somando 24 horas, que nos dias
+  // de mudança da hora davam 23h ou 25h — a mesma razão do `tomorrowStart`.
+  const end = new Date(day);
+  end.setDate(end.getDate() + 1);
+  const until = end.getTime();
+  return subtasks
+    ?.filter((s) => s.status === "done" && s.updatedAt >= day && s.updatedAt < until)
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+};
+
+/**
  * Uma tarefa do plano dá-se por cumprida quando está concluída, ou — tendo
- * subtarefas — quando pelo menos uma delas está feita.
+ * subtarefas — quando o passo do dia lhe foi dado.
  *
  * A ideia é premiar o arranque: numa tarefa grande, o difícil é começar, e
- * exigir o fecho completo para o dia contar apaga esse esforço. Conta qualquer
- * subtarefa e não só a primeira porque na prática fazem-se fora de ordem, e a
- * regra estrita punia quem tivesse feito trabalho real.
+ * exigir o fecho completo para o dia contar apaga esse esforço.
  *
- * Vive aqui, num sítio só, para a barra do dia, os cabeçalhos das zonas e o
- * resumo do cabeçalho não poderem discordar entre si.
+ * O QUE MUDOU, E PORQUÊ: durante um tempo contava QUALQUER subtarefa feita,
+ * sem olhar a quando. O resultado era um plano que nascia já meio cumprido —
+ * uma tarefa arrastada para hoje com uma subtarefa fechada na semana passada
+ * entrava a contar, sem que nada tivesse sido feito hoje. O número deixava de
+ * medir o dia e passava a medir o histórico. O passo tem de ser DESTE dia.
+ *
+ * Vive aqui, num sítio só, para a barra do dia, os cabeçalhos das zonas e os
+ * contadores dos blocos não poderem discordar entre si.
  */
-export const countsForPlan = (task: Task, subtasks?: Task[]): boolean => {
+export const countsForPlan = (task: Task, subtasks?: Task[], day: number = todayStart()): boolean => {
   if (task.status === "done") return true;
-  return !!subtasks?.some((s) => s.status === "done");
+  return !!stepTakenOn(subtasks, day);
 };
 
 export interface DayProgress {
@@ -143,7 +172,7 @@ export const dayProgress = (
     const subs = subtasksByParent?.get(t.id);
     if (bucket === "plan") {
       p.planTotal++;
-      if (countsForPlan(t, subs)) {
+      if (countsForPlan(t, subs, day)) {
         p.planDone++;
         if (t.status !== "done") p.planStarted++;
       }

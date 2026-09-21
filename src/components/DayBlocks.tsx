@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
 import { Block, Contact, Task } from "@/src/types";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad } from "@/src/lib/blocks";
 import { nextPendingSubtask } from "@/src/components/SubtaskList";
-import { countsForPlan } from "@/src/lib/planning";
+import { countsForPlan, stepTakenOn, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
@@ -70,9 +70,27 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
    * saltava para o fim no mesmo fotograma do clique e o risco nunca se via a
    * ser desenhado.
    */
-  const isClosed = (task: Task) => task.status === "done" && !heldDone.has(task.id);
-  const byPlanOrder = (a: Task, b: Task) =>
-    Number(isClosed(a)) - Number(isClosed(b)) || a.order - b.order;
+  const dayStart = todayStart();
+
+  /**
+   * Os três estados de uma tarefa dentro do dia, por ordem de atenção:
+   *
+   *   0 — por fazer, ou acabada de mexer (a rede de graça segura-a no sítio
+   *       durante a animação; sem isso saltava de tier no mesmo fotograma do
+   *       clique e não se via nada acontecer)
+   *   1 — o passo do dia está dado: fechou-se hoje a subtarefa activa. A
+   *       tarefa continua por fazer, mas a acção que o plano lhe pedia hoje
+   *       está cumprida, e deixa de disputar atenção com o que falta
+   *   2 — concluída
+   */
+  const rankOf = (task: Task): number => {
+    const subs = subtasksByParent.get(task.id) ?? [];
+    if (heldDone.has(task.id) || subs.some((s) => heldSubtasks.has(s.id))) return 0;
+    if (task.status === "done") return 2;
+    return stepTakenOn(subs, dayStart) ? 1 : 0;
+  };
+
+  const byPlanOrder = (a: Task, b: Task) => rankOf(a) - rankOf(b) || a.order - b.order;
 
   const zones = [
     ...blocks.map((block) => ({ block, tasks: tasks.filter((t) => t.blockId === block.id) })),
@@ -90,7 +108,12 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
     // A que acabou de fechar tem precedência sobre a seguinte: é ela que fica
     // à vista enquanto a rede de graça a segurar.
     const justClosed = subs.find((s) => heldSubtasks.has(s.id));
-    return justClosed ?? nextPendingSubtask(subs) ?? task;
+    // E a seguir a ela, o passo de hoje — durante o resto do dia, e não só os
+    // 620ms da animação. Saltar logo para a subtarefa seguinte apagava a prova
+    // do trabalho feito e punha no lugar dela um passo que já é de amanhã: a
+    // linha voltava a parecer por começar um segundo depois de se ter feito o
+    // que o dia lhe pedia.
+    return justClosed ?? stepTakenOn(subs, dayStart) ?? nextPendingSubtask(subs) ?? task;
   };
 
   const handleDragEnd = (result: DropResult) => {
@@ -132,7 +155,7 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
           // conta assim que uma subtarefa dela estiver feita. É a mesma regra
           // da barra do dia, e se aqui fosse outra os dois números discordavam
           // no mesmo ecrã.
-          const done = inBlock.filter((t) => countsForPlan(t, subtasksByParent.get(t.id) ?? [])).length;
+          const done = inBlock.filter((t) => countsForPlan(t, subtasksByParent.get(t.id) ?? [], dayStart)).length;
           const open = isOpen(block, index);
           const ordered = [...inBlock].sort(byPlanOrder);
 
@@ -231,6 +254,7 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
                               task={task}
                               target={targetOf(task)}
                               subs={subtasksByParent.get(task.id) ?? []}
+                              stepDone={rankOf(task) === 1}
                               assignee={contacts.find((c) => c.id === task.assigneeId)}
                               onToggle={onToggle}
                               onEdit={onEdit}
@@ -266,12 +290,14 @@ const DayTaskRow: React.FC<{
   task: Task;
   target: Task;
   subs: Task[];
+  /** O passo que o plano pedia hoje está dado — a tarefa em si continua aberta. */
+  stepDone: boolean;
   assignee?: Contact;
   onToggle: (task: Task) => void;
   onEdit: (task: Task) => void;
   dragProvided: any;
   isDragging: boolean;
-}> = ({ task, target, subs, assignee, onToggle, onEdit, dragProvided, isDragging }) => {
+}> = ({ task, target, subs, stepDone, assignee, onToggle, onEdit, dragProvided, isDragging }) => {
   const onSubtask = target.id !== task.id;
   const finished = target.status === "done";
   const doneSubs = subs.filter((s) => s.status === "done").length;
@@ -338,8 +364,16 @@ const DayTaskRow: React.FC<{
           </div>
         )}
 
-        {(task.reference || assignee) && (
+        {(task.reference || assignee || stepDone) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            {/* Sem juízo e sem verde de "parabéns": diz o que ficou feito, não
+                avalia. E a palavra vem sempre, porque a cor sozinha não pode
+                carregar a informação. */}
+            {stepDone && (
+              <span className="ui-chip bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                feito por hoje
+              </span>
+            )}
             <TaskReference reference={task.reference} revealOnHover={false} />
             <AssigneeChip person={assignee} />
           </div>

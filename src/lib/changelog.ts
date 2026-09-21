@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.29.0",
+    date: "2026-09-21",
+    entries: [
+      {
+        kind: "novo",
+        title: "\"Feito por hoje\" — o passo do dia, representado",
+        body: "Fechar a subtarefa activa não fecha a tarefa: uma tarefa grande continua por fazer depois de se lhe dar um passo. Mas a acção que o plano lhe pedia hoje ficou feita, e isso passa a ver-se. A subtarefa que fechaste fica à vista, riscada, durante o resto do dia — em vez de a linha saltar logo para o passo seguinte, que já é de amanhã —, a tarefa recebe a marca \"feito por hoje\" e desce para debaixo do que ainda falta, sem chegar ao fundo onde ficam as concluídas.",
+      },
+      {
+        kind: "correção",
+        title: "O plano do dia nascia meio cumprido",
+        body: "Uma tarefa trazida para hoje com uma subtarefa fechada noutro dia entrava a contar como progresso, e o dia começava a dizer \"2/9\" sem que nada tivesse sido feito. O número media o histórico em vez do dia. Agora só conta o passo dado HOJE — esta manhã, o plano teria dito 0/9, que é a verdade.",
+      },
+    ],
+  },
+  {
     version: "1.28.1",
     date: "2026-09-21",
     entries: [
