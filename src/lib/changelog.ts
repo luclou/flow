@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.30.1",
+    date: "2026-09-22",
+    entries: [
+      {
+        kind: "correção",
+        title: "As referências que são links já parecem links",
+        body: "Uma referência que abre uma página, uma que abre o Obsidian e um assunto de email que se copia estavam todas vestidas do mesmo cinzento, sem sublinhado e sem cursor de mão — não havia como saber qual era qual sem clicar, e nenhuma parecia clicável. As que levam a algum lado passam a azul, com sublinhado ao passar o rato; as que copiam ficam discretas como estavam. O que cada uma faz não mudou.",
+      },
+    ],
+  },
+  {
     version: "1.30.0",
     date: "2026-09-22",
     entries: [
