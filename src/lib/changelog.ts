@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.32.0",
+    date: "2026-09-22",
+    entries: [
+      {
+        kind: "novo",
+        title: "Os links do detalhe abrem-se com um clique",
+        body: "No detalhe de uma tarefa, uma referência que é endereço ganha um botão ao lado para abrir — e o campo continua a ser campo, para se poder editar como sempre. Um botão em vez de transformar o campo em ligação: um campo que às vezes é caixa de texto e às vezes é link obriga a adivinhar qual dos dois está à frente. Nos comentários, os endereços ficam clicáveis no próprio texto. E as ligações escritas dentro da descrição aparecem listadas por baixo dela, porque dentro de uma caixa de edição não há como tornar um endereço clicável.",
+      },
+      {
+        kind: "melhoria",
+        title: "As subtarefas mostram o texto todo",
+        body: "No detalhe da tarefa, uma subtarefa comprida era cortada a meio com reticências. Uma subtarefa é uma frase e não um rótulo — \"enviar sgc para correção de cabimento\" cortada não diz o que é preciso fazer —, e ali há largura de sobra. Passa a ocupar as linhas de que precisar.",
+      },
+    ],
+  },
+  {
     version: "1.31.0",
     date: "2026-09-22",
     entries: [

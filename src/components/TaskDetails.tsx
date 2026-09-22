@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { AlignLeft, UserPlus, CheckCircle2, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, PieChart, Target } from "lucide-react";
+import { AlignLeft, UserPlus, CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, PieChart, Target } from "lucide-react";
 import { Task, Contact, List, Section, Label, Area, RESPONSIBILITY_RINGS } from "@/src/types";
 import {
   DropdownMenu,
@@ -12,7 +12,8 @@ import { dueState, formatDue } from "@/src/lib/dates";
 import { classifyDue } from "@/src/lib/planning";
 import { SubtaskList } from "@/src/components/SubtaskList";
 import { TaskComments } from "@/src/components/TaskComments";
-import { cn, copyToClipboard } from "@/src/lib/utils";
+import { cn, copyToClipboard, parseReference } from "@/src/lib/utils";
+import { linksIn } from "@/src/components/LinkedText";
 
 interface TaskDetailsProps {
   task: Task;
@@ -98,6 +99,13 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
     el.style.height = `${el.scrollHeight}px`;
   }, [description]);
 
+  // Calculado sobre o valor que está no campo AGORA, e não sobre o que está
+  // gravado: colar um endereço faz o botão de abrir aparecer logo, sem esperar
+  // pelo blur que grava.
+  const parsedReference = parseReference(reference);
+  const referenceLink = parsedReference && parsedReference.kind !== "text" ? parsedReference : null;
+  const descriptionLinks = linksIn(description);
+
   const assignee = contacts?.find((c) => c.id === task.assigneeId);
   const requester = contacts?.find((c) => c.id === task.requesterId);
   const spaces = [INBOX_SPACE, ...(lists ?? []).filter((l) => l.id !== "inbox")];
@@ -172,6 +180,22 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             onFocus={() => { isEditingReference.current = true; }}
             onBlur={saveReference}
           />
+          {/* Um botão ao lado, e não o campo transformado em ligação: aqui a
+              referência tem de continuar a editar-se, e um campo que às vezes
+              é caixa de texto e às vezes é link obriga a adivinhar qual dos
+              dois está à frente. O botão só aparece quando há mesmo para onde
+              ir, por isso a sua presença já é a resposta. */}
+          {referenceLink && (
+            <a
+              href={referenceLink.href}
+              {...(referenceLink.kind === "url" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              title={`Abrir ${referenceLink.display}`}
+              aria-label={`Abrir ${referenceLink.display}`}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:text-blue-400 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
+            >
+              <ExternalLink size={14} />
+            </a>
+          )}
           <button
             type="button"
             onClick={copyReference}
@@ -202,6 +226,29 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           onFocus={() => { isEditingDescription.current = true; }}
           onBlur={saveDescription}
         />
+
+        {/* As ligações que a descrição contém, por baixo dela. Dentro de um
+            `<textarea>` não há como tornar um endereço clicável — uma caixa de
+            edição não aceita marcação —, e trocá-la por texto formatado quando
+            perde o foco obrigava a adivinhar se estava a ler ou a escrever.
+            Assim a caixa continua a ser só uma caixa, e o caminho para fora
+            fica ao lado dela. */}
+        {descriptionLinks.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            {descriptionLinks.map((l) => (
+              <a
+                key={l.href}
+                href={l.href}
+                {...(l.kind === "url" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                title={`Abrir ${l.href}`}
+                className="flex min-w-0 items-center gap-1 text-2xs text-blue-600 hover:underline underline-offset-2 dark:text-blue-400"
+              >
+                <ExternalLink size={10} className="shrink-0" />
+                <span className="truncate">{l.display}</span>
+              </a>
+            ))}
+          </div>
+        )}
 
         {subtasks && onSubtasksChange && (
           <div className="mt-5">

@@ -140,14 +140,18 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
                         {...dp.draggableProps}
                         style={dp.draggableProps.style as React.CSSProperties}
                         className={cn(
-                          "group flex items-center gap-1.5 rounded-md px-1 py-1 transition-colors",
+                          // `items-start` e não `items-center`: o título passou
+                          // a poder ocupar várias linhas, e centrado deixava a
+                          // alça e o círculo a meio do parágrafo em vez de
+                          // alinhados com a primeira linha.
+                          "group flex items-start gap-1.5 rounded-md px-1 py-1 transition-colors",
                           snapshot.isDragging ? "bg-white shadow-sm dark:bg-slate-800" : "hover:bg-slate-50 dark:hover:bg-slate-800/60",
                         )}
                       >
                         <span
                           {...dp.dragHandleProps}
                           aria-label="Reordenar subtarefa"
-                          className="cursor-grab text-slate-300 opacity-0 transition-opacity group-hover:opacity-100 active:cursor-grabbing dark:text-slate-600"
+                          className="mt-0.5 shrink-0 cursor-grab text-slate-300 opacity-0 transition-opacity group-hover:opacity-100 active:cursor-grabbing dark:text-slate-600"
                         >
                           <GripVertical size={13} />
                         </span>
@@ -157,7 +161,9 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
                           onClick={() => toggle(sub)}
                           aria-label={sub.status === "done" ? "Marcar por fazer" : "Marcar concluída"}
                           className={cn(
-                            "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+                            // `mt-[3px]` centra o círculo na PRIMEIRA linha do
+                            // título, agora que ele pode ter várias.
+                            "mt-[3px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
                             sub.status === "done"
                               ? "border-transparent bg-slate-400 dark:bg-slate-500"
                               : "border-slate-300 hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400",
@@ -187,7 +193,12 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
                             type="button"
                             onClick={() => { setEditingId(sub.id); setEditTitle(sub.title); }}
                             className={cn(
-                              "min-w-0 flex-1 truncate text-left text-sm",
+                              // Sem `truncate`: uma subtarefa é uma frase e não
+                              // um rótulo — "enviar sgc para correção de
+                              // cabimento" cortada a meio não diz o que é
+                              // preciso fazer, e aqui dentro do detalhe há
+                              // largura de sobra para a mostrar inteira.
+                              "min-w-0 flex-1 break-words text-left text-sm",
                               sub.status === "done"
                                 ? "text-slate-400 line-through dark:text-slate-500"
                                 : "text-slate-700 dark:text-slate-300",
@@ -201,7 +212,7 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
                           type="button"
                           onClick={() => remove(sub)}
                           aria-label={`Eliminar subtarefa ${sub.title}`}
-                          className="shrink-0 text-slate-300 opacity-0 transition-opacity hover:text-red-600 group-hover:opacity-100 dark:text-slate-600 dark:hover:text-red-400"
+                          className="mt-0.5 shrink-0 text-slate-300 opacity-0 transition-opacity hover:text-red-600 group-hover:opacity-100 dark:text-slate-600 dark:hover:text-red-400"
                         >
                           <Trash2 size={13} />
                         </button>

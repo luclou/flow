@@ -8,6 +8,7 @@ import { useEncryption } from "@/src/lib/encryption-provider";
 import { encryptField } from "@/src/lib/crypto";
 import { decryptComments } from "@/src/lib/task-crypto";
 import { cn } from "@/src/lib/utils";
+import { LinkedText } from "@/src/components/LinkedText";
 
 /**
  * Os comentários de uma tarefa.
@@ -103,7 +104,12 @@ export const TaskComments: React.FC<{ task: Task; encrypted?: boolean }> = ({ ta
                 />
               ) : (
                 <>
-                  <p className="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">{c.body}</p>
+                  {/* Aqui o corpo é mostrado e não editado — a edição abre-se
+                      no botão ao lado —, por isso as ligações podem ficar
+                      clicáveis no próprio texto, sem disputar com nada. */}
+                  <p className="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">
+                    <LinkedText text={c.body} />
+                  </p>
                   <div className="mt-1 flex items-center gap-2">
                     <span className="text-2xs text-slate-400 dark:text-slate-500">
                       {when(c.createdAt)}
