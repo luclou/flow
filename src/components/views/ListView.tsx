@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
-import { classifyDue, countsForPlan, dayBucket, dayProgress, todayStart } from "@/src/lib/planning";
+import { classifyDue, countsForPlan, dayBucket, dayProgress, startOfDay, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
@@ -22,6 +22,7 @@ import { TaskDetails } from "../TaskDetails";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
 import { AssigneeBadge } from "../AssigneeBadge";
+import { DayStepToast, DayStepCelebration } from "../DayStepToast";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { DatePicker } from "../ui/date-picker";
@@ -64,6 +65,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   // Editar a partir da vista de blocos: o modal, pelo id — a linha expansível
   // do resto da lista não existe dentro de um bloco.
   const [editingBlockTaskId, setEditingBlockTaskId] = useState<string | null>(null);
+  const [celebration, setCelebration] = useState<DayStepCelebration | null>(null);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDesc, setNewTaskDesc] = useState("");
@@ -682,9 +684,50 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                       onReorder={(taskId, p2) => { applyLocal(taskId, p2); updateTask(taskId, p2).catch(console.error); }}
                       onToggle={(target) => {
                         const next = target.status === "done" ? "pending" : "done";
-                        if (displayTasks.some(t => t.id === target.id)) applyLocal(target.id, { status: next });
-                        else setSubtasks(prev => prev.map(s2 => (s2.id === target.id ? { ...s2, status: next } : s2)));
+                        const isSubtask = !displayTasks.some(t => t.id === target.id);
+                        const now = Date.now();
+
+                        if (!isSubtask) applyLocal(target.id, { status: next, completedAt: next === "done" ? now : null });
+                        else setSubtasks(prev => prev.map(s2 => (
+                          s2.id === target.id ? { ...s2, status: next, completedAt: next === "done" ? now : null } : s2
+                        )));
                         updateTask(target.id, { status: next }).catch(console.error);
+
+                        if (next !== "done") return;
+                        const planTasks = planGroups.flatMap(g => g.tasks);
+                        const parent = isSubtask
+                          ? planTasks.find(t => t.id === target.parentId)
+                          : planTasks.find(t => t.id === target.id);
+                        if (!parent) return;
+
+                        // A data de hoje sai da tarefa: o que ela pedia hoje
+                        // ficou feito, e deixá-la com a data de hoje fazia-a
+                        // aparecer amanhã como atrasada. Sai SÓ a data — o
+                        // `planned`/`plannedFor` fica, senão a tarefa caía do
+                        // plano de hoje no mesmo instante em que se fez o
+                        // trabalho, e o bloco perdia a prova dele.
+                        const day = todayStart();
+                        const dateCleared = isSubtask && parent.dueDate != null && startOfDay(parent.dueDate) === day;
+                        if (dateCleared) {
+                          applyLocal(parent.id, { dueDate: null });
+                          updateTask(parent.id, { dueDate: null }).catch(console.error);
+                        }
+
+                        const block = blocks.find(b => b.id === parent.blockId) ?? null;
+                        const inBlock = planTasks.filter(t => t.blockId === parent.blockId);
+                        const done = inBlock.filter(t => (
+                          // Esta acabou de contar; as outras respondem por si.
+                          t.id === parent.id || countsForPlan(t, subtasksByParent.get(t.id), day)
+                        )).length;
+
+                        setCelebration({
+                          id: now,
+                          what: target.title,
+                          blockName: block?.name ?? null,
+                          done,
+                          total: inBlock.length,
+                          dateCleared,
+                        });
                       }}
                       onEdit={(task) => setEditingBlockTaskId(task.id)}
                     />
@@ -841,6 +884,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
           )}
         </div>
       )}
+
+      <DayStepToast celebration={celebration} onDismiss={() => setCelebration(null)} />
 
       {editingBlockTask && (
         <TaskModal

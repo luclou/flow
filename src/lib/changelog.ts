@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.30.0",
+    date: "2026-09-22",
+    entries: [
+      {
+        kind: "correção",
+        title: "Uma subtarefa fechada noutro dia aparecia como feita hoje",
+        body: "O plano do dia usava a hora da última alteração da subtarefa para saber quando ela tinha sido fechada, e isso não serve: acrescentar uma subtarefa reordena todas as outras, e a hora de todas passava a ser agora. Uma subtarefa fechada há dias ressuscitava como o passo de hoje. Passa a haver um registo próprio do momento em que cada coisa é dada por concluída. As que já estavam fechadas antes disto não contam para dia nenhum — não se inventa uma hora que não se sabe.",
+      },
+      {
+        kind: "novo",
+        title: "Dado o passo do dia, a tarefa larga a data",
+        body: "Quando fechas a subtarefa que o plano pedia para hoje, a tarefa deixa de ter data. O que ela pedia hoje ficou feito, e mantê-la com a data de hoje fazia-a aparecer amanhã como atrasada por um trabalho que não estava em falta. Ela continua no plano de hoje, com a marca \"feito por hoje\" — só a data sai. Amanhã volta ao sítio de onde veio, por agendar, à espera de ser escolhida outra vez.",
+      },
+      {
+        kind: "novo",
+        title: "Um aviso a dar conta do passo dado",
+        body: "Fechar o passo do dia passa a mostrar um aviso: quanto do bloco já está feito, e que a data saiu da tarefa. Essa última parte é a que mais interessa não ficar calada — é uma alteração que a aplicação faz sozinha, e descobri-la mais tarde sem explicação seria pior do que não a fazer. Quando o bloco fica despachado, o aviso diz-lhe o nome.",
+      },
+    ],
+  },
+  {
     version: "1.29.1",
     date: "2026-09-22",
     entries: [

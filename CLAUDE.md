@@ -92,6 +92,16 @@ quer.
 Criar dados de teste com prefixo `ZZ`, apagá-los no fim, e **diferenciar contra
 uma cópia tirada antes**. A base de dev tem dados reais do utilizador.
 
+A cópia tira-se com `sqlite3 … ".backup"`, **nunca com `cp`** — e isto vale para
+a base de dev tanto como para a de produção. Um `cp` lê só o ficheiro principal
+e deixa o WAL para trás, portanto a "cópia de antes" fica com um estado
+arbitrariamente velho: escritas que já aconteceram faltam, apagamentos que já
+aconteceram continuam lá. O `comm -23` contra ela acusa perdas e ganhos que
+nunca existiram, e passa-se o tempo a investigar um fantasma.
+
+Para uma sessão de teste vale ainda mais a pena apontar ao `DB_PATH` de uma
+base descartável, se o trabalho não precisar dos dados reais.
+
 ---
 
 ## Deploy

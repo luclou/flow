@@ -200,6 +200,21 @@ async function setupDatabase() {
     console.log("migração: coluna tasks.blockId adicionada");
   }
 
+  /**
+   * Quando a tarefa foi dada por concluída.
+   *
+   * Nasce NULL em todas, incluindo nas que já estão fechadas. O `updatedAt`
+   * parecia servir de substituto e não serve: é carimbado por qualquer
+   * escrita, e reordenar subtarefas reescreve a `order` de todas as irmãs no
+   * mesmo segundo — uma subtarefa fechada há uma semana ficava a dizer que
+   * tinha sido feita hoje. Preencher a coluna nova a partir dele era importar
+   * essa mentira para dentro dela; mais vale não saber. A partir daqui, sabe-se.
+   */
+  if (!taskColumns.some((c: any) => c.name === "completedAt")) {
+    await db.exec(`ALTER TABLE tasks ADD COLUMN completedAt INTEGER`);
+    console.log("migração: coluna tasks.completedAt adicionada");
+  }
+
   await db.exec(`
     CREATE TABLE IF NOT EXISTS areas (
       id TEXT PRIMARY KEY,
@@ -616,10 +631,10 @@ async function startServer() {
     const task = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, completedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       // areaId/responsibility use `?? null`, not `|| null`: responsibility 0
       // ("Executo") is a legitimate value that `||` would turn into null.
-      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null]
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), task.status === "done" ? Date.now() : null, JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null]
     );
     res.json({ ...task, id, ownerId: req.user.uid });
   }));
@@ -630,8 +645,21 @@ async function startServer() {
     if (!t) {
       res.status(404).json({ error: "Not found" }); return;
     }
+
+    // `completedAt` é decidido aqui e nunca vem do cliente. São muitos os
+    // sítios que fecham uma tarefa — o círculo da lista, o do quadro, o do
+    // plano do dia, o do modal — e um que se esquecesse de o mandar deixava a
+    // coluna a mentir. Só a transição conta: reescrever `status: "done"` numa
+    // tarefa já fechada (o que acontece a cada reordenação) não mexe no
+    // instante, que é precisamente o erro que o `updatedAt` tinha.
+    const nextStatus = updates.status !== undefined ? updates.status : t.status;
+    const completedAt =
+      nextStatus === "done"
+        ? (t.status === "done" ? t.completedAt : Date.now())
+        : null;
+
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -642,6 +670,7 @@ async function startServer() {
         updates.dueDate !== undefined ? updates.dueDate : t.dueDate,
         updates.order !== undefined ? updates.order : t.order,
         Date.now(),
+        completedAt,
         updates.labels !== undefined ? JSON.stringify(updates.labels) : t.labels,
         updates.parentId !== undefined ? updates.parentId : t.parentId,
         updates.assigneeId !== undefined ? updates.assigneeId : t.assigneeId,

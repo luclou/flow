@@ -114,11 +114,14 @@ export const dayBucket = (task: Task, day: number = todayStart()): DayBucket => 
  * acção necessária do dia em relação a ela ficou feita, e é isso que esta
  * função identifica.
  *
- * O instante vem do `updatedAt`, porque não há coluna de conclusão. Não é
- * perfeito — editar o título de uma subtarefa já fechada hoje faria com que ela
- * passasse por passo de hoje —, mas é o único sinal que existe e funciona
- * retroactivamente, ao contrário de uma coluna nova que só começaria a gravar a
- * partir de agora.
+ * O instante vem do `completedAt`, e não do `updatedAt`. Chegou a vir do
+ * `updatedAt` durante um dia, e não sobreviveu ao primeiro contacto: ele é
+ * carimbado por QUALQUER escrita, e acrescentar uma subtarefa reordena — e
+ * portanto reescreve — todas as irmãs no mesmo segundo. Uma subtarefa fechada
+ * há uma semana passava a dizer que tinha sido feita hoje.
+ *
+ * Uma subtarefa fechada antes de a coluna existir tem `completedAt` nulo e não
+ * conta para dia nenhum. É o correcto: "não sei quando" nunca é "hoje".
  */
 export const stepTakenOn = (subtasks: Task[] | undefined, day: number): Task | undefined => {
   // O fim do dia avança pelo calendário e não somando 24 horas, que nos dias
@@ -127,8 +130,8 @@ export const stepTakenOn = (subtasks: Task[] | undefined, day: number): Task | u
   end.setDate(end.getDate() + 1);
   const until = end.getTime();
   return subtasks
-    ?.filter((s) => s.status === "done" && s.updatedAt >= day && s.updatedAt < until)
-    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    ?.filter((s) => s.status === "done" && s.completedAt != null && s.completedAt >= day && s.completedAt < until)
+    .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))[0];
 };
 
 /**

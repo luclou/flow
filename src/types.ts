@@ -76,6 +76,19 @@ export interface Task {
   order: number;
   createdAt: number;
   updatedAt: number;
+  /**
+   * Quando a tarefa passou a `done`. Null enquanto estiver por fazer, e
+   * limpo se for reaberta.
+   *
+   * Existe porque o `updatedAt` não serve para a mesma pergunta: ele é
+   * carimbado por QUALQUER escrita, e reordenar subtarefas reescreve a `order`
+   * de todas as irmãs de uma vez. Uma subtarefa fechada há uma semana ficava
+   * com `updatedAt` de hoje e o plano do dia dava-a por feita hoje.
+   *
+   * Nulo também nas que já estavam fechadas antes desta coluna existir — não
+   * se inventa um instante que não se sabe, e "não sei quando" nunca é "hoje".
+   */
+  completedAt?: number | null;
   labels: string[]; // Label IDs
   parentId: string | null;
   assigneeId?: string | null;
