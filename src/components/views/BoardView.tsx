@@ -11,7 +11,7 @@ import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
-import { AssigneeChip } from "../AssigneeChip";
+import { AssigneeBadge } from "../AssigneeBadge";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
@@ -840,7 +840,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 Sem stopPropagation geral: um já viveu aqui e engolia os
                 cliques destinados a abrir a tarefa. Os dois filhos
                 interactivos travam a propagação por sua conta. */}
-            {(task.dueDate || parseReference(task.reference) || assignee) && (
+            {(task.dueDate || parseReference(task.reference)) && (
               <div className="flex items-center gap-2 mt-2.5 ml-[30px] min-w-0">
                 {task.dueDate && (
                   <div className={cn("ui-chip flex items-center gap-1 shrink-0", dueChipClass[dueState(task.dueDate, task.status)])}>
@@ -848,9 +848,17 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                   </div>
                 )}
                 <TaskReference reference={task.reference} />
-                <AssigneeChip person={assignee} />
               </div>
             )}
+
+            {/* O responsável divide o canto com o menu "⋯" em vez de somar-se
+                a ele: os dois nunca se vêem ao mesmo tempo, porque o menu só
+                existe no hover e é aí que a bolinha se apaga. O `pr-6` que o
+                título já reservava para o menu serve os dois. */}
+            <AssigneeBadge
+              person={assignee}
+              className="pointer-events-none absolute right-1.5 top-1.5 opacity-100 transition-opacity group-hover:opacity-0"
+            />
 
             <div className="absolute right-1.5 top-1.5" onClick={e => e.stopPropagation()}>
                <DropdownMenu>

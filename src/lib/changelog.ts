@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.29.1",
+    date: "2026-09-22",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "O responsável passou a uma bolinha com as iniciais",
+        body: "Era bolinha mais nome por extenso, e num cartão que já leva título, referência, data, área e contador de subtarefas um \"Lúcio Lourenço\" inteiro roubava uma linha a cada tarefa atribuída. Agora são duas letras no canto superior direito. O que se procura de relance é \"isto é meu ou de outra pessoa?\", e a isso as iniciais respondem tão bem como o nome — que continua lá, ao passar o rato por cima, para desfazer a dúvida quando duas pessoas partilham iniciais. No quadro, a bolinha divide o canto com o menu \"⋯\" em vez de somar-se a ele: nunca se vêem ao mesmo tempo.",
+      },
+    ],
+  },
+  {
     version: "1.29.0",
     date: "2026-09-21",
     entries: [

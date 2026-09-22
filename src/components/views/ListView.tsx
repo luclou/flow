@@ -21,7 +21,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { TaskDetails } from "../TaskDetails";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
-import { AssigneeChip } from "../AssigneeChip";
+import { AssigneeBadge } from "../AssigneeBadge";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { DatePicker } from "../ui/date-picker";
@@ -996,7 +996,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
           // of the strip is inert, so this stays without a blanket handler —
           // one used to live here and swallowed clicks meant to open the task.
           <div className="flex items-center gap-2 flex-shrink-0">
-            <AssigneeChip person={contacts.find(c => c.id === task.assigneeId)} compact />
+            <AssigneeBadge person={contacts.find(c => c.id === task.assigneeId)} />
             <TaskReference reference={task.reference} />
             {task.labels && task.labels.length > 0 && (
               <span className="flex items-center gap-1">

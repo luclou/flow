@@ -9,7 +9,7 @@ import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
 import { TaskReference } from "@/src/components/TaskReference";
-import { AssigneeChip } from "@/src/components/AssigneeChip";
+import { AssigneeBadge } from "@/src/components/AssigneeBadge";
 import { cn } from "@/src/lib/utils";
 
 /**
@@ -332,16 +332,23 @@ const DayTaskRow: React.FC<{
       )}
 
       <div className="min-w-0 flex-1">
-        <div className={cn(
-          "break-words text-sm text-slate-800 dark:text-slate-200",
-          // O risco segue o estado da TAREFA e não o do que o círculo fecha.
-          // Riscá-la porque uma subtarefa fechou seria mentira — ela continua
-          // por fazer; e não a riscar quando ela própria está fechada era a
-          // mentira simétrica, que acontecia numa tarefa dada por concluída
-          // com uma subtarefa ainda em aberto.
-          task.status === "done" && "text-slate-400 line-through dark:text-slate-500",
-        )}>
-          {task.title}
+        {/* A bolinha do responsável encosta ao topo, à direita do título. Em
+            flexbox e não em absoluto: assim o título encolhe por ela em vez de
+            lhe correr por baixo, e a linha não precisa de reservar largura
+            nenhuma quando não há responsável. */}
+        <div className="flex items-start gap-2">
+          <div className={cn(
+            "min-w-0 flex-1 break-words text-sm text-slate-800 dark:text-slate-200",
+            // O risco segue o estado da TAREFA e não o do que o círculo fecha.
+            // Riscá-la porque uma subtarefa fechou seria mentira — ela continua
+            // por fazer; e não a riscar quando ela própria está fechada era a
+            // mentira simétrica, que acontecia numa tarefa dada por concluída
+            // com uma subtarefa ainda em aberto.
+            task.status === "done" && "text-slate-400 line-through dark:text-slate-500",
+          )}>
+            {task.title}
+          </div>
+          <AssigneeBadge person={assignee} className="mt-px" />
         </div>
 
         {onSubtask && (
@@ -364,7 +371,7 @@ const DayTaskRow: React.FC<{
           </div>
         )}
 
-        {(task.reference || assignee || stepDone) && (
+        {(task.reference || stepDone) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
             {/* Sem juízo e sem verde de "parabéns": diz o que ficou feito, não
                 avalia. E a palavra vem sempre, porque a cor sozinha não pode
@@ -375,7 +382,6 @@ const DayTaskRow: React.FC<{
               </span>
             )}
             <TaskReference reference={task.reference} revealOnHover={false} />
-            <AssigneeChip person={assignee} />
           </div>
         )}
       </div>

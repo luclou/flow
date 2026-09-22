@@ -15,7 +15,7 @@ import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { priorityBorder } from "@/src/lib/task-visuals";
 import { SubtaskHint, groupByParent } from "@/src/components/SubtaskHint";
-import { AssigneeChip } from "@/src/components/AssigneeChip";
+import { AssigneeBadge } from "@/src/components/AssigneeBadge";
 import { TaskModal } from "@/src/components/TaskModal";
 import { cn } from "@/src/lib/utils";
 
@@ -448,9 +448,15 @@ export const PlanDayView: React.FC = () => {
                                   className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 p-3 pr-1 text-left"
                                 >
                                   <span className="min-w-0 flex-1">
-                                    <span className="block break-words text-sm text-slate-800 dark:text-slate-200">{task.title}</span>
+                                    {/* O responsável encosta ao topo, à direita
+                                        do título: duas letras em vez de um nome
+                                        inteiro a roubar uma linha ao cartão. */}
+                                    <span className="flex items-start gap-2">
+                                      <span className="block min-w-0 flex-1 break-words text-sm text-slate-800 dark:text-slate-200">{task.title}</span>
+                                      <AssigneeBadge person={assignee} className="mt-px" />
+                                    </span>
                                     <SubtaskHint subtasks={subs} wrap className="mt-1" />
-                                    {(task.dueDate || area || assignee) && (
+                                    {(task.dueDate || area) && (
                                       <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                                         {task.dueDate && (
                                           <span className={cn("ui-chip flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
@@ -463,7 +469,6 @@ export const PlanDayView: React.FC = () => {
                                             {area.name}
                                           </span>
                                         )}
-                                        <AssigneeChip person={assignee} />
                                       </span>
                                     )}
                                   </span>
