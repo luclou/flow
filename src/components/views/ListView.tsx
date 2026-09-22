@@ -219,9 +219,20 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     if (filter === "today") {
       // Só o próprio dia. Mostrar também os atrasados enchia o Hoje com o que
       // ficou para trás — que é o oposto do que a vista serve.
+      //
+      // Duas maneiras de pertencer a hoje, e tem de ser as duas: ter data de
+      // hoje, OU estar planeada para hoje. A segunda parecia redundante e não
+      // é — dar-se o passo do dia TIRA a data à tarefa, e com o filtro só por
+      // data ela desaparecia do Hoje no mesmo instante em que se fazia o
+      // trabalho, levando atrás o bloco inteiro quando era a última que lá
+      // estava. O `plannedFor` é que diz a que dia a tarefa pertence; a data é
+      // outra coisa.
       const startOfToday = todayStart();
       const endOfToday = new Date().setHours(23,59,59,999);
-      result = result.filter(t => t.dueDate && t.dueDate >= startOfToday && t.dueDate <= endOfToday);
+      result = result.filter(t =>
+        (t.dueDate != null && t.dueDate >= startOfToday && t.dueDate <= endOfToday) ||
+        dayBucket(t, startOfToday) !== "other"
+      );
     }
     
     if (filterAssignee) {

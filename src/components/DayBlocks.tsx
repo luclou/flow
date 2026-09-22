@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
-import { ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
 import { Block, Contact, Task } from "@/src/types";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad } from "@/src/lib/blocks";
 import { nextPendingSubtask } from "@/src/components/SubtaskList";
@@ -95,12 +95,36 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
   const zones = [
     ...blocks.map((block) => ({ block, tasks: tasks.filter((t) => t.blockId === block.id) })),
     { block: null, tasks: tasks.filter((t) => !t.blockId || !blocks.some((b) => b.id === t.blockId)) },
-  ].filter((z) => z.tasks.length > 0);
+  ]
+    .filter((z) => z.tasks.length > 0)
+    .map((z) => {
+      // `countsForPlan` e não "a tarefa está fechada": uma tarefa grande conta
+      // assim que lhe for dado o passo do dia. É a mesma regra da barra do dia,
+      // e se aqui fosse outra os dois números discordavam no mesmo ecrã.
+      const done = z.tasks.filter((t) => countsForPlan(t, subtasksByParent.get(t.id) ?? [], dayStart)).length;
+      return { ...z, done, settled: done === z.tasks.length };
+    });
 
   if (zones.length === 0) return null;
 
+  /**
+   * Os blocos despachados descem para o fim, pela mesma razão que as tarefas
+   * concluídas: ficam à vista — o dia fez-se com eles, e escondê-los era apagar
+   * metade da história — mas deixam de disputar atenção com o que falta.
+   *
+   * Antes desapareciam por completo, e com eles o seu contributo para o
+   * progresso do dia: fechar o último trabalho de um bloco fazia o bloco todo
+   * evaporar-se e a barra recuar, como se aquilo nunca tivesse sido planeado.
+   */
+  const zonesInOrder = [...zones].sort((a, b) => Number(a.settled) - Number(b.settled));
+
   const keyOf = (block: Block | null) => block?.id ?? "sem-bloco";
-  const isOpen = (block: Block | null, index: number) => openState[keyOf(block)] ?? index === 0;
+  // Abre-se o primeiro que ainda tem trabalho, não o primeiro da lista: um
+  // bloco já despachado aberto à cabeça punha o que está feito à frente do que
+  // falta. Os despachados ficam fechados, e abrem-se ao clique como os outros.
+  const firstUnsettled = zonesInOrder.find((z) => !z.settled);
+  const isOpen = (zone: (typeof zones)[number]) =>
+    openState[keyOf(zone.block)] ?? zone === firstUnsettled;
 
   /** O que o círculo desta tarefa fecha, e onde ele deve aparecer. */
   const targetOf = (task: Task) => {
@@ -148,21 +172,23 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
       sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
     >
       <div className="mb-8 space-y-3">
-        {zones.map(({ block, tasks: inBlock }, index) => {
+        {zonesInOrder.map((zone) => {
+          const { block, tasks: inBlock, done, settled } = zone;
           const load = block ? blockLoad(block, inBlock) : null;
           const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
-          // `countsForPlan` e não "a tarefa está fechada": uma tarefa grande
-          // conta assim que uma subtarefa dela estiver feita. É a mesma regra
-          // da barra do dia, e se aqui fosse outra os dois números discordavam
-          // no mesmo ecrã.
-          const done = inBlock.filter((t) => countsForPlan(t, subtasksByParent.get(t.id) ?? [], dayStart)).length;
-          const open = isOpen(block, index);
+          const open = isOpen(zone);
           const ordered = [...inBlock].sort(byPlanOrder);
 
           return (
             <section
               key={keyOf(block)}
-              className={cn("overflow-hidden rounded-2xl border bg-white dark:bg-slate-900", tone.ring)}
+              className={cn(
+                "overflow-hidden rounded-2xl border bg-white dark:bg-slate-900",
+                // Um bloco despachado veste-se de arrumado: moldura neutra em
+                // vez da cor da carga, que já não diz nada de útil sobre um
+                // bloco que acabou.
+                settled ? "border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/50" : tone.ring,
+              )}
             >
               <header className={cn("px-4 py-3", open && "border-b border-slate-100 dark:border-slate-800")}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -176,9 +202,22 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
                       {open
                         ? <ChevronDown size={14} className="shrink-0 text-slate-400" />
                         : <ChevronRight size={14} className="shrink-0 text-slate-400" />}
-                      <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">
+                      {/* O visto vem com a palavra ao lado, nunca sozinho: a
+                          cor e o ícone não podem carregar a informação por si. */}
+                      {settled && (
+                        <Check size={13} strokeWidth={3} className="shrink-0 text-slate-500 dark:text-slate-400" />
+                      )}
+                      <h3 className={cn(
+                        "truncate text-sm font-semibold",
+                        settled ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50",
+                      )}>
                         {block?.name ?? "Sem bloco"}
                       </h3>
+                      {settled && (
+                        <span className="ui-chip shrink-0 bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          despachado
+                        </span>
+                      )}
                     </button>
                     {/* O sinal das instruções fica encostado ao título: é uma
                         nota sobre como executar, para ler quando se entra no

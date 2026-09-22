@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.31.0",
+    date: "2026-09-22",
+    entries: [
+      {
+        kind: "correção",
+        title: "Dar o passo do dia fazia a tarefa sumir do Hoje",
+        body: "Desde ontem, dar o passo do dia a uma tarefa tira-lhe a data — e a vista Hoje escolhia o que mostrar apenas pela data. Resultado: a tarefa desaparecia no mesmo instante em que se fazia o trabalho, e quando era a última do bloco levava o bloco inteiro atrás, com o progresso do dia a recuar. O Hoje passa a mostrar também o que está planeado para hoje, tenha data ou não — é o plano que diz a que dia uma tarefa pertence, a data é outra coisa.",
+      },
+      {
+        kind: "novo",
+        title: "Um bloco despachado fica assinalado, no fim",
+        body: "Quando todas as tarefas de um bloco têm o seu passo dado, o bloco passa a mostrar-se como despachado: com um visto, a palavra ao lado, e descido para o fim da lista. Fica fechado, e abre-se ao clique com as tarefas lá dentro — continua à vista, porque o dia se fez com ele, mas deixa de disputar atenção com o que falta. E abre-se por omissão o primeiro bloco que ainda tem trabalho, não o primeiro da lista.",
+      },
+    ],
+  },
+  {
     version: "1.30.1",
     date: "2026-09-22",
     entries: [
