@@ -42,12 +42,42 @@ export interface DayBlocksProps {
   onReorder: (taskId: string, patch: { order: number; blockId: string | null }) => void;
 }
 
+/**
+ * Que blocos é que ficaram abertos, entre sessões.
+ *
+ * Guarda-se no browser e não no servidor, como as outras preferências de vista
+ * (ver o `flow-wheel-dense`): é uma escolha sobre como se olha para o ecrã
+ * neste aparelho, não um dado da tarefa. No telemóvel apetece tudo fechado, no
+ * monitor grande não, e sincronizar isso entre os dois só ia dar luta.
+ *
+ * Guarda apenas o que foi decidido À MÃO. Um bloco em que nunca se tocou não
+ * aparece aqui e continua a seguir a regra — o primeiro por despachar aberto,
+ * os outros fechados —, que é o que faz a regra continuar a valer para os
+ * blocos criados de novo.
+ */
+const OPEN_KEY = "flow-day-blocks-open";
+
+const readOpenState = (): Record<string, boolean> => {
+  try {
+    const raw = localStorage.getItem(OPEN_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    // Um valor estragado à mão não pode deitar o ecrã abaixo.
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeOpenState = (value: Record<string, boolean>) => {
+  try { localStorage.setItem(OPEN_KEY, JSON.stringify(value)); } catch { /* private mode */ }
+};
+
 export const DayBlocks: React.FC<DayBlocksProps> = ({
   blocks, tasks, subtasksByParent, subtasks, contacts, onToggle, onEdit, onReorder,
 }) => {
   // Só o que o utilizador abriu ou fechou à mão fica guardado; o resto segue a
-  // regra — o primeiro bloco aberto, os outros fechados.
-  const [openState, setOpenState] = useState<Record<string, boolean>>({});
+  // regra — o primeiro bloco por despachar aberto, os outros fechados.
+  const [openState, setOpenState] = useState<Record<string, boolean>>(readOpenState);
   const [showInstructions, setShowInstructions] = useState<Record<string, boolean>>({});
 
   // Uma subtarefa acabada de fechar fica à vista, riscada, durante o tempo da
@@ -195,7 +225,19 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
                   <div className="flex min-w-0 items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setOpenState((prev) => ({ ...prev, [keyOf(block)]: !open }))}
+                      onClick={() => setOpenState((prev) => {
+                        const next = { ...prev, [keyOf(block)]: !open };
+                        // Poda o que já não existe. Feito aqui e não à
+                        // montagem porque os blocos chegam do servidor: à
+                        // montagem a lista ainda está vazia e podar nesse
+                        // momento apagava a memória toda.
+                        const alive = new Set([...blocks.map((b) => b.id), "sem-bloco"]);
+                        const kept = Object.fromEntries(
+                          Object.entries(next).filter(([id]) => alive.has(id)),
+                        );
+                        writeOpenState(kept);
+                        return kept;
+                      })}
                       aria-expanded={open}
                       className="flex min-w-0 items-center gap-1.5 text-left"
                     >

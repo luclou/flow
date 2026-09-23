@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.33.0",
+    date: "2026-09-23",
+    entries: [
+      {
+        kind: "novo",
+        title: "O Hoje lembra-se dos blocos que deixaste abertos",
+        body: "Abrir ou fechar um bloco passa a ficar guardado, e assim continua da próxima vez que entrares. Só o que decides à mão é que fica: um bloco em que nunca tocaste continua a seguir a regra de sempre — abre o primeiro que ainda tem trabalho, os outros ficam fechados —, e é isso que faz a regra continuar a valer para os blocos que criares de novo. A memória é deste aparelho: no telemóvel podes querer tudo fechado e no computador não.",
+      },
+    ],
+  },
+  {
     version: "1.32.1",
     date: "2026-09-23",
     entries: [
