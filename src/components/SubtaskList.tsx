@@ -43,39 +43,64 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
 
   const encrypt = async (patch: Partial<Task>) => (onEncrypt ? onEncrypt(patch) : patch);
 
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /**
+   * Cria a subtarefa com o que estiver escrito.
+   *
+   * Chega-se aqui por duas vias, e elas não querem a mesma coisa: com Enter, o
+   * cursor volta ao campo para se escreverem várias de enfiada; ao PERDER o
+   * foco, não — devolver o cursor roubava-o ao sítio onde a pessoa acabou de
+   * clicar. Daí o `refocus`.
+   *
+   * O texto escrito e deixado para trás era simplesmente deitado fora, o que
+   * obrigava a reescrevê-lo. Agora fica.
+   */
+  const creating = useRef(false);
+  const add = async (refocus: boolean) => {
     const title = newTitle.trim();
-    if (!title) return;
+    // A guarda é uma ref e não o estado: `setNewTitle("")` só se vê no render
+    // seguinte, e duas chamadas encavalitadas liam ambas o texto antigo.
+    if (!title || creating.current) return;
+    creating.current = true;
     setNewTitle("");
-    inputRef.current?.focus();
+    if (refocus) inputRef.current?.focus();
 
     const order = ordered.length ? ordered[ordered.length - 1].order + 1000 : Date.now();
-    const payload = await encrypt({ title });
-    const created = await createTask({
-      ...payload,
-      parentId: parent.id,
-      // Same space as the parent, so a workspace move or delete takes its
-      // subtasks with it.
-      listId: parent.listId,
-      sectionId: parent.sectionId,
-      order,
-    });
-    applyLocal([
-      ...ordered,
-      {
-        ...(created as Task),
-        id: created.id,
-        title,
-        description: "",
-        status: "pending",
-        priority: 4,
+    try {
+      const payload = await encrypt({ title });
+      const created = await createTask({
+        ...payload,
         parentId: parent.id,
+        // Same space as the parent, so a workspace move or delete takes its
+        // subtasks with it.
         listId: parent.listId,
         sectionId: parent.sectionId,
         order,
-      } as Task,
-    ]);
+      });
+      applyLocal([
+        ...ordered,
+        {
+          ...(created as Task),
+          id: created.id,
+          title,
+          description: "",
+          status: "pending",
+          priority: 4,
+          parentId: parent.id,
+          listId: parent.listId,
+          sectionId: parent.sectionId,
+          order,
+        } as Task,
+      ]);
+    } catch (err) {
+      // Se a escrita falhou, o texto volta ao campo em vez de se perder —
+      // é a mesma promessa que esta alteração veio fazer.
+      console.error(err);
+      setNewTitle(title);
+    } finally {
+      // No `finally`: sem isto, uma falha deixava a guarda levantada e a
+      // caixa deixava de criar seja o que for, para o resto da sessão.
+      creating.current = false;
+    }
   };
 
   const toggle = (sub: Task) => {
@@ -227,12 +252,20 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
         </DragDropContext>
       )}
 
-      <form onSubmit={add} className="flex items-center gap-1.5 px-1">
+      <form
+        onSubmit={(e) => { e.preventDefault(); add(true); }}
+        className="flex items-center gap-1.5 px-1"
+      >
         <Plus size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
         <input
           ref={inputRef}
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
+          // Sair do campo com texto por gravar cria a subtarefa, em vez de o
+          // deitar fora. Escape limpa primeiro, e por isso continua a ser a
+          // maneira de desistir do que se escreveu.
+          onBlur={() => add(false)}
+          onKeyDown={(e) => { if (e.key === "Escape") setNewTitle(""); }}
           placeholder="Adicionar subtarefa"
           aria-label="Adicionar subtarefa"
           className="min-w-0 flex-1 bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-50 dark:placeholder:text-slate-500"

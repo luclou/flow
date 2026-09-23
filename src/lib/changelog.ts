@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.32.1",
+    date: "2026-09-23",
+    entries: [
+      {
+        kind: "correção",
+        title: "No telemóvel o título da tarefa ficava esmagado",
+        body: "Na lista, a referência, a data e o responsável disputavam a mesma linha que o título — e ganhavam sempre, porque não encolhiam. Num iPhone sobravam cerca de 32 pixéis para o nome da tarefa. Num ecrã estreito essa tira passa para baixo do título, alinhada com ele: tudo continua à vista, e o nome volta a ter a linha inteira. Em ecrã largo fica como estava.",
+      },
+      {
+        kind: "melhoria",
+        title: "Sair do campo cria a subtarefa que lá estiver",
+        body: "Escrever uma subtarefa e clicar noutro sítio deitava o texto fora — só o Enter é que a criava. Agora sair do campo grava o que lá está. O Enter continua a criar e a deixar o cursor no campo, para se escreverem várias de enfiada; sair do campo cria e deixa o cursor onde clicaste. Para desistir do que escreveste, Escape.",
+      },
+      {
+        kind: "melhoria",
+        title: "Os nomes das tarefas deixam de ser cortados",
+        body: "Na lista, um nome comprido acabava em reticências — \"Protocolo celebrado com o CCD/ISSA – Ac…\" — mesmo quando havia espaço na linha seguinte. Numa lista o nome é a única coisa que se lê, e cortado não diz o que a tarefa é. Passa a ocupar as linhas de que precisar, como já acontecia nas subtarefas. O mesmo para a pista do próximo passo, por baixo do nome.",
+      },
+    ],
+  },
+  {
     version: "1.32.0",
     date: "2026-09-22",
     entries: [

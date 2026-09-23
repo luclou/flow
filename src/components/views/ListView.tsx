@@ -14,7 +14,7 @@ import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
 import { DayBlocks } from "@/src/components/DayBlocks";
 import { Task, Contact, List, Section, Label, Area, Block } from "@/src/types";
 import { updateTask, createTask, subscribeToBlocks, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
-import { cn } from "@/src/lib/utils";
+import { cn, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "../ui/dropdown-menu";
@@ -916,6 +916,16 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
   const cardRef = useRef<HTMLDivElement>(null);
   const [editTitle, setEditTitle] = useState(task.title);
 
+  // Num ecrã estreito a tira de metadados é uma LINHA própria, por isso uma
+  // tira vazia deixou de ser inofensiva: passava a acrescentar o espaçamento
+  // da coluna a cada tarefa que não tem nada para mostrar ali.
+  const hasMeta = !!(
+    task.assigneeId ||
+    parseReference(task.reference) ||
+    task.dueDate ||
+    (task.labels && task.labels.length > 0)
+  );
+
   // Update the local list immediately, then persist to the server.
   const { getKey } = useEncryption();
   // Optimistic UI always gets the plaintext patch; only what reaches the
@@ -1002,9 +1012,21 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
         if (!isExpanded) setIsExpanded(true);
       }}
     >
-      <div className="p-4 flex items-center justify-between gap-3" {...(isExpanded ? {} : dragHandleProps)}>
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} />
+      {/* Num ecrã estreito a tira de metadados passa para BAIXO do título, em
+          vez de disputar a mesma linha com ele.
+
+          Ao lado, ela tinha `shrink-0` e ganhava sempre: num iPhone a bolinha
+          do responsável, a referência (144px, e no telemóvel não há hover que a
+          esconda) e o chip da data somavam 250px dos 326 disponíveis, deixando
+          ~32px para o título. Esconder a referência resolvia a largura mas
+          tirava do telemóvel justamente a ligação que ela serve; descê-la
+          mantém tudo à vista e devolve a linha inteira ao título. */}
+      <div className="p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3" {...(isExpanded ? {} : dragHandleProps)}>
+        {/* `items-start` porque o título passou a poder ter várias linhas:
+            centrado, o círculo descia para o meio do parágrafo. O `mt-[2px]`
+            centra-o na PRIMEIRA linha (círculo de 18px numa linha de 21). */}
+        <div className="flex items-start gap-3 min-w-0 sm:flex-1">
+          <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} className="mt-[2px]" />
 
           {/* Column, not row: the subtask hint sits under the title rather than
               beside it, so a long title still gets the full width. */}
@@ -1033,7 +1055,14 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
                 // omissão, e o clique para editar apanhava a linha inteira,
                 // muito para lá de onde o título acaba. `max-w-full` mantém o
                 // truncate a funcionar num título comprido.
-                className={cn("text-sm font-normal leading-normal transition-all self-start max-w-full hover:bg-slate-100 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text truncate text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
+                // `break-words` e não `truncate`: um título cortado a meio
+                // ("Protocolo celebrado com o CCD/ISSA – Ac…") não diz o que a
+                // tarefa é, e numa lista o nome é a única coisa que se lê. O
+                // corte servia para manter a linha com uma altura só; a altura
+                // vale menos do que saber o que lá está. A caixa continua a
+                // encolher até ao texto (`self-start`), por isso o clique para
+                // editar não apanha a linha inteira.
+                className={cn("text-sm font-normal leading-normal transition-all self-start max-w-full hover:bg-slate-100 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text break-words text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
                 onClick={e => {
                   e.stopPropagation();
                   setEditTitle(task.title);
@@ -1043,15 +1072,21 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
                 {task.title}
               </div>
             )}
-            {!isExpanded && <SubtaskHint subtasks={subtasks} className="mt-0.5 pr-2" />}
+            {/* `wrap` pela mesma razão do título acima: a pista diz qual é o
+                próximo passo, e cortada a meio não diz nada. */}
+            {!isExpanded && <SubtaskHint subtasks={subtasks} wrap className="mt-0.5 pr-2" />}
           </div>
         </div>
         
-        {!isExpanded && (
+        {!isExpanded && hasMeta && (
           // The reference is interactive and stops propagation itself; the rest
           // of the strip is inert, so this stays without a blanket handler —
           // one used to live here and swallowed clicks meant to open the task.
-          <div className="flex items-center gap-2 flex-shrink-0">
+          //
+          // `pl-8` alinha a tira com o título (círculo + espaço), e o
+          // `flex-wrap` garante que, mesmo assim, nada é espremido: se não
+          // couber, passa à linha seguinte em vez de encolher.
+          <div className="flex flex-wrap items-center gap-2 pl-8 sm:flex-nowrap sm:pl-0 sm:shrink-0">
             <AssigneeBadge person={contacts.find(c => c.id === task.assigneeId)} />
             <TaskReference reference={task.reference} />
             {task.labels && task.labels.length > 0 && (
