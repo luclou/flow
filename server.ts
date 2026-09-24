@@ -903,6 +903,33 @@ async function startServer() {
     res.json({ success: true });
   }));
 
+  /**
+   * Uma app estática à parte, servida em /2et.
+   *
+   * Não tem nada a ver com a Flow: é uma PWA independente que aproveita este
+   * endereço e este servidor. Vive em `extra/` e não em `src/` justamente para
+   * a separação ser visível — não entra no build da Flow, não partilha código,
+   * e apagá-la não mexe em nada aqui.
+   *
+   * Montada ANTES do vite (em desenvolvimento) e do catch-all da SPA (em
+   * produção): qualquer um dos dois responde a tudo o que não reconhece com o
+   * index.html da Flow, e engolia estes caminhos.
+   *
+   * Sem autenticação, como o resto do que é servido em estático — é uma página
+   * pública, e quem souber o endereço abre-a.
+   */
+  app.use(
+    "/2et",
+    express.static(path.join(process.cwd(), "extra", "2etimer"), {
+      setHeaders: (res, filePath) => {
+        // O service worker nunca pode vir de cache: uma cópia velha dele fica
+        // a decidir o que a app vê durante horas, e é o único ficheiro que se
+        // auto-perpetua se for mal guardado.
+        if (filePath.endsWith("sw.js")) res.setHeader("Cache-Control", "no-cache");
+      },
+    }),
+  );
+
   // --- Vite Middleware ---
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({

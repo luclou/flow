@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.33.1",
+    date: "2026-09-24",
+    entries: [
+      {
+        kind: "bastidores",
+        title: "O servidor passou a alojar uma segunda app, em /2et",
+        body: "Uma aplicação independente — nada a ver com a Flow — passa a ser servida no mesmo endereço, em /2et. Não partilha código nem dados com a Flow, não entra na sua construção, e apagá-la não mexe em nada aqui. Fica registado porque o servidor deixou de servir só uma coisa.",
+      },
+    ],
+  },
+  {
     version: "1.33.0",
     date: "2026-09-23",
     entries: [
