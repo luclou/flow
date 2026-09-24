@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.33.2",
+    date: "2026-09-24",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Um atalho para o temporizador, ao fundo da barra lateral",
+        body: "Ao lado do atalho da pesquisa, uma ligação discreta abre o 2e Timer numa janela pequena e à parte. Janela e não separador: um temporizador serve para ficar a um canto do ecrã enquanto se trabalha noutro sítio. Carregar outra vez traz para a frente a janela que já está aberta, em vez de abrir uma segunda.",
+      },
+    ],
+  },
+  {
     version: "1.33.1",
     date: "2026-09-24",
     entries: [

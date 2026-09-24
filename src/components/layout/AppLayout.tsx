@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Inbox, Sun, Search, Plus, Clock, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes } from "lucide-react";
+import { Inbox, Sun, Search, Plus, Clock, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes, Timer } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
@@ -459,13 +459,31 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             </div>
           </div>
         </div>
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-6">
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-6 space-y-3">
           <button
             onClick={() => setIsSearchOpen(true)}
             className="flex items-center gap-2 text-xs text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
           >
             <Search size={14} />
             <span className="font-mono">⌘ + K Pesquisar</span>
+          </button>
+          {/* O temporizador é outra aplicação, servida em /2et pelo mesmo
+              servidor. Abre em janela própria e não numa rota da Flow porque
+              não é da Flow: não partilha estado, e uma janela pequena a um
+              canto do ecrã é o que um temporizador serve para ser.
+
+              O nome da janela ("2et") faz o browser reutilizá-la — carregar
+              outra vez traz a que já está aberta para a frente, em vez de
+              abrir uma segunda. */}
+          <button
+            onClick={() => {
+              window.open("/2et/", "2et", "popup=yes,width=420,height=640");
+              setSidebarOpen(false);
+            }}
+            className="flex items-center gap-2 text-xs text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
+          >
+            <Timer size={14} />
+            <span>Temporizador</span>
           </button>
         </div>
       </aside>
