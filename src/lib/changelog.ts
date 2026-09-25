@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.35.0",
+    date: "2026-09-25",
+    entries: [
+      {
+        kind: "novo",
+        title: "N cria uma tarefa em qualquer sítio da app",
+        body: "Carregar em N — sem estar a escrever noutro campo — abre uma caixa para escrever uma tarefa e mais nada. Vai sempre para a Entrada, de propósito: o valor disto é não interromper o que estavas a fazer, e perguntar-te o espaço, a data e a prioridade transformava dez segundos numa ida ao formulário. Enter guarda e deixa escrever outra, Esc fecha, e o que foi guardado fica à vista para se ver que ficou.",
+      },
+      {
+        kind: "melhoria",
+        title: "No planeamento, a tarefa nova entra com as candidatas",
+        body: "Estava no fundo da coluna do plano e entrava já planeada. Estava errado: o que te lembras a meio do planeamento não é necessariamente para hoje — muitas vezes é só uma coisa que não podia ficar por escrever. Passa para o topo das candidatas, fora de qualquer zona de largar, e entra por escolher. Vai para o plano pelo mesmo caminho das outras.",
+      },
+      {
+        kind: "correção",
+        title: "A lista por pessoa dizia \"falta fechar a tarefa\" a mais",
+        body: "Uma tarefa sem subtarefas, ou com todas feitas, aparecia com uma linha a dizer que faltava fechá-la. Quem recebe a lista quer saber o que falta fazer, e isso é assunto de quem gere a tarefa, não de quem a executa. A linha dos passos passa a aparecer só quando ainda há passos por dar.",
+      },
+    ],
+  },
+  {
     version: "1.34.0",
     date: "2026-09-25",
     entries: [

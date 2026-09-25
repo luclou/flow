@@ -93,18 +93,16 @@ export const buildAssigneeReport = ({
       const tail = marks.length ? `  (${marks.join(", ")})` : "";
       lines.push(`${n}. ${task.title.replace(/\s*\n\s*/g, " ").trim()}${tail}`);
 
+      // A linha dos passos só existe quando ainda há passos POR FAZER. Sem
+      // subtarefas não há nada a dizer; com todas feitas também não — quem
+      // recebe esta lista quer saber o que falta, e "está tudo feito mas a
+      // tarefa continua aberta" é assunto de quem a gere, não de quem a faz.
       const subs = subtasksByParent.get(task.id) ?? [];
-      if (subs.length > 0) {
+      const next = [...subs].sort((a, b) => a.order - b.order).find((s) => s.status !== "done");
+      if (next) {
         const done = subs.filter((s) => s.status === "done").length;
-        const next = [...subs].sort((a, b) => a.order - b.order).find((s) => s.status !== "done");
-        const word = subs.length === 1 ? "passo" : "passos";
-        lines.push(
-          next
-            ? `   ${done} de ${subs.length} ${word} ${subs.length === 1 ? "feito" : "feitos"} · a seguir: ${next.title.replace(/\s*\n\s*/g, " ").trim()}`
-            : subs.length === 1
-              ? "   o único passo está feito, falta fechar a tarefa"
-              : `   todos os ${subs.length} passos feitos, falta fechar a tarefa`,
-        );
+        const word = subs.length === 1 ? "passo feito" : "passos feitos";
+        lines.push(`   ${done} de ${subs.length} ${word} · a seguir: ${next.title.replace(/\s*\n\s*/g, " ").trim()}`);
       }
 
       // A referência só entra quando é TEXTO — um assunto de email, um número

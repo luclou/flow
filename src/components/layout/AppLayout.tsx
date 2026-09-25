@@ -12,6 +12,7 @@ import { Button } from "../ui/button";
 import { Logo } from "../ui/logo";
 import { PlanSummary } from "../PlanningBar";
 import { ConnectionBar } from "../ConnectionBar";
+import { QuickAddTask } from "../QuickAddTask";
 import { ExportMarkdownButton } from "../ExportMarkdownButton";
 import { useMarkdownExport } from "@/src/lib/use-markdown-export";
 import { dayProgress, todayStart } from "@/src/lib/planning";
@@ -467,6 +468,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             <Search size={14} />
             <span className="font-mono">⌘ + K Pesquisar</span>
           </button>
+          {/* Anunciado aqui, ao lado do ⌘K, porque um atalho que ninguém sabe
+              que existe é o mesmo que não existir. Não é botão: a tecla é o
+              ponto, e um botão a duplicá-la só faria pensar que era preciso. */}
+          <p className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+            <Plus size={14} />
+            <span className="font-mono">N Nova tarefa</span>
+          </p>
           {/* O temporizador é outra aplicação, servida em /2et pelo mesmo
               servidor. Abre em janela própria e não numa rota da Flow porque
               não é da Flow: não partilha estado, e uma janela pequena a um
@@ -654,6 +662,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       )}
 
       <SearchPalette open={isSearchOpen} onOpenChange={setIsSearchOpen} />
+      <QuickAddTask />
 
       <Dialog open={!!listToDelete} onOpenChange={(open) => !open && !isDeletingList && setListToDelete(null)}>
         <DialogContent className="sm:max-w-[460px]">

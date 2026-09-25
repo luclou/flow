@@ -148,29 +148,30 @@ export const PlanDayView: React.FC = () => {
   };
 
   /**
-   * Cria uma tarefa já dentro do plano do dia que se está a montar.
+   * Cria uma tarefa nova, como CANDIDATA e não dentro do plano.
    *
-   * Vai para a Entrada, que é o destino por omissão de tudo o que ainda não
-   * tem casa — escolher o espaço a meio do planeamento era interromper o que
-   * se estava a fazer para responder a uma pergunta que pode esperar. Fica
-   * sem bloco, para se arrastar depois.
+   * Esteve no plano numa primeira versão e estava errado: o que se lembra a
+   * meio do planeamento não é necessariamente para hoje — muitas vezes é só
+   * uma coisa que não podia ficar por escrever. Entra com as outras, por
+   * escolher, e vai para o plano pelo mesmo caminho de todas: arrastada ou
+   * pelo botão de acrescentar.
    *
-   * O acrescento local é feito à mão porque o poll só traz a tarefa daqui a
-   * cinco segundos, e a meio de um planeamento isso é uma eternidade a olhar
-   * para um sítio onde não apareceu nada.
+   * Vai para a Entrada, que é o destino por omissão do que ainda não tem casa
+   * — escolher o espaço a meio do planeamento era interromper o que se estava
+   * a fazer para responder a uma pergunta que pode esperar.
+   *
+   * O acrescento local é feito à mão porque o poll só a traria daqui a cinco
+   * segundos, e a meio de um planeamento isso é uma eternidade a olhar para um
+   * sítio onde não apareceu nada. E o grupo da Entrada abre-se, senão a tarefa
+   * nasce dentro de um grupo fechado e parece que não aconteceu nada.
    */
-  const createForPlan = async (title: string) => {
-    const fields = { ...classifyDue(noonOf(dayStart), "planning"), blockId: null };
-    const created = await createTask({
-      title,
-      listId: "inbox",
-      order: Date.now(),
-      ...fields,
-    });
+  const createCandidate = async (title: string) => {
+    const created = await createTask({ title, listId: "inbox", order: Date.now() });
     setRawTasks((prev) => [
       ...prev,
-      { ...(created as Task), id: created.id, title, status: "pending", priority: 4, ...fields } as Task,
+      { ...(created as Task), id: created.id, title, status: "pending", priority: 4 } as Task,
     ]);
+    setOpenState((prev) => ({ ...prev, inbox: true }));
   };
 
   // Tirar desfaz exactamente o que pôr fez. Para uma tarefa que já estava
@@ -408,6 +409,16 @@ export const PlanDayView: React.FC = () => {
                 ))}
               </div>
             </div>
+
+            {/* Fora de qualquer zona de largar, e do lado das candidatas: o
+                que se escreve aqui é uma tarefa como as outras, por escolher.
+                Acima dos grupos para estar sempre à mão — a lista é comprida e
+                no fundo dela obrigava a percorrê-la para escrever duas
+                palavras. */}
+            <div className="mb-3">
+              <NewCandidate onCreate={createCandidate} />
+            </div>
+
             {groups.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
                 Não há mais nada por fazer. Está tudo no plano.
@@ -606,12 +617,6 @@ export const PlanDayView: React.FC = () => {
                     />
                   )}
 
-                  {/* Acrescentar uma tarefa a meio do planeamento.
-                      Fica no fundo da coluna do PLANO e não nas candidatas: o
-                      que se lembra enquanto se monta o dia é para o dia, não é
-                      material para escolher depois. Entra já planeada e sem
-                      bloco, de onde se arrasta para o pedaço que lhe servir. */}
-                  <NewPlanTask onCreate={createForPlan} />
                 </div>
               </div>
 
@@ -751,13 +756,13 @@ const BlockZone: React.FC<{
  * acrescenta ao plano e pronto, porque não há escolha nenhuma a oferecer.
  */
 /**
- * "Nova tarefa" no fundo da coluna do plano.
+ * "Nova tarefa" no topo das candidatas.
  *
  * Segue a regra que o resto da app passou a ter: Enter cria e deixa o campo
  * aberto, para se escreverem várias de enfiada; sair do campo cria também, em
  * vez de deitar o texto fora; e Escape é a forma de desistir.
  */
-const NewPlanTask: React.FC<{ onCreate: (title: string) => Promise<void> }> = ({ onCreate }) => {
+const NewCandidate: React.FC<{ onCreate: (title: string) => Promise<void> }> = ({ onCreate }) => {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const busy = useRef(false);
@@ -808,7 +813,7 @@ const NewPlanTask: React.FC<{ onCreate: (title: string) => Promise<void> }> = ({
         onBlur={() => { if (title.trim()) submit(false); else setOpen(false); }}
         onKeyDown={(e) => { if (e.key === "Escape") { setTitle(""); setOpen(false); } }}
         placeholder="O que é preciso fazer?"
-        aria-label="Nova tarefa no plano"
+        aria-label="Nova tarefa"
         className="min-w-0 flex-1 bg-transparent py-0.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-50 dark:placeholder:text-slate-500"
       />
     </form>
