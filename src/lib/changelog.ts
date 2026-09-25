@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.36.0",
+    date: "2026-09-25",
+    entries: [
+      {
+        kind: "novo",
+        title: "Tarefas ligadas",
+        body: "No quadro, cada cartão tem um símbolo de ligação — sempre visível se já tiver ligações, e a aparecer com o rato em cima se não tiver. Carregas nele, uma linha passa a seguir o rato, e clicas na outra tarefa para fechar a ligação. Esc desiste. Passar o rato por um cartão ligado mostra todas as linhas que ele tem; fora disso o quadro fica limpo, sem teia de aranha. Uma ligação não tem lados: A–B é o mesmo que B–A, e liga tarefas do mesmo espaço.",
+      },
+      {
+        kind: "novo",
+        title: "As ligações aparecem no detalhe da tarefa",
+        body: "No detalhe, entre as subtarefas e os comentários, ficam listadas as ligações da tarefa — com o nome de cada uma do outro lado. Dali desfazem-se, e criam-se novas procurando pelo nome. Quando a tarefa do outro lado já está concluída, isso vê-se: riscada, com um visto e a palavra ao lado. Uma ligação a algo fechado não é a mesma informação que uma ligação a trabalho em curso — uma diz \"isto já foi tratado\", a outra \"isto ainda te espera\".",
+      },
+    ],
+  },
+  {
     version: "1.35.0",
     date: "2026-09-25",
     entries: [

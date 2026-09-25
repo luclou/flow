@@ -130,6 +130,22 @@ export const RESPONSIBILITY_RINGS: { value: Responsibility; name: string }[] = [
  * esteve aberta. A descrição diz o que a tarefa é; os comentários dizem o que
  * se passou.
  */
+/**
+ * Uma ligação entre duas tarefas do mesmo espaço.
+ *
+ * Não tem direcção: A–B é a mesma coisa que B–A. O servidor guarda o par
+ * sempre ordenado (o id menor em `taskId`), por isso não se pode assumir que
+ * `taskId` é "a tarefa de onde se partiu" — para saber a outra ponta a partir
+ * de uma tarefa, usar `otherEndOf` em src/lib/links.ts.
+ */
+export interface TaskLink {
+  id: string;
+  taskId: string;
+  linkedTaskId: string;
+  ownerId: string;
+  createdAt: number;
+}
+
 export interface Comment {
   id: string;
   taskId: string;

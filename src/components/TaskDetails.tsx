@@ -12,6 +12,7 @@ import { dueState, formatDue } from "@/src/lib/dates";
 import { classifyDue } from "@/src/lib/planning";
 import { SubtaskList } from "@/src/components/SubtaskList";
 import { TaskComments } from "@/src/components/TaskComments";
+import { TaskLinks } from "@/src/components/TaskLinks";
 import { cn, copyToClipboard, parseReference } from "@/src/lib/utils";
 import { linksIn } from "@/src/components/LinkedText";
 
@@ -261,9 +262,15 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           </div>
         )}
 
-        {/* Por baixo das subtarefas: as subtarefas são o que falta fazer, os
-            comentários são o que já se passou. A ordem no ecrã segue a do
-            tempo. */}
+        {/* Entre as subtarefas e os comentários: as subtarefas são o que falta
+            fazer DENTRO desta tarefa, as ligações o que há FORA dela, e os
+            comentários o que já se passou. */}
+        <div className="mt-5">
+          <TaskLinks task={task} lists={lists ?? []} />
+        </div>
+
+        {/* Por baixo: as subtarefas são o que falta fazer, os comentários são
+            o que já se passou. A ordem no ecrã segue a do tempo. */}
         <div className="mt-5">
           <TaskComments task={task} encrypted={!!lists?.find((l) => l.id === task.listId)?.encrypted} />
         </div>

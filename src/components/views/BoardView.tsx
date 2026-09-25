@@ -3,8 +3,8 @@ import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, u
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
 import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2 } from "lucide-react";
-import { List, Section, Task, Contact, Label } from "@/src/types";
-import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels } from "@/src/lib/api";
+import { List, Section, Task, Contact, Label, TaskLink } from "@/src/types";
+import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels, subscribeToLinks, createLink } from "@/src/lib/api";
 import { Button } from "../ui/button";
 import { cn, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
@@ -16,10 +16,28 @@ import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, groupByParent } from "../SubtaskHint";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
+import { areLinked, indexLinks } from "@/src/lib/links";
+import { LinkLayer } from "../LinkLayer";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+
+/**
+ * O que um cartão precisa de saber sobre ligações. Vai num objecto só porque a
+ * assinatura do KanbanCard já é longa, e são sete coisas que andam sempre
+ * juntas.
+ */
+interface LinkApi {
+  /** Há uma ligação a ser feita neste momento. */
+  linking: boolean;
+  countOf: (taskId: string) => number;
+  isSource: (taskId: string) => boolean;
+  start: (taskId: string) => void;
+  complete: (taskId: string) => void;
+  hover: (taskId: string | null) => void;
+  register: (taskId: string, el: HTMLElement | null) => void;
+}
 
 export const BoardView = ({ list }: { list: List }) => {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -64,6 +82,66 @@ export const BoardView = ({ list }: { list: List }) => {
    */
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const openTask = useOpenTask(displayTasks, openTaskId);
+
+  /**
+   * Tarefas ligadas.
+   *
+   * `linkingFrom` é a tarefa de onde parte uma ligação a ser feita; enquanto
+   * estiver definida, o quadro está noutro modo — um clique num cartão fecha a
+   * ligação em vez de abrir a tarefa. `hoveredId` é só para mostrar as linhas
+   * de quem está sob o rato.
+   *
+   * Os nós dos cartões ficam num Map de refs e não em estado: mudam a cada
+   * arrasto e a cada render, e guardá-los em estado era um ciclo de renders
+   * sem fim.
+   */
+  const [links, setLinks] = useState<TaskLink[]>([]);
+  const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const cardNodes = useRef(new Map<string, HTMLElement>());
+  const linkIndex = useMemo(() => indexLinks(links), [links]);
+
+  useEffect(() => subscribeToLinks(setLinks), []);
+
+  // Escape desiste da ligação a meio. Sem saída, um clique acidental no
+  // símbolo prendia o quadro num modo de onde só se saía ligando algo.
+  useEffect(() => {
+    if (!linkingFrom) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setLinkingFrom(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [linkingFrom]);
+
+  const linkApi: LinkApi = {
+    linking: linkingFrom !== null,
+    countOf: (id) => linkIndex.get(id)?.length ?? 0,
+    isSource: (id) => linkingFrom === id,
+    start: (id) => { setLinkingFrom(id); setHoveredId(null); },
+    complete: (id) => {
+      const from = linkingFrom;
+      setLinkingFrom(null);
+      // Fechar a ligação no próprio cartão de onde partiu é o gesto de
+      // desistir, e não um erro que valha uma mensagem.
+      if (!from || from === id) return;
+      if (areLinked(links, from, id)) return;
+      // Optimista: a linha tem de aparecer no instante do clique, senão o
+      // gesto parece não ter pegado durante os cinco segundos do poll.
+      const pending: TaskLink = {
+        id: `pendente-${from}-${id}`, taskId: from, linkedTaskId: id,
+        ownerId: "", createdAt: Date.now(),
+      };
+      setLinks((prev) => [...prev, pending]);
+      createLink(from, id).catch((err) => {
+        console.error(err);
+        setLinks((prev) => prev.filter((l) => l.id !== pending.id));
+      });
+    },
+    hover: setHoveredId,
+    register: (id, el) => {
+      if (el) cardNodes.current.set(id, el);
+      else cardNodes.current.delete(id);
+    },
+  };
   useEffect(() => {
     let cancelled = false;
     decryptTasksForDisplay(tasks, [list], getKey).then((result) => {
@@ -374,7 +452,7 @@ export const BoardView = ({ list }: { list: List }) => {
                         )}
                       >
                         {unsectionedPending.map((task, index) => (
-                          <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} onOpen={setOpenTaskId} />
+                          <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} onOpen={setOpenTaskId} link={linkApi} />
                         ))}
                         {provided.placeholder}
                       </div>
@@ -435,7 +513,7 @@ export const BoardView = ({ list }: { list: List }) => {
                                   )}
                                 >
                                   {colPending.map((task, index) => (
-                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} onOpen={setOpenTaskId} />
+                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} onOpen={setOpenTaskId} link={linkApi} />
                                   ))}
                                   {provided.placeholder}
                                 </div>
@@ -485,6 +563,31 @@ export const BoardView = ({ list }: { list: List }) => {
           </div>
         </DragDropContext>
       </div>
+
+      <LinkLayer
+        cards={cardNodes}
+        links={links}
+        activeId={hoveredId}
+        linkingFrom={linkingFrom}
+      />
+
+      {/* A faixa só existe enquanto se liga: é o que diz que o quadro está
+          noutro modo, e onde se aprende que o Escape desiste. */}
+      {linkingFrom && (
+        <div role="status" className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex justify-center px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs text-blue-900 shadow-lg dark:border-blue-500/30 dark:bg-blue-950/60 dark:text-blue-200">
+            <Link2 size={14} className="shrink-0" />
+            <span>Escolhe a tarefa a ligar.</span>
+            <button
+              type="button"
+              onClick={() => setLinkingFrom(null)}
+              className="rounded-lg px-2 py-0.5 font-medium transition-colors hover:bg-blue-100 dark:hover:bg-blue-500/20"
+            >
+              Esc para desistir
+            </button>
+          </div>
+        </div>
+      )}
 
       {openTask && (
         <TaskModal
@@ -726,11 +829,13 @@ const BoardDoneDrawer = ({
   );
 };
 
-const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true, onOpen }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean, onOpen: (taskId: string) => void }) => {
+const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true, onOpen, link }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean, onOpen: (taskId: string) => void, link: LinkApi }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
   const { getKey } = useEncryption();
   const assignee = contacts?.find(c => c.id === task.assigneeId);
+  const linkCount = link.countOf(task.id);
+  const isSource = link.isSource(task.id);
 
   const toggleStatus = async () => {
     await updateTask(task.id, { status: task.status === "done" ? "pending" : "done" });
@@ -756,7 +861,10 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
     isDragging?: boolean,
   ) => (
           <div
-            ref={innerRef}
+            // Duas refs no mesmo nó: a do arrasto e a nossa, que serve para
+            // medir onde o cartão está quando é preciso desenhar uma linha até
+            // ele. Uma callback ref é a única maneira de as ter às duas.
+            ref={(el) => { innerRef?.(el); link.register(task.id, el); }}
             {...draggableProps}
             {...dragHandleProps}
             style={draggableProps?.style as React.CSSProperties}
@@ -764,9 +872,20 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
               "bg-white px-3.5 py-3 rounded-xl border shadow-sm group transition-all cursor-pointer relative dark:bg-slate-900",
               priorityBorder(task.priority),
               glowsToday(task.dueDate, task.status) && todayGlowClass,
-              isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700"
+              isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700",
+              // A ligar: o cartão de origem fica marcado, e os outros
+              // anunciam-se como alvo. Sem isto não havia como saber de onde
+              // partiu a linha nem que um clique agora significa outra coisa.
+              isSource && "ring-2 ring-blue-400 ring-offset-1 dark:ring-offset-slate-950",
+              link.linking && !isSource && "hover:ring-2 hover:ring-blue-300 dark:hover:ring-blue-600",
             )}
-            onClick={() => onOpen(task.id)}
+            onMouseEnter={() => link.hover(task.id)}
+            onMouseLeave={() => link.hover(null)}
+            onClick={() => {
+              // A ligar, o clique fecha a ligação em vez de abrir a tarefa.
+              if (link.linking) { link.complete(task.id); return; }
+              onOpen(task.id);
+            }}
           >
             {/* The priority flag went: the completion circle already carries the
                 priority colour, so the flag repeated it. */}
@@ -792,7 +911,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             {/* `pr-6` guarda o canto para o menu "⋯", que é absoluto: sem isso
                 um título comprido corria por baixo dele. O espaço é reservado
                 sempre, com ou sem o rato em cima, para nada saltar no hover. */}
-            <div className="flex items-start gap-3 pr-6">
+            <div className="flex items-start gap-3 pr-14">
                <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} className="mt-px" />
                <div className="flex-1 min-w-0" onClick={e => {
                  if (isEditingTitleInline) {
@@ -859,6 +978,27 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
               person={assignee}
               className="pointer-events-none absolute right-1.5 top-1.5 opacity-100 transition-opacity group-hover:opacity-0"
             />
+
+            {/* O símbolo das ligações, ao lado do slot do menu.
+                Permanente quando a tarefa TEM ligações — é assim que se sabe
+                quais são as ligadas sem passar o rato por todas —, e só no
+                hover quando não tem, para não encher o quadro de símbolos que
+                não dizem nada. */}
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); link.linking ? link.complete(task.id) : link.start(task.id); }}
+              title={linkCount > 0 ? `${linkCount} ${linkCount === 1 ? "ligação" : "ligações"} — clicar para ligar a outra` : "Ligar a outra tarefa"}
+              aria-label={linkCount > 0 ? `${linkCount} ligações. Ligar a outra tarefa` : "Ligar a outra tarefa"}
+              className={cn(
+                "absolute right-8 top-1.5 flex h-6 items-center gap-0.5 rounded-md px-1 transition-opacity",
+                linkCount > 0
+                  ? "text-blue-600 opacity-100 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
+                  : "text-slate-400 opacity-0 hover:bg-slate-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:bg-slate-800",
+              )}
+            >
+              <Link2 size={12} />
+              {linkCount > 0 && <span className="font-mono text-2xs">{linkCount}</span>}
+            </button>
 
             <div className="absolute right-1.5 top-1.5" onClick={e => e.stopPropagation()}>
                <DropdownMenu>

@@ -1,4 +1,4 @@
-import { List, Task, Section, Label, Contact, Area, Block, Comment } from "../types";
+import { List, Task, Section, Label, Contact, Area, Block, Comment, TaskLink } from "../types";
 
 const API_URL = "";
 
@@ -485,6 +485,19 @@ export const deleteComment = async (id: string) => {
 
 export const subscribeToComments = (taskId: string, callback: (comments: Comment[]) => void) =>
   createPoller(() => `/api/comments?taskId=${taskId}`, callback);
+
+export const createLink = async (taskId: string, linkedTaskId: string) => {
+  return mutate(() => fetchApi("/api/links", { method: "POST", body: JSON.stringify({ taskId, linkedTaskId }) }));
+};
+
+export const deleteLink = async (id: string) => {
+  return mutate(() => fetchApi(`/api/links/${id}`, { method: "DELETE" }));
+};
+
+/** Todas as ligações do utilizador. São poucas e sem texto, por isso vêm de uma
+ *  vez em vez de uma subscrição por tarefa. */
+export const subscribeToLinks = (callback: (links: TaskLink[]) => void) =>
+  createPoller(() => "/api/links", callback);
 
 export const createBlock = async (block: Partial<Block>) => {
   return mutate(() => fetchApi("/api/blocks", { method: "POST", body: JSON.stringify(block) }));

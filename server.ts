@@ -171,6 +171,29 @@ async function setupDatabase() {
   `);
 
   /**
+   * Ligações entre tarefas do mesmo espaço.
+   *
+   * Uma ligação não tem dono nem direcção: A–B é exactamente a mesma coisa que
+   * B–A. Para isso não precisar de ser lembrado em cada consulta, o par é
+   * guardado sempre ORDENADO (o id menor em `taskId`), e o índice único trata
+   * do resto — ligar duas vezes as mesmas tarefas, em qualquer ordem, dá
+   * sempre a mesma linha. Sem essa normalização, o mesmo par podia existir
+   * duas vezes e apagar um lado deixava o outro para trás.
+   */
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS links (
+      id TEXT PRIMARY KEY,
+      taskId TEXT,
+      linkedTaskId TEXT,
+      ownerId TEXT,
+      createdAt INTEGER
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_links_pair ON links(ownerId, taskId, linkedTaskId);
+    CREATE INDEX IF NOT EXISTS idx_links_task ON links(taskId);
+    CREATE INDEX IF NOT EXISTS idx_links_linked ON links(linkedTaskId);
+  `);
+
+  /**
    * Blocos: os pedaços em que o dia está dividido na agenda ("Manhã", "Tarde").
    * `totalMinutes` é quanto tempo o bloco tem, `perTaskMinutes` o que se conta
    * por cada tarefa que lá entra — é a multiplicação dos dois que diz se o
@@ -702,6 +725,12 @@ async function startServer() {
       "DELETE FROM comments WHERE ownerId = ? AND (taskId = ? OR taskId IN (SELECT id FROM tasks WHERE parentId = ? AND ownerId = ?))",
       [req.user.uid, req.params.id, req.params.id, req.user.uid],
     );
+    // As ligações de ambos os lados: uma ligação sem uma das pontas não é
+    // meia ligação, é lixo que nenhum ecrã consegue mostrar.
+    await db.run(
+      "DELETE FROM links WHERE ownerId = ? AND (taskId = ? OR linkedTaskId = ?)",
+      [req.user.uid, req.params.id, req.params.id],
+    );
     await db.run("DELETE FROM tasks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
@@ -798,6 +827,54 @@ async function startServer() {
 
   app.delete("/api/comments/:id", authMiddleware, ah(async (req, res) => {
     await db.run("DELETE FROM comments WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    res.json({ success: true });
+  }));
+
+  app.get("/api/links", authMiddleware, ah(async (req, res) => {
+    const rows = await db.all("SELECT * FROM links WHERE ownerId = ?", [req.user.uid]);
+    res.json(rows);
+  }));
+
+  app.post("/api/links", authMiddleware, ah(async (req, res) => {
+    const a = String(req.body.taskId ?? "");
+    const b = String(req.body.linkedTaskId ?? "");
+    if (!a || !b) return res.status(400).json({ error: "Faltam as duas tarefas." });
+    if (a === b) return res.status(400).json({ error: "Uma tarefa não se liga a si própria." });
+
+    // As duas têm de existir, ser do próprio, e viver no MESMO espaço. A última
+    // condição é o que a funcionalidade promete; sem a verificar aqui, bastava
+    // um pedido à mão para criar uma ligação que nenhum quadro consegue
+    // desenhar, porque as pontas estão em ecrãs diferentes.
+    const rows = await db.all(
+      "SELECT id, listId FROM tasks WHERE ownerId = ? AND id IN (?, ?)",
+      [req.user.uid, a, b],
+    );
+    if (rows.length !== 2) return res.status(404).json({ error: "Tarefa não encontrada." });
+    if (rows[0].listId !== rows[1].listId) {
+      return res.status(400).json({ error: "As tarefas estão em espaços diferentes." });
+    }
+
+    // Ordenado: A–B e B–A são a mesma ligação, e é o índice único que o garante.
+    const [taskId, linkedTaskId] = a < b ? [a, b] : [b, a];
+    const existing = await db.get(
+      "SELECT * FROM links WHERE ownerId = ? AND taskId = ? AND linkedTaskId = ?",
+      [req.user.uid, taskId, linkedTaskId],
+    );
+    // Ligar o que já está ligado não é um erro — é um clique repetido, e a
+    // resposta certa é a ligação que já existe.
+    if (existing) return res.json(existing);
+
+    const id = generateId();
+    const createdAt = Date.now();
+    await db.run(
+      "INSERT INTO links (id, taskId, linkedTaskId, ownerId, createdAt) VALUES (?, ?, ?, ?, ?)",
+      [id, taskId, linkedTaskId, req.user.uid, createdAt],
+    );
+    res.json({ id, taskId, linkedTaskId, ownerId: req.user.uid, createdAt });
+  }));
+
+  app.delete("/api/links/:id", authMiddleware, ah(async (req, res) => {
+    await db.run("DELETE FROM links WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
 
