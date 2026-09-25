@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.34.0",
+    date: "2026-09-25",
+    entries: [
+      {
+        kind: "novo",
+        title: "Criar uma tarefa a meio do planeamento",
+        body: "No fundo da coluna do plano há agora um \"Nova tarefa\". O que te lembras enquanto montas o dia entra já no plano, sem bloco — arrastas depois para o pedaço que lhe servir. Vai para a Entrada, porque escolher o espaço a meio do planeamento era interromper o que estavas a fazer para responder a uma pergunta que pode esperar. Enter cria e deixa o campo aberto; sair do campo cria também; Escape desiste.",
+      },
+      {
+        kind: "novo",
+        title: "A lista de tarefas de cada pessoa, pronta a copiar",
+        body: "No Diretório, cada contacto passa a ter um botão que abre a lista das tarefas por que essa pessoa é responsável — agrupadas por espaço, por prioridade e data, com o estado das subtarefas. Texto simples e não Markdown, porque isto vai para um email ou uma mensagem onde os asteriscos aparecem como lixo. Tem um botão para copiar tudo, e outro para guardar em ficheiro. As referências que são endereços ficam de fora: um link do Planner tem duzentos caracteres e cinco deles tornavam a lista ilegível; as que são texto, como um assunto de email, continuam lá.",
+      },
+    ],
+  },
+  {
     version: "1.33.2",
     date: "2026-09-24",
     entries: [

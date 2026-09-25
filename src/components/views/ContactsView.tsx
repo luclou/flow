@@ -1,9 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Plus, Trash, UserCircle, Mail, Edit2 } from "lucide-react";
-import { Contact } from "@/src/types";
-import { createContact, subscribeToContacts, deleteContact, updateContact, subscribeToTasks } from "@/src/lib/api";
+import { Plus, Trash, UserCircle, Mail, Edit2, ListChecks } from "lucide-react";
+import { Contact, List } from "@/src/types";
+import { createContact, subscribeToContacts, deleteContact, updateContact, subscribeToTasks, subscribeToSubtasks, subscribeToLists } from "@/src/lib/api";
 import { Task } from "@/src/types";
 import { Button } from "../ui/button";
+import { useEncryption } from "@/src/lib/encryption-provider";
+import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
+import { groupByParent } from "@/src/components/SubtaskHint";
+import { AssigneeReport } from "@/src/components/AssigneeReport";
 
 export const ContactsView = () => {
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -15,13 +19,40 @@ export const ContactsView = () => {
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
 
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [rawTasks, setRawTasks] = useState<Task[]>([]);
+  const [rawSubtasks, setRawSubtasks] = useState<Task[]>([]);
+  const [lists, setLists] = useState<List[]>([]);
+  /** O contacto cuja listagem está aberta. */
+  const [reportFor, setReportFor] = useState<Contact | null>(null);
+  const { getKey } = useEncryption();
 
   useEffect(() => {
-    const unsubContacts = subscribeToContacts(setContacts);
-    const unsubTasks = subscribeToTasks(null, setTasks);
-    return () => { unsubContacts(); unsubTasks(); };
+    const unsubs = [
+      subscribeToContacts(setContacts),
+      subscribeToTasks(null, setRawTasks),
+      subscribeToSubtasks(null, setRawSubtasks),
+      subscribeToLists(setLists),
+    ];
+    return () => unsubs.forEach((u) => u());
   }, []);
+
+  // A contagem dispensava a decifra, mas a listagem não: sem isto os títulos
+  // dos espaços cifrados sairiam como criptograma no texto para copiar.
+  const [tasks, setTasks] = useState<Task[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    decryptTasksForDisplay(rawTasks, lists, getKey).then((r) => { if (!cancelled) setTasks(r); });
+    return () => { cancelled = true; };
+  }, [rawTasks, lists, getKey]);
+
+  const [subtasks, setSubtasks] = useState<Task[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    decryptTasksForDisplay(rawSubtasks, lists, getKey).then((r) => { if (!cancelled) setSubtasks(r); });
+    return () => { cancelled = true; };
+  }, [rawSubtasks, lists, getKey]);
+
+  const subtasksByParent = useMemo(() => groupByParent(subtasks), [subtasks]);
 
   const assigned = useMemo(() => {
     const counts = new Map<string, number>();
@@ -139,6 +170,17 @@ export const ContactsView = () => {
                 )}
               </div>
               <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                {/* A listagem fica junto do editar e do eliminar, e não
+                    escondida num menu: é a acção que se faz mais vezes num
+                    contacto, muito mais do que lhe mudar o nome. */}
+                <button
+                  onClick={() => setReportFor(contact)}
+                  title={`Listar as tarefas de ${contact.name}`}
+                  aria-label={`Listar as tarefas de ${contact.name}`}
+                  className="text-slate-300 hover:text-slate-700 dark:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <ListChecks size={14} />
+                </button>
                 <button
                   onClick={() => startEdit(contact)}
                   className="text-slate-300 hover:text-blue-500 dark:text-slate-600 dark:hover:text-blue-400"
@@ -156,6 +198,14 @@ export const ContactsView = () => {
           )
         ))}
       </div>
+      <AssigneeReport
+        contact={reportFor}
+        tasks={tasks}
+        subtasksByParent={subtasksByParent}
+        lists={lists}
+        onClose={() => setReportFor(null)}
+      />
+
       {contacts.length === 0 && !isAdding && (
         <div className="text-center py-16 border border-dashed border-slate-200 rounded-xl bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40">
           <UserCircle size={32} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />

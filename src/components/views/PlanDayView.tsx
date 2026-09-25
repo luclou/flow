@@ -7,7 +7,7 @@ import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/src/components/ui/dropdown-menu";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
 import { Area, Block, Contact, List, RESPONSIBILITY_RINGS, Section, Task } from "@/src/types";
-import { subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToSubtasks, updateTask } from "@/src/lib/api";
+import { createTask, subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToSubtasks, updateTask } from "@/src/lib/api";
 import { classifyDue, dayBucket, todayStart, tomorrowStart } from "@/src/lib/planning";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
@@ -145,6 +145,32 @@ export const PlanDayView: React.FC = () => {
       next.delete(task.id);
       return next;
     }), 500);
+  };
+
+  /**
+   * Cria uma tarefa já dentro do plano do dia que se está a montar.
+   *
+   * Vai para a Entrada, que é o destino por omissão de tudo o que ainda não
+   * tem casa — escolher o espaço a meio do planeamento era interromper o que
+   * se estava a fazer para responder a uma pergunta que pode esperar. Fica
+   * sem bloco, para se arrastar depois.
+   *
+   * O acrescento local é feito à mão porque o poll só traz a tarefa daqui a
+   * cinco segundos, e a meio de um planeamento isso é uma eternidade a olhar
+   * para um sítio onde não apareceu nada.
+   */
+  const createForPlan = async (title: string) => {
+    const fields = { ...classifyDue(noonOf(dayStart), "planning"), blockId: null };
+    const created = await createTask({
+      title,
+      listId: "inbox",
+      order: Date.now(),
+      ...fields,
+    });
+    setRawTasks((prev) => [
+      ...prev,
+      { ...(created as Task), id: created.id, title, status: "pending", priority: 4, ...fields } as Task,
+    ]);
   };
 
   // Tirar desfaz exactamente o que pôr fez. Para uma tarefa que já estava
@@ -579,6 +605,13 @@ export const PlanDayView: React.FC = () => {
                       onOpen={(t) => setEditingId(t.id)}
                     />
                   )}
+
+                  {/* Acrescentar uma tarefa a meio do planeamento.
+                      Fica no fundo da coluna do PLANO e não nas candidatas: o
+                      que se lembra enquanto se monta o dia é para o dia, não é
+                      material para escolher depois. Entra já planeada e sem
+                      bloco, de onde se arrasta para o pedaço que lhe servir. */}
+                  <NewPlanTask onCreate={createForPlan} />
                 </div>
               </div>
 
@@ -717,6 +750,71 @@ const BlockZone: React.FC<{
  * O "+" do cartão. Com blocos configurados abre a lista deles; sem blocos
  * acrescenta ao plano e pronto, porque não há escolha nenhuma a oferecer.
  */
+/**
+ * "Nova tarefa" no fundo da coluna do plano.
+ *
+ * Segue a regra que o resto da app passou a ter: Enter cria e deixa o campo
+ * aberto, para se escreverem várias de enfiada; sair do campo cria também, em
+ * vez de deitar o texto fora; e Escape é a forma de desistir.
+ */
+const NewPlanTask: React.FC<{ onCreate: (title: string) => Promise<void> }> = ({ onCreate }) => {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const busy = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const submit = async (keepOpen: boolean) => {
+    const value = title.trim();
+    // Guarda em ref e não em estado: `setTitle("")` só se vê no render
+    // seguinte, e o Enter seguido de blur entrava aqui duas vezes com o
+    // mesmo texto.
+    if (!value || busy.current) return;
+    busy.current = true;
+    setTitle("");
+    try {
+      await onCreate(value);
+      if (keepOpen) inputRef.current?.focus();
+      else setOpen(false);
+    } catch (err) {
+      console.error(err);
+      setTitle(value); // o texto volta em vez de se perder
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => { setOpen(true); window.setTimeout(() => inputRef.current?.focus(), 0); }}
+        className="flex w-full items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-sm text-slate-400 transition-colors hover:border-slate-300 hover:text-slate-600 dark:border-slate-700 dark:text-slate-500 dark:hover:text-slate-300"
+      >
+        <Plus size={14} className="shrink-0" /> Nova tarefa
+      </button>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => { e.preventDefault(); submit(true); }}
+      className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 dark:border-slate-600"
+    >
+      <Plus size={14} className="shrink-0 text-slate-400 dark:text-slate-500" />
+      <input
+        ref={inputRef}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onBlur={() => { if (title.trim()) submit(false); else setOpen(false); }}
+        onKeyDown={(e) => { if (e.key === "Escape") { setTitle(""); setOpen(false); } }}
+        placeholder="O que é preciso fazer?"
+        aria-label="Nova tarefa no plano"
+        className="min-w-0 flex-1 bg-transparent py-0.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-50 dark:placeholder:text-slate-500"
+      />
+    </form>
+  );
+};
+
 const AddButton: React.FC<{
   task: Task;
   blocks: Block[];
