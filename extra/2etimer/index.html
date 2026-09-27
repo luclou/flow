@@ -160,6 +160,8 @@
   <button id="fsBtn" title="Ecrã inteiro">⛶</button>
 </div>
 
+<p class="hint" id="wakeNote" hidden></p>
+
 <p class="hint">Arraste o disco para definir a duração (até 60 min). Teclado: ← → ajustam 1 min, Espaço inicia/pausa.</p>
 
 <script>
@@ -172,6 +174,7 @@
   const disc = $('disc'), knob = $('knob');
   const startBtn = $('startBtn'), resetBtn = $('resetBtn');
   const soundToggle = $('soundToggle'), readoutToggle = $('readoutToggle'), readout = $('readout');
+  const wakeNote = $('wakeNote');
 
   // ---------- Mostrador ----------
   const NS = 'http://www.w3.org/2000/svg';
@@ -409,10 +412,57 @@
   }
 
   // ---------- Manter o ecrã ligado durante a contagem ----------
+  //
+  // O ponto disto é poder pousar o telemóvel e acompanhar a contagem sem lhe
+  // tocar. Por isso a falha NÃO pode ser silenciosa: quem conta com o ecrã
+  // aceso e o encontra bloqueado perdeu a contagem, e nunca soube porquê.
+  // Daí o aviso por baixo dos botões dizer sempre em que pé isto está.
+  //
+  // Duas condições que não se podem contornar em código: a API só existe a
+  // partir do Safari 16.4 no iOS, e só funciona em HTTPS — pela LAN, em http
+  // simples, o browser recusa-a por princípio.
   let wakeLock = null;
-  async function requestWakeLock() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
-  function releaseWakeLock() { try { wakeLock?.release(); } catch {} wakeLock = null; }
-  document.addEventListener('visibilitychange', () => { if (endAt && document.visibilityState === 'visible') requestWakeLock(); });
+
+  function wakeSupport() {
+    if (!('wakeLock' in navigator)) return 'sem-api';
+    if (!window.isSecureContext) return 'sem-https';
+    return 'ok';
+  }
+
+  function showWake() {
+    const running = !!endAt;
+    if (!running) { wakeNote.hidden = true; return; }
+    wakeNote.hidden = false;
+    if (wakeLock) { wakeNote.textContent = '🔆 O ecrã fica ligado durante a contagem.'; return; }
+    const why = wakeSupport();
+    wakeNote.textContent =
+      why === 'sem-https' ? '⚠︎ O ecrã vai apagar-se: manter o ecrã ligado exige uma ligação segura (https).'
+      : why === 'sem-api' ? '⚠︎ O ecrã vai apagar-se: este browser não sabe mantê-lo ligado (iOS precisa de 16.4 ou mais recente).'
+      : '⚠︎ O ecrã vai apagar-se: o sistema não deixou mantê-lo ligado.';
+  }
+
+  async function requestWakeLock() {
+    if (wakeLock || wakeSupport() !== 'ok') { showWake(); return; }
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      // O sistema pode retirá-lo por sua conta — bateria fraca, app para trás.
+      // Sem ouvir isto, a referência ficava a mentir e o aviso também.
+      wakeLock.addEventListener('release', () => { wakeLock = null; showWake(); });
+    } catch { wakeLock = null; }
+    showWake();
+  }
+
+  function releaseWakeLock() {
+    try { wakeLock?.release(); } catch {}
+    wakeLock = null;
+    showWake();
+  }
+
+  // Ao voltar à app, o bloqueio já foi retirado pelo sistema: tem de ser
+  // pedido outra vez, senão a contagem continua mas o ecrã volta a apagar-se.
+  document.addEventListener('visibilitychange', () => {
+    if (endAt && document.visibilityState === 'visible') requestWakeLock();
+  });
 
   draw();
 
