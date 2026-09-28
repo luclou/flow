@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { AlignLeft, UserPlus, CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, PieChart, Target } from "lucide-react";
-import { Task, Contact, List, Section, Label, Area, RESPONSIBILITY_RINGS } from "@/src/types";
+import { Task, Contact, List, Section, Label, Area, Goal, RESPONSIBILITY_RINGS } from "@/src/types";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,6 +25,9 @@ interface TaskDetailsProps {
   /** Wheel areas. Omitted where the caller has no reason to load them; the
    *  area and responsibility fields are then hidden rather than shown empty. */
   areas?: Area[];
+  /** Os objetivos abertos, para a tarefa poder apontar para um. Omitido onde
+   *  o chamador não os carrega; o campo fica escondido em vez de vazio. */
+  goals?: Goal[];
   /** This task's subtasks, already decrypted. Omitted where the caller has not
    *  loaded them; the block is then hidden rather than shown empty. */
   subtasks?: Task[];
@@ -80,8 +83,9 @@ const PropRow = React.forwardRef<
 ));
 PropRow.displayName = "PropRow";
 
-export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, onEncrypt, onPatch }) => {
+export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
+  const currentGoal = goals?.find((g) => g.id === task.goalId);
   const [description, setDescription] = useState(task.description || "");
   const [reference, setReference] = useState(task.reference || "");
   const [copied, setCopied] = useState(false);
@@ -405,6 +409,40 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                 </DropdownMenuContent>
               </DropdownMenu>
           </>
+        )}
+
+        {/* O objetivo que esta tarefa serve. Fica junto da área e da
+            responsabilidade porque as três respondem à mesma família de
+            perguntas — de que domínio é, quanto é meu, e para onde vai.
+            Nunca obrigatório: a maioria das tarefas é manutenção e não serve
+            objetivo nenhum. */}
+        {goals && goals.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <PropRow label="Objetivo" title={currentGoal?.name}>
+                <Target size={13} className={cn("shrink-0", currentGoal ? "text-blue-500 dark:text-blue-400" : "text-slate-400 dark:text-slate-500")} />
+                <span className={cn("truncate", !currentGoal && "text-slate-500 dark:text-slate-400")}>
+                  {currentGoal?.name ?? "Nenhum"}
+                </span>
+              </PropRow>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto">
+              <DropdownMenuItem onClick={() => onPatch({ goalId: null })}>
+                <div className="flex w-full items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Nenhum</span>
+                  {!task.goalId && <CheckCircle2 size={14} className="text-blue-500" />}
+                </div>
+              </DropdownMenuItem>
+              {goals.map((g) => (
+                <DropdownMenuItem key={g.id} onClick={() => onPatch({ goalId: g.id })}>
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="min-w-0 truncate">{g.name}</span>
+                    {task.goalId === g.id && <CheckCircle2 size={14} className="shrink-0 text-blue-500" />}
+                  </div>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
 
         <DropdownMenu>

@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.37.0",
+    date: "2026-09-28",
+    entries: [
+      {
+        kind: "novo",
+        title: "Objetivos",
+        body: "Um sítio para o porquê do trabalho, e para o horizonte que fica para lá do dia. Um objetivo não contém tarefas — as tarefas apontam para ele, como já apontam para uma área. Cada um mostra o próximo passo, que é a peça central: sem uma acção concreta ao lado, um objetivo é uma declaração de intenções, e essas não movem ninguém. O porquê fica sempre à vista, por baixo do nome. E um objetivo ainda sem tarefa nenhuma pede o primeiro passo ali mesmo, em vez de ficar a existir como intenção.",
+      },
+      {
+        kind: "novo",
+        title: "O horizonte é grosseiro, e não uma data",
+        body: "Este mês, este trimestre, este ano, um dia. Uma data que passa fica registada como falha; um trimestre que roda é só voltar a decidir. Um objetivo pode ainda ser posto em espera — para dizer quais são os desta temporada sem desistir dos outros — ou marcado como \"já não é para agora\", que é a mesma informação sem a palavra que envergonha.",
+      },
+      {
+        kind: "melhoria",
+        title: "O que cada objetivo já levou",
+        body: "Em vez de uma percentagem — que seria falsamente precisa, porque as tarefas que faltam podem ser as difíceis — mostra-se o que já foi feito: quantas tarefas lá foram, e quantas ainda esperam. É de propósito que não há nenhum aviso de \"parado há tanto tempo\": uma lista do que não andou não produz acção.",
+      },
+    ],
+  },
+  {
     version: "1.36.1",
     date: "2026-09-28",
     entries: [

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Task, Contact, List, Section, Label, Area } from "@/src/types";
-import { updateTask, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToSubtasks } from "@/src/lib/api";
+import { Task, Contact, List, Section, Label, Area, Goal } from "@/src/types";
+import { updateTask, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals, subscribeToSubtasks } from "@/src/lib/api";
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TaskDetails } from "@/src/components/TaskDetails";
 import { Button } from "@/src/components/ui/button";
@@ -20,6 +20,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
   const [sections, setSections] = useState<Section[]>([]);
   const [allLabels, setAllLabels] = useState<Label[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
   const isEditingTitle = useRef(false);
   const { getKey } = useEncryption();
@@ -56,6 +57,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setAllLabels);
     const unsubAreas = subscribeToAreas(setAreas);
+    // Só os que estão a andar ou em espera: propor um objetivo já conseguido
+    // para uma tarefa nova não faz sentido nenhum.
+    const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "activo" || g.status === "espera")));
     // Scoped to the task's current space, and only while the modal is open.
     const unsubSubtasks = subscribeToSubtasks(shown.listId, (all) =>
       setSubtasks(all.filter((s) => s.parentId === task.id)));
@@ -65,6 +69,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
       unsubSections();
       unsubLabels();
       unsubAreas();
+      unsubGoals();
     };
     // `task.id` e o espaço têm de estar aqui: sem eles a subscrição das
     // subtarefas ficava presa à tarefa e ao espaço do primeiro render.
@@ -151,6 +156,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
               sections={sections}
               labels={allLabels}
               areas={areas}
+              goals={goals}
               subtasks={subtasks}
               onSubtasksChange={setSubtasks}
               onEncrypt={async (p) => {

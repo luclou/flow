@@ -12,8 +12,8 @@ import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
 import { DayBlocks } from "@/src/components/DayBlocks";
-import { Task, Contact, List, Section, Label, Area, Block } from "@/src/types";
-import { updateTask, createTask, subscribeToBlocks, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas } from "@/src/lib/api";
+import { Task, Contact, List, Section, Label, Area, Block, Goal } from "@/src/types";
+import { updateTask, createTask, subscribeToBlocks, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
 import { cn, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
@@ -60,6 +60,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   // the same panel the modal shows, and hiding the wheel fields only here would
   // make the two disagree.
   const [areas, setAreas] = useState<Area[]>([]);
+  // Só os abertos: propor um objetivo já conseguido a uma tarefa não faz sentido.
+  const [goals, setGoals] = useState<Goal[]>([]);
   // Só no Hoje: é lá que o plano é mostrado pelos blocos da agenda.
   const [blocks, setBlocks] = useState<Block[]>([]);
   // Editar a partir da vista de blocos: o modal, pelo id — a linha expansível
@@ -132,9 +134,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setLabels);
     const unsubAreas = subscribeToAreas(setAreas);
+    const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "activo" || g.status === "espera")));
     const unsubBlocks = filter === "today" ? subscribeToBlocks(setBlocks) : undefined;
     const unsubSubtasks = subscribeToSubtasks(filter === "today" ? "today" : listId, setSubtasks);
-    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); unsubSubtasks(); unsubBlocks?.(); };
+    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); unsubGoals(); unsubSubtasks(); unsubBlocks?.(); };
   }, [listId, filter]);
 
   // Optimistic helpers: reflect changes in the UI immediately instead of
@@ -441,6 +444,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         sections={sections}
         labels={labels}
         areas={areas}
+        goals={goals}
         subtasks={subtasksByParent.get(task.id) ?? []}
         onSubtasksChange={(next) => setSubtasks(prev => [...prev.filter(s => s.parentId !== task.id), ...next])}
         applyLocal={applyLocal}
@@ -910,7 +914,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   );
 };
 
-const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, inTodayView }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, inTodayView?: boolean }) => {
+const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, inTodayView }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], goals: Goal[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, inTodayView?: boolean }) => {
   const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -1133,6 +1137,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, subtasks, on
                 sections={sections}
                 labels={labels}
                 areas={areas}
+                goals={goals}
                 subtasks={subtasks}
                 onSubtasksChange={onSubtasksChange}
                 onEncrypt={async (p) => {

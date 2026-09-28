@@ -102,6 +102,10 @@ export interface Task {
    */
   areaId?: string | null;
   responsibility?: Responsibility | null;
+  /** O objetivo que esta tarefa serve, se servir algum. A maioria não serve —
+   *  é manutenção, e está bem assim. Obrigar a preencher produzia campos a
+   *  mentir. */
+  goalId?: string | null;
   /**
    * Plano vs extra — ver src/lib/planning.ts. Definidos no momento em que a
    * tarefa recebe uma data e nunca recalculados. `planned` é true só para o que
@@ -126,10 +130,35 @@ export const RESPONSIBILITY_RINGS: { value: Responsibility; name: string }[] = [
 ];
 
 /**
- * Um comentário numa tarefa: o registo do que foi acontecendo enquanto ela
- * esteve aberta. A descrição diz o que a tarefa é; os comentários dizem o que
- * se passou.
+ * Um objetivo: o porquê, e o horizonte para lá do dia.
+ *
+ * Não contém tarefas — elas apontam para ele, como já apontam para uma área.
+ *
+ * `horizon` é grosseiro de propósito. Uma data que passa fica registada como
+ * falha; um trimestre que roda é só voltar a decidir.
+ *
+ * `posto-de-lado` em vez de "abandonado": é a mesma informação sem a palavra
+ * que envergonha, e deixa a porta aberta.
  */
+export type GoalHorizon = "mes" | "trimestre" | "ano" | "um-dia";
+export type GoalStatus = "activo" | "espera" | "conseguido" | "posto-de-lado";
+
+export interface Goal {
+  id: string;
+  name: string;
+  /** Porque é que isto importa. Fica sempre à vista: é o que reacende o
+   *  interesse que criou o objetivo, e é o interesse que move. */
+  why?: string | null;
+  areaId?: string | null;
+  horizon: GoalHorizon;
+  status: GoalStatus;
+  ownerId: string;
+  order: number;
+  createdAt: number;
+  /** Quando passou a conseguido ou posto de lado. Decidido no servidor. */
+  closedAt?: number | null;
+}
+
 /**
  * Uma ligação entre duas tarefas do mesmo espaço.
  *
@@ -146,6 +175,11 @@ export interface TaskLink {
   createdAt: number;
 }
 
+/**
+ * Um comentário numa tarefa: o registo do que foi acontecendo enquanto ela
+ * esteve aberta. A descrição diz o que a tarefa é; os comentários dizem o que
+ * se passou.
+ */
 export interface Comment {
   id: string;
   taskId: string;
