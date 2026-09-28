@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.36.1",
+    date: "2026-09-28",
+    entries: [
+      {
+        kind: "correção",
+        title: "Linhas de ligação a atravessar o ecrã sem razão",
+        body: "Uma tarefa rolada para fora da sua coluna não deixa de ter posição — continua algures, muitas vezes ainda dentro do ecrã, num sítio onde não está desenhada. A linha ia ter com ela, e o resultado era um traço a cortar o quadro a apontar para nada. Agora a linha só se desenha até onde a tarefa está mesmo visível: se estiver meio a sair, acaba na beira da coluna a apontar na direcção certa; se estiver fora de vista, não há linha nenhuma.",
+      },
+    ],
+  },
+  {
     version: "1.36.0",
     date: "2026-09-25",
     entries: [

@@ -105,14 +105,45 @@ export const LinkLayer: React.FC<LinkLayerProps> = ({ cards, links, activeId, li
 
   if (!active) return null;
 
+  /**
+   * O rectângulo do cartão, cortado por tudo o que o esconde.
+   *
+   * Um cartão rolado para fora da sua coluna NÃO perde as coordenadas: o
+   * `getBoundingClientRect` continua a devolver um rectângulo válido, muitas
+   * vezes ainda dentro do ecrã, num sítio onde não está desenhado nada. Testar
+   * só por `0×0` deixava-o passar, e a linha ia ter com um cartão invisível —
+   * era o traço a atravessar o ecrã sem razão aparente.
+   *
+   * Por isso o rectângulo é intersectado com o de cada antepassado que corta
+   * (as colunas rolam na vertical, o quadro na horizontal) e por fim com a
+   * janela. Se sobrar alguma coisa, a linha acaba na parte VISÍVEL do cartão —
+   * ou seja, à beira da coluna, a apontar na direcção certa. Se não sobrar
+   * nada, não há linha: o cartão não está ali para ser ligado a nada.
+   */
   const boxOf = (id: string): Box | null => {
     const el = cards.current.get(id);
     if (!el) return null;
     const r = el.getBoundingClientRect();
-    // Um cartão fora de vista — noutra coluna já rolada — não tem linha:
-    // desenhá-la dava um traço a apontar para fora do ecrã, sem destino.
     if (r.width === 0 && r.height === 0) return null;
-    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+
+    let box: Box = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    const clip = (o: { left: number; right: number; top: number; bottom: number }) => {
+      box = {
+        left: Math.max(box.left, o.left),
+        right: Math.min(box.right, o.right),
+        top: Math.max(box.top, o.top),
+        bottom: Math.min(box.bottom, o.bottom),
+      };
+      return box.right > box.left && box.bottom > box.top;
+    };
+
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (!/auto|scroll|hidden/.test(s.overflowX + s.overflowY)) continue;
+      if (!clip(p.getBoundingClientRect())) return null;
+    }
+    if (!clip({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight })) return null;
+    return box;
   };
 
   /** O rato como caixa de lado zero, para a curva sair dele como sairia de um
@@ -140,7 +171,9 @@ export const LinkLayer: React.FC<LinkLayerProps> = ({ cards, links, activeId, li
   return (
     <svg
       aria-hidden
-      className="pointer-events-none fixed inset-0 z-30 h-full w-full overflow-visible"
+      // Sem `overflow-visible`: o SVG corta no limite do ecrã. É a segunda
+      // rede — mesmo que um cálculo saia errado, nenhum traço passa daqui.
+      className="pointer-events-none fixed inset-0 z-30 h-full w-full"
     >
       {paths.map(({ key, d, dashed }) => (
         <g key={key}>

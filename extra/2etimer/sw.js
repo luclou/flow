@@ -1,6 +1,6 @@
 // Service worker: guarda a app em cache para funcionar offline.
 // Ao alterar ficheiros, incremente a versão para forçar a atualização.
-const CACHE = '2e-timer-v2';
+const CACHE = '2e-timer-v3';
 // As caches são partilhadas por ORIGEM, não pelo âmbito do service worker.
 // Esta app vive em /2et de um domínio que é de outra aplicação, por isso a
 // limpeza abaixo tem de se limitar ao que é seu: sem este prefixo, apagava as

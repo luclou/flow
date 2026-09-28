@@ -264,6 +264,27 @@
     favicon.href = favCanvas.toDataURL('image/png');
   }
 
+  /**
+   * O fim da contagem tem DOIS despertadores, e é preciso que tenha.
+   *
+   * O `requestAnimationFrame` só serve para desenhar, e o browser pára-o por
+   * completo quando a página deixa de estar à frente — no iOS basta trocar de
+   * app ou o ecrã apagar-se. Com ele sozinho, a contagem acabava e o `finish()`
+   * nunca corria: sem risco no disco, sem alarme, nada. O `setTimeout` é o que
+   * marca a hora de verdade; o rAF continua a tratar só da animação.
+   *
+   * E mesmo assim não chega: o iOS congela a página inteira em segundo plano,
+   * temporizadores incluídos. Por isso há ainda a recuperação no regresso —
+   * ver o `visibilitychange` mais abaixo.
+   */
+  let endTimer = null;
+
+  function armEndTimer() {
+    clearTimeout(endTimer);
+    if (!endAt) return;
+    endTimer = setTimeout(() => { if (endAt && Date.now() >= endAt) finish(); }, Math.max(0, endAt - Date.now()) + 40);
+  }
+
   function tick() {
     draw();
     if (endAt && Date.now() >= endAt) return finish();
@@ -273,13 +294,17 @@
   function start() {
     if (total <= 0) return;
     unlockAudio();
+    // Uma contagem nova limpa a queixa da anterior.
+    wakeNote.dataset.som = '';
     timerEl.classList.remove('done');
     endAt = Date.now() + total * 1000;
     requestWakeLock();
+    armEndTimer();
     cancelAnimationFrame(raf);
     tick();
   }
   function pause() {
+    clearTimeout(endTimer);
     total = remaining();
     endAt = null;
     cancelAnimationFrame(raf);
@@ -288,6 +313,7 @@
   }
   function finish() {
     endAt = null; total = 0; lastSet = 0;
+    clearTimeout(endTimer);
     cancelAnimationFrame(raf);
     releaseWakeLock();
     draw();
@@ -339,7 +365,7 @@
 
   // ---------- Botões e teclado ----------
   startBtn.onclick = () => endAt ? pause() : start();
-  resetBtn.onclick = () => { endAt = null; cancelAnimationFrame(raf); releaseWakeLock(); timerEl.classList.remove('done'); setTotal(0); };
+  resetBtn.onclick = () => { endAt = null; clearTimeout(endTimer); cancelAnimationFrame(raf); releaseWakeLock(); timerEl.classList.remove('done'); setTotal(0); };
   $('fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 
   timerEl.addEventListener('keydown', e => {
@@ -401,14 +427,35 @@
     o.connect(g).connect(ctx.destination);
     o.start(t); o.stop(t + 1.5);
   }
-  function playAlarm() {
-    unlockAudio();
-    if (!ctx) return;
+  async function playAlarm() {
+    if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { soundNote('sem-audio'); return; } }
+    // `resume()` devolve uma promessa, e não era esperada. No iOS o contexto
+    // fica suspenso sempre que a app vai para trás, por isso os toques eram
+    // agendados sobre um relógio parado e perdiam-se sem dar erro nenhum.
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch {} }
+    if (ctx.state !== 'running') { soundNote('bloqueado'); return; }
+    soundNote(null);
     const t = ctx.currentTime + 0.05;
     for (let i = 0; i < 3; i++) {
       chime(t + i * 1.2, 880);
       chime(t + i * 1.2 + 0.18, 1318.5);
     }
+  }
+
+  /**
+   * O alarme pode não se ouvir por uma razão que nenhuma página consegue ver:
+   * no iPhone, o interruptor físico de silêncio cala o áudio da web, e não há
+   * API que o detecte nem que o contorne. O melhor que se pode fazer é dizê-lo
+   * quando o som falha — calar-se seria deixar o utilizador a achar que a app
+   * está avariada.
+   */
+  function soundNote(problema) {
+    if (!problema) { wakeNote.dataset.som = ''; return; }
+    wakeNote.hidden = false;
+    wakeNote.textContent = problema === 'sem-audio'
+      ? '🔇 Este browser não deixou tocar o alarme.'
+      : '🔇 O alarme não tocou. No iPhone, verifica o interruptor de silêncio e o volume.';
+    wakeNote.dataset.som = '1';
   }
 
   // ---------- Manter o ecrã ligado durante a contagem ----------
@@ -430,6 +477,11 @@
   }
 
   function showWake() {
+    // Um aviso de som por mostrar tem precedência: é sobre o que acabou de
+    // falhar, e o do ecrã já não interessa a ninguém depois de a contagem
+    // terminar. Os dois partilham a mesma linha, e sem esta guarda um
+    // apagava o outro no mesmo instante em que aparecia.
+    if (wakeNote.dataset.som === '1') return;
     const running = !!endAt;
     if (!running) { wakeNote.hidden = true; return; }
     wakeNote.hidden = false;
@@ -461,7 +513,12 @@
   // Ao voltar à app, o bloqueio já foi retirado pelo sistema: tem de ser
   // pedido outra vez, senão a contagem continua mas o ecrã volta a apagar-se.
   document.addEventListener('visibilitychange', () => {
-    if (endAt && document.visibilityState === 'visible') requestWakeLock();
+    if (document.visibilityState !== 'visible') return;
+    // Recuperação: o iOS congela a página em segundo plano, temporizadores
+    // incluídos. Se a contagem acabou enquanto estivemos fora, é AGORA que
+    // isso se descobre — e é agora que o alarme toca, ainda que tarde.
+    if (endAt && Date.now() >= endAt) { finish(); return; }
+    if (endAt) { requestWakeLock(); armEndTimer(); }
   });
 
   draw();
