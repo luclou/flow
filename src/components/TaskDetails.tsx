@@ -25,7 +25,7 @@ interface TaskDetailsProps {
   /** Wheel areas. Omitted where the caller has no reason to load them; the
    *  area and responsibility fields are then hidden rather than shown empty. */
   areas?: Area[];
-  /** Os objetivos abertos, para a tarefa poder apontar para um. Omitido onde
+  /** Os objetivos por fechar, para a tarefa poder pertencer a um. Omitido onde
    *  o chamador não os carrega; o campo fica escondido em vez de vazio. */
   goals?: Goal[];
   /** This task's subtasks, already decrypted. Omitted where the caller has not
@@ -411,11 +411,11 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           </>
         )}
 
-        {/* O objetivo que esta tarefa serve. Fica junto da área e da
+        {/* O objetivo a que esta tarefa pertence. Fica junto da área e da
             responsabilidade porque as três respondem à mesma família de
             perguntas — de que domínio é, quanto é meu, e para onde vai.
-            Nunca obrigatório: a maioria das tarefas é manutenção e não serve
-            objetivo nenhum. */}
+            Nunca obrigatório: a maioria das tarefas é manutenção e não
+            pertence a objetivo nenhum. */}
         {goals && goals.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -433,11 +433,11 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                   {!task.goalId && <CheckCircle2 size={14} className="text-blue-500" />}
                 </div>
               </DropdownMenuItem>
-              {goals.map((g) => (
-                <DropdownMenuItem key={g.id} onClick={() => onPatch({ goalId: g.id })}>
+              {goals.map((m) => (
+                <DropdownMenuItem key={m.id} onClick={() => onPatch({ goalId: m.id })}>
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="min-w-0 truncate">{g.name}</span>
-                    {task.goalId === g.id && <CheckCircle2 size={14} className="shrink-0 text-blue-500" />}
+                    <span className="min-w-0 truncate">{m.name}</span>
+                    {task.goalId === m.id && <CheckCircle2 size={14} className="shrink-0 text-blue-500" />}
                   </div>
                 </DropdownMenuItem>
               ))}

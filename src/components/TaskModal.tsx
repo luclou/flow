@@ -57,9 +57,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setAllLabels);
     const unsubAreas = subscribeToAreas(setAreas);
-    // Só os que estão a andar ou em espera: propor um objetivo já conseguido
-    // para uma tarefa nova não faz sentido nenhum.
-    const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "activo" || g.status === "espera")));
+    // Só os que ainda não fecharam: propor um objetivo já conseguido para uma
+    // tarefa nova não faz sentido nenhum.
+    const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "aberto" || g.status === "espera")));
     // Scoped to the task's current space, and only while the modal is open.
     const unsubSubtasks = subscribeToSubtasks(shown.listId, (all) =>
       setSubtasks(all.filter((s) => s.parentId === task.id)));

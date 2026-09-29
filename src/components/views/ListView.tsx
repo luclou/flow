@@ -60,7 +60,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   // the same panel the modal shows, and hiding the wheel fields only here would
   // make the two disagree.
   const [areas, setAreas] = useState<Area[]>([]);
-  // Só os abertos: propor um objetivo já conseguido a uma tarefa não faz sentido.
+  // Só os que ainda não fecharam: propor um objetivo já conseguido a uma tarefa não faz sentido.
   const [goals, setGoals] = useState<Goal[]>([]);
   // Só no Hoje: é lá que o plano é mostrado pelos blocos da agenda.
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -134,7 +134,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const unsubSections = subscribeToAllSections(setSections);
     const unsubLabels = subscribeToLabels(setLabels);
     const unsubAreas = subscribeToAreas(setAreas);
-    const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "activo" || g.status === "espera")));
+    const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "aberto" || g.status === "espera")));
     const unsubBlocks = filter === "today" ? subscribeToBlocks(setBlocks) : undefined;
     const unsubSubtasks = subscribeToSubtasks(filter === "today" ? "today" : listId, setSubtasks);
     return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); unsubGoals(); unsubSubtasks(); unsubBlocks?.(); };
