@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.39.0",
+    date: "2026-09-29",
+    entries: [
+      {
+        kind: "novo",
+        title: "Tarefas simples e tarefas com subtarefas",
+        body: "Ao editar uma tarefa, o campo «Tipo» distingue as que se fazem de uma vez (simples) das que são feitas de passos (com subtarefas). Numa tarefa simples a zona das subtarefas não aparece; ao passá-la a «Com subtarefas» aparece o sítio para as juntar. Uma tarefa que já tem subtarefas não pode voltar a simples até elas serem apagadas, para não ficarem escondidas. As tarefas que já existiam ficaram com o tipo certo: com subtarefas, «Com subtarefas»; sem elas, «Simples». As novas nascem simples.",
+      },
+      {
+        kind: "melhoria",
+        title: "O próximo passo em destaque nas listas e nos quadros",
+        body: "Numa tarefa com subtarefas, a tarefa recua (título e círculo esmaecidos) e a próxima subtarefa por fazer aparece por baixo, ligada por uma linha de árvore, com o seu próprio círculo — dá para a concluir ali mesmo — e o contador ao lado. Quando não sobra nenhuma, volta a ser discreta. As tarefas «com subtarefas» ganham também uma pontinha azul no canto do cartão, sempre no mesmo sítio, e as que ainda não têm nenhuma dizem «Ainda sem subtarefas»: já não se confundem com as simples. O ecrã de planear o dia mantém a linha discreta.",
+      },
+    ],
+  },
+  {
     version: "1.38.1",
     date: "2026-09-29",
     entries: [

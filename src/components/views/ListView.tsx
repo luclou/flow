@@ -24,7 +24,8 @@ import { TaskReference } from "../TaskReference";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { DayStepToast, DayStepCelebration } from "../DayStepToast";
 import { TaskCheckbox } from "../TaskCheckbox";
-import { SubtaskHint, groupByParent } from "../SubtaskHint";
+import { SubtaskHint, StepStem, groupByParent, hasNextStep } from "../SubtaskHint";
+import { MultiCorner } from "../MultiCorner";
 import { DatePicker } from "../ui/date-picker";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
@@ -988,6 +989,9 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
     };
   }, [isExpanded, task.id]);
 
+  // Enquanto houver um passo por dar, a tarefa recua e o passo é que aparece.
+  const waitsOnStep = !isExpanded && task.status !== "done" && hasNextStep(subtasks);
+
   return (
     <div 
       ref={cardRef}
@@ -1016,6 +1020,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
         if (!isExpanded) setIsExpanded(true);
       }}
     >
+      {task.kind === "multi" && <MultiCorner dimmed={task.status === "done"} />}
       {/* Num ecrã estreito a tira de metadados passa para BAIXO do título, em
           vez de disputar a mesma linha com ele.
 
@@ -1029,8 +1034,14 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
         {/* `items-start` porque o título passou a poder ter várias linhas:
             centrado, o círculo descia para o meio do parágrafo. O `mt-[2px]`
             centra-o na PRIMEIRA linha (círculo de 18px numa linha de 21). */}
-        <div className="flex items-start gap-3 min-w-0 sm:flex-1">
-          <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} className="mt-[2px]" />
+        <div className="min-w-0 sm:flex-1">
+        <div className="flex items-start gap-3 min-w-0">
+          {/* A coluna do círculo estica até à altura do título: é nela que a
+              haste desce para o passo, seja qual for o número de linhas. */}
+          <div className="flex flex-col self-stretch">
+            <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} className="mt-[2px]" />
+            {waitsOnStep && <StepStem />}
+          </div>
 
           {/* Column, not row: the subtask hint sits under the title rather than
               beside it, so a long title still gets the full width. */}
@@ -1066,7 +1077,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                 // vale menos do que saber o que lá está. A caixa continua a
                 // encolher até ao texto (`self-start`), por isso o clique para
                 // editar não apanha a linha inteira.
-                className={cn("text-sm font-normal leading-normal transition-all self-start max-w-full hover:bg-slate-100 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text break-words text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
+                className={cn("text-sm font-normal leading-normal transition-all self-start max-w-full hover:bg-slate-100 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
                 onClick={e => {
                   e.stopPropagation();
                   setEditTitle(task.title);
@@ -1076,10 +1087,12 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                 {task.title}
               </div>
             )}
-            {/* `wrap` pela mesma razão do título acima: a pista diz qual é o
-                próximo passo, e cortada a meio não diz nada. */}
-            {!isExpanded && <SubtaskHint subtasks={subtasks} wrap className="mt-0.5 pr-2" />}
           </div>
+        </div>
+        {/* `wrap` pela mesma razão do título: o passo diz o que fazer, e cortado
+            a meio não diz nada. `ml-[30px]` alinha-o com o título, e o cotovelo
+            liga-o ao círculo da tarefa. */}
+        {!isExpanded && <SubtaskHint subtasks={subtasks} multi={task.kind === "multi"} priority={task.priority} wrap className="ml-[30px] max-w-xl" />}
         </div>
         
         {!isExpanded && hasMeta && (

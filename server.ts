@@ -329,6 +329,24 @@ async function setupDatabase() {
     console.log("migração: coluna tasks.goalOrder adicionada");
   }
 
+  // Tipo da tarefa: atómica (`mono`) ou feita de passos (`multi`). As que já
+  // existiam ficam com o tipo que o que têm indica — com subtarefas, `multi`;
+  // sem elas, `mono`. O UPDATE corre sobre o que ainda é NULL e não só quando a
+  // coluna acaba de ser criada, para que uma migração interrompida a meio se
+  // complete no arranque seguinte; num arranque normal não apanha nenhuma linha.
+  if (!taskColumns.some((c: any) => c.name === "kind")) {
+    await db.exec(`ALTER TABLE tasks ADD COLUMN kind TEXT`);
+    console.log("migração: coluna tasks.kind adicionada");
+  }
+  const kindBackfill = await db.run(`
+    UPDATE tasks SET kind = CASE
+      WHEN parentId IS NULL AND EXISTS (SELECT 1 FROM tasks c WHERE c.parentId = tasks.id) THEN 'multi'
+      ELSE 'mono'
+    END
+    WHERE kind IS NULL
+  `);
+  if (kindBackfill.changes) console.log(`migração: tipo atribuído a ${kindBackfill.changes} tarefas`);
+
   await db.exec(`
     CREATE TABLE IF NOT EXISTS areas (
       id TEXT PRIMARY KEY,
@@ -745,12 +763,19 @@ async function startServer() {
     const task = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, completedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId, goalId, goalOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, completedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId, goalId, goalOrder, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       // areaId/responsibility use `?? null`, not `|| null`: responsibility 0
       // ("Executo") is a legitimate value that `||` would turn into null.
-      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), task.status === "done" ? Date.now() : null, JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null, task.goalId ?? null, task.goalOrder ?? null]
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), task.status === "done" ? Date.now() : null, JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null, task.goalId ?? null, task.goalOrder ?? null, task.kind === "multi" ? "multi" : "mono"]
     );
-    res.json({ ...task, id, ownerId: req.user.uid });
+    // Uma tarefa com subtarefas é sempre `multi`. O ecrã já não deixa criar
+    // subtarefas numa `mono`, mas um separador aberto antes desta versão ainda
+    // deixa, e a subtarefa ficava escondida: a zona onde se veem só existe nas
+    // compostas.
+    if (task.parentId) {
+      await db.run("UPDATE tasks SET kind = 'multi' WHERE id = ? AND ownerId = ? AND kind IS NOT 'multi'", [task.parentId, req.user.uid]);
+    }
+    res.json({ ...task, id, ownerId: req.user.uid, kind: task.kind === "multi" ? "multi" : "mono" });
   }));
 
   app.put("/api/tasks/:id", authMiddleware, ah(async (req, res) => {
@@ -772,8 +797,15 @@ async function startServer() {
         ? (t.status === "done" ? t.completedAt : Date.now())
         : null;
 
+    // Tornar `mono` uma tarefa que tem subtarefas deixava-as sem sítio onde
+    // aparecer; fica `multi` até elas serem apagadas.
+    let kind = updates.kind !== undefined ? (updates.kind === "multi" ? "multi" : "mono") : t.kind;
+    if (kind === "mono" && await db.get("SELECT 1 FROM tasks WHERE parentId = ? AND ownerId = ? LIMIT 1", [req.params.id, req.user.uid])) {
+      kind = "multi";
+    }
+
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ?, kind = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -800,6 +832,7 @@ async function startServer() {
         updates.blockId !== undefined ? updates.blockId : t.blockId,
         updates.goalId !== undefined ? updates.goalId : t.goalId,
         updates.goalOrder !== undefined ? updates.goalOrder : t.goalOrder,
+        kind,
         req.params.id,
         req.user.uid
       ]

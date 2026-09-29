@@ -63,6 +63,17 @@ export interface Contact {
   createdAt: number;
 }
 
+/**
+ * Uma tarefa `mono` é atómica: faz-se e fica completa, sem subtarefas. Uma
+ * `multi` é feita de passos, e o próximo por dar é o que se destaca nas listas.
+ *
+ * É uma escolha da pessoa e não uma dedução do que a tarefa tem: uma `multi`
+ * acabada de declarar ainda não tem subtarefas, e é justamente aí que o ecrã
+ * tem de oferecer o sítio para as pôr. O que se garante é o inverso — uma
+ * tarefa com subtarefas nunca é `mono` (ver o servidor).
+ */
+export type TaskKind = "mono" | "multi";
+
 export interface Task {
   id: string;
   title: string;
@@ -120,6 +131,9 @@ export interface Task {
    * criadas depois nascem nulas e vão para o fim.
    */
   goalOrder?: number | null;
+  /** Atómica ou feita de passos — ver `TaskKind`. Ausente só em respostas de um
+   *  servidor anterior a esta coluna; lê-se como `mono`. */
+  kind?: TaskKind;
   /**
    * Plano vs extra — ver src/lib/planning.ts. Definidos no momento em que a
    * tarefa recebe uma data e nunca recalculados. `planned` é true só para o que

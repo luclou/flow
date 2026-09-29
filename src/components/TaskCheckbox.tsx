@@ -70,8 +70,14 @@ export const TaskCheckbox: React.FC<{
   status?: string | null;
   priority?: number | null;
   onToggle: () => void;
+  /** Esmaecido: a tarefa está à espera de um passo e é ele que o olho deve
+   *  procurar. Continua clicável — só deixa de competir. */
+  muted?: boolean;
+  /** Para quando há dois círculos no mesmo cartão e "Concluir tarefa" não
+   *  chega para os distinguir. */
+  label?: string;
   className?: string;
-}> = ({ status, priority, onToggle, className }) => {
+}> = ({ status, priority, onToggle, muted = false, label = "Concluir tarefa", className }) => {
   const done = status === "done";
   const tone = TONES[priority ?? 4] ?? TONES[4];
 
@@ -99,7 +105,7 @@ export const TaskCheckbox: React.FC<{
     <button
       type="button"
       aria-pressed={done}
-      aria-label={done ? "Marcar como não concluída" : "Concluir tarefa"}
+      aria-label={done ? "Marcar como não concluída" : label}
       onClick={(e) => {
         // O cartão inteiro é um alvo de clique que abre a tarefa.
         e.stopPropagation();
@@ -112,7 +118,11 @@ export const TaskCheckbox: React.FC<{
       className={cn(
         "relative grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-2 transition-colors",
         "outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1",
-        done ? cn(tone.fill, "border-transparent") : cn(tone.border, tone.tint, tone.hover),
+        done
+          ? cn(tone.fill, "border-transparent")
+          : muted
+            ? "border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+            : cn(tone.border, tone.tint, tone.hover),
         celebrating && "animate-check-pop",
         className,
       )}

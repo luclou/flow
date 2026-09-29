@@ -492,7 +492,7 @@ export const PlanDayView: React.FC = () => {
                                       <span className="block min-w-0 flex-1 break-words text-sm text-slate-800 dark:text-slate-200">{task.title}</span>
                                       <AssigneeBadge person={assignee} className="mt-px" />
                                     </span>
-                                    <SubtaskHint subtasks={subs} wrap className="mt-1" />
+                                    <SubtaskHint subtasks={subs} wrap quiet className="mt-1" />
                                     {(task.dueDate || area) && (
                                       <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                                         {task.dueDate && (
@@ -724,7 +724,7 @@ const BlockZone: React.FC<{
                       <span className={cn("block break-words text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
                         {task.title}
                       </span>
-                      <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap className="mt-0.5" />
+                      <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap quiet className="mt-0.5" />
                     </span>
                     <button
                       type="button"

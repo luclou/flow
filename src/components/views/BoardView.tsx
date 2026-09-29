@@ -13,7 +13,8 @@ import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { TaskCheckbox } from "../TaskCheckbox";
-import { SubtaskHint, groupByParent } from "../SubtaskHint";
+import { MultiCorner } from "../MultiCorner";
+import { SubtaskHint, StepStem, groupByParent, hasNextStep } from "../SubtaskHint";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { areLinked, indexLinks } from "@/src/lib/links";
@@ -854,6 +855,11 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
     await deleteTask(task.id);
   };
 
+  const isMulti = task.kind === "multi";
+  const waitsOnStep = task.status !== "done" && hasNextStep(subtasks);
+  // O canto azul ocupa o sítio do responsável, da ligação e do menu; descem-nos.
+  const cornerTop = isMulti ? "top-[22px]" : "top-1.5";
+
   const renderCard = (
     innerRef?: (element: HTMLElement | null) => void,
     draggableProps?: any,
@@ -887,6 +893,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
               onOpen(task.id);
             }}
           >
+            {isMulti && <MultiCorner dimmed={task.status === "done"} />}
             {/* The priority flag went: the completion circle already carries the
                 priority colour, so the flag repeated it. */}
             {(task.labels?.length || 0) > 0 && (
@@ -912,7 +919,10 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 um título comprido corria por baixo dele. O espaço é reservado
                 sempre, com ou sem o rato em cima, para nada saltar no hover. */}
             <div className="flex items-start gap-3 pr-14">
-               <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} className="mt-px" />
+               <div className="flex flex-col self-stretch">
+                 <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} className="mt-px" />
+                 {waitsOnStep && <StepStem />}
+               </div>
                <div className="flex-1 min-w-0" onClick={e => {
                  if (isEditingTitleInline) {
                    e.stopPropagation();
@@ -935,7 +945,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                     />
                  ) : (
                     <div 
-                      className={cn("text-sm font-normal leading-normal inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
+                      className={cn("text-sm font-normal leading-normal inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
                       onClick={e => {
                         e.stopPropagation();
                         setEditTitle(task.title);
@@ -949,7 +959,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             </div>
 
             {/* Alinhado com o título, a seguir ao círculo de concluir. */}
-            <SubtaskHint subtasks={subtasks} className="mt-1.5 ml-[30px]" />
+            <SubtaskHint subtasks={subtasks} multi={task.kind === "multi"} priority={task.priority} wrap className="ml-[30px]" />
 
             {/* A tira de baixo só existe quando tem o que mostrar. Antes era
                 incondicional e um cartão só com título gastava ali 40px em
@@ -976,7 +986,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 título já reservava para o menu serve os dois. */}
             <AssigneeBadge
               person={assignee}
-              className="pointer-events-none absolute right-1.5 top-1.5 opacity-100 transition-opacity group-hover:opacity-0"
+              className={cn("pointer-events-none absolute right-1.5 opacity-100 transition-opacity group-hover:opacity-0", cornerTop)}
             />
 
             {/* O símbolo das ligações, ao lado do slot do menu.
@@ -990,7 +1000,8 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
               title={linkCount > 0 ? `${linkCount} ${linkCount === 1 ? "ligação" : "ligações"} — clicar para ligar a outra` : "Ligar a outra tarefa"}
               aria-label={linkCount > 0 ? `${linkCount} ligações. Ligar a outra tarefa` : "Ligar a outra tarefa"}
               className={cn(
-                "absolute right-8 top-1.5 flex h-6 items-center gap-0.5 rounded-md px-1 transition-opacity",
+                "absolute right-8 flex h-6 items-center gap-0.5 rounded-md px-1 transition-opacity",
+                cornerTop,
                 linkCount > 0
                   ? "text-blue-600 opacity-100 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
                   : "text-slate-400 opacity-0 hover:bg-slate-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:bg-slate-800",
@@ -1000,7 +1011,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
               {linkCount > 0 && <span className="font-mono text-2xs">{linkCount}</span>}
             </button>
 
-            <div className="absolute right-1.5 top-1.5" onClick={e => e.stopPropagation()}>
+            <div className={cn("absolute right-1.5", cornerTop)} onClick={e => e.stopPropagation()}>
                <DropdownMenu>
                  <DropdownMenuTrigger asChild>
                    {/* `data-[state=open]` mantém-no visível com o menu aberto,
