@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.38.1",
+    date: "2026-09-29",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Editar uma tarefa sem sair dos Objetivos",
+        body: "Dentro de um objetivo, clicar no nome de uma tarefa abre-a para edição — a mesma janela do resto da app, com descrição, data, responsável, subtarefas, comentários e ligações. Também as já feitas. Antes só dava para mudar a ordem, fechar, criar e eliminar: para tudo o resto era preciso ir procurá-la ao espaço onde vive.",
+      },
+    ],
+  },
+  {
     version: "1.38.0",
     date: "2026-09-29",
     entries: [

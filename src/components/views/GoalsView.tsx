@@ -18,6 +18,8 @@ import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { DatePicker } from "@/src/components/ui/date-picker";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
+import { TaskModal } from "@/src/components/TaskModal";
+import { useOpenTask } from "@/src/lib/use-open-task";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
 import { dayBucket } from "@/src/lib/planning";
 import {
@@ -83,6 +85,14 @@ export const GoalsView: React.FC = () => {
    * esta vista existe para dar.
    */
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  /**
+   * A tarefa aberta para edição. Abre o TaskModal, que é o editor completo que
+   * o resto da app já usa — descrição, data, responsável, subtarefas,
+   * comentários, ligações. Inventar aqui um editor mais pequeno daria duas
+   * maneiras de editar a mesma coisa, e a mais pobre seria a que está mais à
+   * mão.
+   */
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const { getKey } = useEncryption();
 
   useEffect(() => {
@@ -102,6 +112,13 @@ export const GoalsView: React.FC = () => {
     decryptTasksForDisplay(rawTasks, lists, getKey).then((r) => { if (!cancelled) setTasks(r); });
     return () => { cancelled = true; };
   }, [rawTasks, lists, getKey]);
+
+  /**
+   * `useOpenTask` e não um `find` directo: fechar a tarefa dentro do modal
+   * tira-a da lista de passos por dar, e o modal desmontava-se a meio da
+   * edição — como se a acção tivesse corrido mal, quando tinha corrido bem.
+   */
+  const openTask = useOpenTask(tasks, openTaskId);
 
   const open = useMemo(() => goals.filter((m) => !isClosed(m)), [goals]);
   const closed = useMemo(() => goals.filter(isClosed).sort(byClosedAt), [goals]);
@@ -171,6 +188,7 @@ export const GoalsView: React.FC = () => {
     onRemove: () => remove(m),
     expanded: expandedId === m.id,
     onToggleExpand: () => setExpandedId((id) => (id === m.id ? null : m.id)),
+    onOpenTask: setOpenTaskId,
   });
 
   return (
@@ -249,6 +267,15 @@ export const GoalsView: React.FC = () => {
             );
           })}
         </div>
+      )}
+
+      {openTask && (
+        <TaskModal
+          task={openTask}
+          contacts={contacts}
+          isOpen
+          onClose={() => setOpenTaskId(null)}
+        />
       )}
 
       {closed.length > 0 && (
@@ -478,9 +505,10 @@ const GoalCard: React.FC<{
   highlight?: boolean;
   expanded: boolean;
   onToggleExpand: () => void;
+  onOpenTask: (id: string) => void;
   onEdit: () => void;
   onRemove: () => void;
-}> = ({ goal, tasks, contacts, area, highlight, expanded, onToggleExpand, onEdit, onRemove }) => {
+}> = ({ goal, tasks, contacts, area, highlight, expanded, onToggleExpand, onOpenTask, onEdit, onRemove }) => {
   const passos = openStepsOf(goal.id, tasks);
   const feitos = doneStepsOf(goal.id, tasks);
   const next = passos[0];
@@ -630,9 +658,17 @@ const GoalCard: React.FC<{
               feitos={feitos}
               aberto={expanded}
               onToggle={onToggleExpand}
+              onOpenTask={onOpenTask}
             />
           ) : goal.status === "espera" ? null : (
-            <FirstStep goal={goal} virgem={done + open === 0} />
+            <>
+              <FirstStep goal={goal} virgem={done + open === 0} />
+              {/* Sem próximo passo, a lista de passos não existe — mas as
+                  provas do que já se fez têm de continuar a ser alcançáveis,
+                  senão fechar o último passo escondia o histórico todo do
+                  objetivo e não havia por onde reabrir nenhum. */}
+              <DoneSteps feitos={feitos} onOpenTask={onOpenTask} />
+            </>
           )}
 
           <StatusNote goal={goal} />
@@ -665,7 +701,8 @@ const StepList: React.FC<{
   feitos: Task[];
   aberto: boolean;
   onToggle: () => void;
-}> = ({ goal, passos, feitos, aberto, onToggle }) => {
+  onOpenTask: (id: string) => void;
+}> = ({ goal, passos, feitos, aberto, onToggle, onOpenTask }) => {
   /**
    * A ordem local enquanto a gravação não volta.
    *
@@ -711,7 +748,7 @@ const StepList: React.FC<{
             <ChevronDown size={12} className={cn("shrink-0 transition-transform", aberto && "rotate-180")} />
             {aberto
               ? "esconder as tarefas"
-              : `ver as ${mostrados.length} ${mostrados.length === 1 ? "tarefa" : "tarefas"}${feitos.length ? ` · ${feitos.length} ${feitos.length === 1 ? "feita" : "feitas"}` : ""}`}
+              : `${mostrados.length === 1 ? "ver a 1 tarefa" : `ver as ${mostrados.length} tarefas`}${feitos.length ? ` · ${feitos.length} ${feitos.length === 1 ? "feita" : "feitas"}` : ""}`}
           </button>
         </div>
       </div>
@@ -734,7 +771,7 @@ const StepList: React.FC<{
                           style={drag.draggableProps.style as React.CSSProperties}
                           className={cn("rounded-md", snap.isDragging && "bg-white shadow-md dark:bg-slate-800")}
                         >
-                          <StepRow task={t} primeiro={i === 0} dragHandleProps={drag.dragHandleProps} />
+                          <StepRow task={t} primeiro={i === 0} onOpen={onOpenTask} dragHandleProps={drag.dragHandleProps} />
                         </div>
                       )}
                     </Draggable>
@@ -747,23 +784,35 @@ const StepList: React.FC<{
 
           <NewStep goal={goal} />
 
-          {feitos.length > 0 && (
-            <details className="mt-2">
-              <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300">
-                {feitos.length} {feitos.length === 1 ? "já feita" : "já feitas"}
-              </summary>
-              <ul className="mt-1 space-y-0.5">
-                {feitos.map((t) => (
-                  <li key={t.id} className="flex items-center gap-2 py-1 pl-6 text-sm text-slate-400 line-through dark:text-slate-500">
-                    <span className="min-w-0 break-words">{t.title}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
+          <DoneSteps feitos={feitos} onOpenTask={onOpenTask} />
         </div>
       )}
     </div>
+  );
+};
+
+/** As provas: o que já se fez neste objetivo, dobrado e clicável. */
+const DoneSteps: React.FC<{ feitos: Task[]; onOpenTask: (id: string) => void }> = ({ feitos, onOpenTask }) => {
+  if (feitos.length === 0) return null;
+  return (
+    <details className="mt-2">
+      <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300">
+        {feitos.length} {feitos.length === 1 ? "já feita" : "já feitas"}
+      </summary>
+      <ul className="mt-1 space-y-0.5">
+        {feitos.map((t) => (
+          <li key={t.id} className="pl-6">
+            <button
+              type="button"
+              onClick={() => onOpenTask(t.id)}
+              className="min-w-0 break-words py-1 text-left text-sm text-slate-400 line-through hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+            >
+              {t.title}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 };
 
@@ -779,7 +828,12 @@ const StepList: React.FC<{
  * está marcado. E a etiqueta "plano de hoje" distingue o que foi escolhido
  * para hoje do que apenas calha vencer hoje.
  */
-const StepRow: React.FC<{ task: Task; primeiro: boolean; dragHandleProps?: any }> = ({ task, primeiro, dragHandleProps }) => {
+const StepRow: React.FC<{
+  task: Task;
+  primeiro: boolean;
+  onOpen: (id: string) => void;
+  dragHandleProps?: any;
+}> = ({ task, primeiro, onOpen, dragHandleProps }) => {
   const noPlanoDeHoje = dayBucket(task) === "plan";
   const estado = task.dueDate != null ? dueState(task.dueDate, task.status) : null;
 
@@ -811,12 +865,19 @@ const StepRow: React.FC<{ task: Task; primeiro: boolean; dragHandleProps?: any }
           etiqueta ganhava sempre: num iPhone, "no plano de hoje" deixava ~120px
           para o título e partia-o em sete linhas. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
-        <span className={cn(
-          "min-w-0 break-words text-sm",
-          primeiro ? "font-medium text-slate-700 dark:text-slate-200" : "text-slate-500 dark:text-slate-400",
-        )}>
+        {/* Botão e não texto: é daqui que se edita a tarefa, e uma coisa em
+            que se clica tem de o anunciar ao teclado e ao rato. Não interfere
+            com o arrasto — esse tem pega própria. */}
+        <button
+          type="button"
+          onClick={() => onOpen(task.id)}
+          className={cn(
+            "min-w-0 break-words text-left text-sm hover:underline",
+            primeiro ? "font-medium text-slate-700 dark:text-slate-200" : "text-slate-500 dark:text-slate-400",
+          )}
+        >
           {task.title}
-        </span>
+        </button>
 
         {(noPlanoDeHoje || (task.dueDate != null && estado)) && (
           <span className="flex shrink-0 items-center gap-1.5">
