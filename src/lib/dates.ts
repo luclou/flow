@@ -26,6 +26,7 @@ export const formatDue = (dueDate: number, pattern = "dd MMM") => {
 /** Chip colours per state, shared by the list rows and the kanban cards. */
 export const dueChipClass: Record<DueState, string> = {
   overdue: "border border-red-200 text-red-600 dark:border-red-500/30 dark:text-red-400",
-  today: "border border-blue-200 text-blue-600 dark:border-blue-500/30 dark:text-blue-400",
+  // Cores invertidas: é o único chip cheio, para «Hoje» saltar à vista.
+  today: "border border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-600 dark:text-white",
   upcoming: "border border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400",
 };

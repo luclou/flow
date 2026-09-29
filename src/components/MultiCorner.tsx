@@ -6,7 +6,7 @@ import { cn } from "@/src/lib/utils";
  * A pontinha azul no canto do cartão de uma tarefa feita de passos.
  *
  * É um canto e não uma cor nem um ícone junto ao título: a cor do cartão já é
- * a prioridade, o halo é "para hoje" e o azul da borda é "aberta", e um ícone
+ * a prioridade e o azul da borda é "aberta", e um ícone
  * ao lado do título muda de sítio com o comprimento dele. O canto está sempre
  * no mesmo ponto, e o pai tem de ser `relative` — no quadro, os controlos que
  * lá viviam (responsável, ligação, menu) descem para lhe dar lugar.

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
+import { priorityBorder } from "@/src/lib/task-visuals";
 import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2 } from "lucide-react";
 import { List, Section, Task, Contact, Label, TaskLink } from "@/src/types";
 import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels, subscribeToLinks, createLink } from "@/src/lib/api";
@@ -877,7 +877,6 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             className={cn(
               "bg-white px-3.5 py-3 rounded-xl border shadow-sm group transition-all cursor-pointer relative dark:bg-slate-900",
               priorityBorder(task.priority),
-              glowsToday(task.dueDate, task.status) && todayGlowClass,
               isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700",
               // A ligar: o cartão de origem fica marcado, e os outros
               // anunciam-se como alvo. Sem isto não havia como saber de onde

@@ -6,7 +6,7 @@ import { Compass, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Tras
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { glowsToday, priorityBorder, todayGlowClass } from "@/src/lib/task-visuals";
+import { priorityBorder } from "@/src/lib/task-visuals";
 import { classifyDue, countsForPlan, dayBucket, dayProgress, startOfDay, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
@@ -998,14 +998,9 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
       data-task-card={task.id}
       className={cn(
         "group bg-white dark:bg-slate-900 rounded-xl border shadow-sm transition-all relative overflow-hidden",
-        // Priority tints the edge, "due today" haloes it from outside. Both are
-        // dropped once the task is done, and while it is expanded the blue
-        // editing state takes the edge back.
+        // Priority tints the edge. It is dropped once the task is done, and
+        // while it is expanded the blue editing state takes the edge back.
         task.status !== "done" && !isExpanded && priorityBorder(task.priority),
-        // Na vista "Hoje" o halo estaria em todas as linhas — tudo ali é de
-        // hoje — e um sinal que se aplica a tudo deixa de ser sinal. Fora dele
-        // continua a marcar o que é para hoje entre o que não é.
-        task.status !== "done" && !inTodayView && glowsToday(task.dueDate, task.status) && todayGlowClass,
         isDragging && "shadow-lg ring-2 ring-blue-200 dark:ring-blue-800/60 rotate-[0.4deg]",
         // No Hoje as concluídas ficam entre as outras e são a prova do dia, por
         // isso mantêm rebordo inteiro e fundo normal — o tracejado e o fundo

@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.39.1",
+    date: "2026-09-29",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Sem halo dourado nas tarefas de hoje",
+        body: "As tarefas com data de hoje deixam de ter o brilho dourado à volta do cartão, na lista e no quadro. Em troca, o chip «Hoje» passa a ter as cores invertidas — fundo azul e letras brancas —, para se distinguir das outras datas.",
+      },
+    ],
+  },
+  {
     version: "1.39.0",
     date: "2026-09-29",
     entries: [

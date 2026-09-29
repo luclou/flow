@@ -1,15 +1,8 @@
-import { dueState } from "@/src/lib/dates";
-
 /**
  * Shared visual tokens for a task's "rectangle" — the list row and the kanban
  * card, which have to read identically across the two views.
  *
- * Two independent signals, deliberately carried by different properties so a
- * task can show both at once (an urgent task due today gets a red edge inside
- * a gold halo):
- *
- *   priority → the border colour
- *   due today → an outer glow
+ * Priority is carried by the border colour; "due today" has its own chip.
  */
 
 /**
@@ -31,30 +24,3 @@ export const priorityBorderClass: Record<number, string> = {
 
 export const priorityBorder = (priority?: number | null) =>
   priorityBorderClass[priority ?? 4] ?? priorityBorderClass[4];
-
-/**
- * The gold halo for a task due today: two blurred amber blooms, a tight one for
- * density and a wide one for falloff.
- *
- * Both are blurred with zero spread deliberately. An earlier version opened
- * with a crisp `0 0 0 1px` ring, which landed exactly on the border and
- * repainted it amber — an urgent task due today read orange instead of red, so
- * the glow was destroying the very priority colour it sits next to. Keeping the
- * light diffuse leaves the border to the priority alone.
- *
- * Dark mode moves up to amber-400: the lighter, warmer tone is what stays
- * visible against slate-950 without turning muddy.
- *
- * A `shadow-*` utility, so it replaces the card's resting `shadow-sm` through
- * tailwind-merge rather than stacking with it.
- */
-export const todayGlowClass =
-  "shadow-[0_0_14px_1px_rgba(245,158,11,0.50),0_0_30px_4px_rgba(217,119,6,0.22)] " +
-  "dark:shadow-[0_0_16px_1px_rgba(251,191,36,0.38),0_0_34px_5px_rgba(251,191,36,0.16)]";
-
-/**
- * Whether a task should glow. `dueState` already reports a finished task as
- * "upcoming", so a completed task due today correctly stops glowing.
- */
-export const glowsToday = (dueDate?: number | null, status?: string) =>
-  !!dueDate && dueState(dueDate, status) === "today";
