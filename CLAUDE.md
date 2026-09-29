@@ -109,6 +109,29 @@ base descartável, se o trabalho não precisar dos dados reais.
 O alvo é um **Raspberry Pi 2 B**. Ver a memória do projeto para o detalhe; o
 essencial:
 
+- **Escolher o caminho antes de tudo o resto.** Há dois hosts no
+  `~/.ssh/config` e não são intermutáveis:
+
+  | host | quando | custo |
+  |---|---|---|
+  | `flow-pi-lan` | na mesma rede que o Pi (`192.168.1.x`) | directo, rápido |
+  | `flow-pi` | de qualquer outro sítio | túnel Cloudflare |
+
+  Confirmar em que rede se está (`ipconfig getifaddr en0`) **antes** de
+  começar. Fora da LAN, o `flow-pi-lan` dá `Connection refused` na porta 22 —
+  que parece o Pi em baixo e não é. Todos os comandos desta secção, incluindo
+  o `rsync`, trocam o host em conformidade.
+
+  O `flow-pi` passa por **Cloudflare Access, e a sessão expira**. Quando
+  expira, o primeiro `ssh` fica pendurado em
+  `Connection timed out during banner exchange` depois de abrir uma janela do
+  browser — **é uma autenticação à espera de uma pessoa**, não uma falha de
+  rede, e não há nada a fazer do lado do agente senão pedir ao utilizador que
+  a conclua. Repetir o `ssh` depois disso resolve.
+
+  Corolário: **um deploy pode ficar bloqueado à espera do utilizador.** Fazer
+  esta verificação cedo — antes do backup e do build — para o bloqueio não
+  apanhar a meio.
 - `dist/` é construído no Mac (`npm run build`) e enviado — o Pi não aguenta o
   vite/esbuild em contentor.
 - `rm -rf ~/flow/dist` no Pi, depois `rsync` **incluindo** `dist/`.
@@ -122,8 +145,11 @@ essencial:
   rsync -az --delete \
     --exclude .git --exclude node_modules --exclude data \
     --exclude backups --exclude 'database.sqlite*' --exclude .env \
-    -e ssh ./ flow-pi-lan:~/flow/
+    -e ssh ./ flow-pi-lan:~/flow/     # flow-pi: se não estiver na LAN
   ```
+
+  E **confirmar que ele sobreviveu**, em vez de assumir que a exclusão pegou:
+  `ssh <host> 'grep -c JWT_SECRET ~/flow/.env'` tem de dar 1.
 
   Regra geral: **o que só existe no servidor tem de ser excluído**, senão o
   `--delete` trata-o como lixo a limpar. Dentro de `~/flow/` isso é hoje só o
