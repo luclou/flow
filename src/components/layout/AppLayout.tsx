@@ -13,6 +13,7 @@ import { Logo } from "../ui/logo";
 import { PlanSummary } from "../PlanningBar";
 import { ConnectionBar } from "../ConnectionBar";
 import { QuickAddTask } from "../QuickAddTask";
+import { GoalPrompt } from "../GoalPrompt";
 import { ExportMarkdownButton } from "../ExportMarkdownButton";
 import { useMarkdownExport } from "@/src/lib/use-markdown-export";
 import { dayProgress, todayStart } from "@/src/lib/planning";
@@ -664,6 +665,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       <SearchPalette open={isSearchOpen} onOpenChange={setIsSearchOpen} />
       <QuickAddTask />
+      {/* Vive aqui, e não numa vista, porque a pergunta tem de aparecer venha
+          o fecho do passo de onde vier. */}
+      <GoalPrompt />
 
       <Dialog open={!!listToDelete} onOpenChange={(open) => !open && !isDeletingList && setListToDelete(null)}>
         <DialogContent className="sm:max-w-[460px]">

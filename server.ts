@@ -239,19 +239,29 @@ async function setupDatabase() {
   }
 
   /**
-   * Objetivos: o porquê, e o horizonte para lá do dia.
+   * Objetivos: o que se pretende atingir, e o contexto de uma série de tarefas.
+   * Ver o comentário longo em src/types.ts para o desenho; aqui fica só o que é
+   * da base.
    *
    * Um objetivo NÃO contém tarefas — as tarefas apontam para ele, como já
    * apontam para uma área. Uma segunda árvore por cima das subtarefas
    * confundiria as duas, e a conta de "quanto está feito" seria uma mentira
    * precisa: as tarefas que faltam podem ser as difíceis.
    *
-   * `horizon` é grosseiro de propósito — mes/trimestre/ano/um-dia — e não uma
-   * data. Uma data que passa fica registada como falha; um trimestre que roda
-   * é só voltar a decidir. Para quem tem dificuldade em sentir prazos
-   * distantes, a diferença entre as duas coisas é a diferença entre usar isto
-   * e fugir disto.
+   * ISTO CHAMOU-SE `matters` DURANTE UM DIA, e nunca chegou a produção — só
+   * bases de desenvolvimento passaram por lá. As duas renomeações estão
+   * guardadas por existência das tabelas e não por número de versão, e por
+   * isso são idempotentes e inofensivas onde não se aplicam: numa base que
+   * nunca viu `matters` nada disto corre.
    */
+  const tableExists = async (name: string) =>
+    !!(await db.get(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, [name]));
+
+  if ((await tableExists("matters")) && !(await tableExists("goals"))) {
+    await db.exec(`ALTER TABLE matters RENAME TO goals`);
+    console.log("migração: tabela matters renomeada de volta para goals");
+  }
+
   await db.exec(`
     CREATE TABLE IF NOT EXISTS goals (
       id TEXT PRIMARY KEY,
@@ -268,9 +278,55 @@ async function setupDatabase() {
     CREATE INDEX IF NOT EXISTS idx_goals_owner ON goals(ownerId);
   `);
 
+  const goalColumns = await db.all(`PRAGMA table_info(goals)`);
+  for (const [col, decl] of [
+    ["dueDate", "INTEGER"],
+    ["requesterId", "TEXT"],
+    ["reference", "TEXT"],
+    ["waitingOnId", "TEXT"],
+    ["waitingSince", "INTEGER"],
+    ["note", "TEXT"],
+    ["noteAt", "INTEGER"],
+  ] as const) {
+    if (!goalColumns.some((c: any) => c.name === col)) {
+      await db.exec(`ALTER TABLE goals ADD COLUMN ${col} ${decl}`);
+      console.log(`migração: coluna goals.${col} adicionada`);
+    }
+  }
+
+  // `nextStepId` existiu durante umas horas para fixar o próximo passo à mão.
+  // Arrastar o passo para o topo diz a mesma coisa e é o gesto que o
+  // utilizador já esperava ter, por isso ficou só a ordem (tasks.goalOrder).
+  // Esta coluna nunca saiu de desenvolvimento.
+  if (goalColumns.some((c: any) => c.name === "nextStepId")) {
+    await db.exec(`ALTER TABLE goals DROP COLUMN nextStepId`);
+    console.log("migração: coluna goals.nextStepId removida (substituída por tasks.goalOrder)");
+  }
+
+  // Vocabulário antigo → novo. Idempotente por construção: depois de correr
+  // uma vez já não há linhas com os valores antigos.
+  //
+  // `espera` manteve o nome mas mudou de sentido — era "pausei isto", passa a
+  // ser "está com alguém" — e é por isso que não leva UPDATE nenhum. E
+  // `conseguido` sobreviveu às duas mudanças de vocabulário: o UPDATE a partir
+  // de `resolvido` existe só para as bases que apanharam o nome do meio.
+  await db.run(`UPDATE goals SET status = 'aberto' WHERE status = 'activo'`);
+  await db.run(`UPDATE goals SET status = 'conseguido' WHERE status = 'resolvido'`);
+  await db.run(`UPDATE goals SET status = 'arquivado' WHERE status = 'posto-de-lado'`);
+
   if (!taskColumns.some((c: any) => c.name === "goalId")) {
-    await db.exec(`ALTER TABLE tasks ADD COLUMN goalId TEXT`);
-    console.log("migração: coluna tasks.goalId adicionada");
+    if (taskColumns.some((c: any) => c.name === "matterId")) {
+      await db.exec(`ALTER TABLE tasks RENAME COLUMN matterId TO goalId`);
+      console.log("migração: coluna tasks.matterId renomeada de volta para goalId");
+    } else {
+      await db.exec(`ALTER TABLE tasks ADD COLUMN goalId TEXT`);
+      console.log("migração: coluna tasks.goalId adicionada");
+    }
+  }
+
+  if (!taskColumns.some((c: any) => c.name === "goalOrder")) {
+    await db.exec(`ALTER TABLE tasks ADD COLUMN goalOrder INTEGER`);
+    console.log("migração: coluna tasks.goalOrder adicionada");
   }
 
   await db.exec(`
@@ -689,10 +745,10 @@ async function startServer() {
     const task = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, completedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId, goalId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, completedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId, goalId, goalOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       // areaId/responsibility use `?? null`, not `|| null`: responsibility 0
       // ("Executo") is a legitimate value that `||` would turn into null.
-      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), task.status === "done" ? Date.now() : null, JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null, task.goalId ?? null]
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), task.status === "done" ? Date.now() : null, JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null, task.goalId ?? null, task.goalOrder ?? null]
     );
     res.json({ ...task, id, ownerId: req.user.uid });
   }));
@@ -717,7 +773,7 @@ async function startServer() {
         : null;
 
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -743,10 +799,12 @@ async function startServer() {
         updates.plannedAt !== undefined ? updates.plannedAt : t.plannedAt,
         updates.blockId !== undefined ? updates.blockId : t.blockId,
         updates.goalId !== undefined ? updates.goalId : t.goalId,
+        updates.goalOrder !== undefined ? updates.goalOrder : t.goalOrder,
         req.params.id,
         req.user.uid
       ]
     );
+
     res.json({ success: true });
   }));
 
@@ -872,20 +930,32 @@ async function startServer() {
   }));
 
   app.post("/api/goals", authMiddleware, ah(async (req, res) => {
-    const { name, why, areaId, horizon } = req.body;
+    const { name, why, areaId, horizon, dueDate, requesterId, reference } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: "O objetivo precisa de um nome." });
     const id = generateId();
     const last = await db.get(`SELECT MAX("order") as m FROM goals WHERE ownerId = ?`, [req.user.uid]);
     const order = (last?.m ?? 0) + 1;
     const row = {
       id, name: name.trim(), why: why?.trim() || null, areaId: areaId ?? null,
-      horizon: horizon || "trimestre", status: "activo",
+      // Sem horizonte por omissão. Um assunto que chega de fora traz prazo e
+      // não horizonte, e pôr-lhe "este trimestre" só por pôr é inventar uma
+      // decisão que ninguém tomou.
+      horizon: horizon ?? null,
+      dueDate: dueDate ?? null,
+      requesterId: requesterId ?? null,
+      reference: reference?.trim() || null,
+      status: "aberto",
+      waitingOnId: null, waitingSince: null, note: null, noteAt: null,
       ownerId: req.user.uid, order, createdAt: Date.now(), closedAt: null,
     };
     await db.run(
-      `INSERT INTO goals (id, name, why, areaId, horizon, status, ownerId, "order", createdAt, closedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [row.id, row.name, row.why, row.areaId, row.horizon, row.status, row.ownerId, row.order, row.createdAt, row.closedAt],
+      `INSERT INTO goals (id, name, why, areaId, horizon, dueDate, requesterId, reference,
+                            status, waitingOnId, waitingSince, note, noteAt,
+                            ownerId, "order", createdAt, closedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [row.id, row.name, row.why, row.areaId, row.horizon, row.dueDate, row.requesterId, row.reference,
+       row.status, row.waitingOnId, row.waitingSince, row.note, row.noteAt,
+       row.ownerId, row.order, row.createdAt, row.closedAt],
     );
     res.json(row);
   }));
@@ -895,21 +965,49 @@ async function startServer() {
     if (!existing) return res.status(404).json({ error: "Objetivo não encontrado" });
     const u = req.body;
     const status = u.status !== undefined ? u.status : existing.status;
+
     // `closedAt` decidido aqui e nunca vindo do cliente, como o completedAt
     // das tarefas: só a transição para um estado fechado o grava, e reabrir
     // limpa-o. Regravar o mesmo estado não mexe no instante.
-    const fechado = status === "conseguido" || status === "posto-de-lado";
-    const eraFechado = existing.status === "conseguido" || existing.status === "posto-de-lado";
+    const fechado = status === "conseguido" || status === "arquivado";
+    const eraFechado = existing.status === "conseguido" || existing.status === "arquivado";
     const closedAt = fechado ? (eraFechado ? existing.closedAt : Date.now()) : null;
+
+    // `waitingSince` pela mesma razão, com uma diferença: trocar de pessoa a
+    // meio começa uma espera nova. Estar à espera do Bruno há duas semanas
+    // porque se esteve à espera da Ana antes dele seria um número a mentir —
+    // e este número existe precisamente para se poder confiar nele.
+    const waitingOnId = u.waitingOnId !== undefined ? (u.waitingOnId ?? null) : existing.waitingOnId;
+    const espera = status === "espera";
+    const eraEspera = existing.status === "espera";
+    const waitingSince = !espera
+      ? null
+      : (eraEspera && waitingOnId === existing.waitingOnId ? existing.waitingSince : Date.now());
+
+    // O ponto de situação carimba-se quando MUDA, e não a cada gravação: a
+    // data ao lado dele responde "de quando é esta leitura", e recarimbá-la
+    // por se ter mexido no prazo tornava-a inútil.
+    const note = u.note !== undefined ? (u.note?.trim() || null) : existing.note;
+    const noteAt = note === existing.note ? existing.noteAt : (note ? Date.now() : null);
+
     await db.run(
-      `UPDATE goals SET name = ?, why = ?, areaId = ?, horizon = ?, status = ?, "order" = ?, closedAt = ?
+      `UPDATE goals SET name = ?, why = ?, areaId = ?, horizon = ?, dueDate = ?, requesterId = ?,
+                          reference = ?, status = ?, waitingOnId = ?, waitingSince = ?,
+                          note = ?, noteAt = ?, "order" = ?, closedAt = ?
        WHERE id = ? AND ownerId = ?`,
       [
         u.name?.trim() || existing.name,
         u.why !== undefined ? (u.why?.trim() || null) : existing.why,
         u.areaId !== undefined ? u.areaId : existing.areaId,
         u.horizon !== undefined ? u.horizon : existing.horizon,
+        u.dueDate !== undefined ? u.dueDate : existing.dueDate,
+        u.requesterId !== undefined ? u.requesterId : existing.requesterId,
+        u.reference !== undefined ? (u.reference?.trim() || null) : existing.reference,
         status,
+        espera ? waitingOnId : null,
+        waitingSince,
+        note,
+        noteAt,
         u.order !== undefined ? u.order : existing.order,
         closedAt,
         req.params.id,
@@ -922,7 +1020,7 @@ async function startServer() {
   app.delete("/api/goals/:id", authMiddleware, ah(async (req, res) => {
     // Como nas áreas e nos blocos: as tarefas não são apagadas com o objetivo,
     // só deixam de lhe pertencer. Apagar nunca pode perder trabalho.
-    await db.run("UPDATE tasks SET goalId = NULL WHERE goalId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    await db.run("UPDATE tasks SET goalId = NULL, goalOrder = NULL WHERE goalId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     await db.run("DELETE FROM goals WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));

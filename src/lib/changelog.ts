@@ -42,6 +42,52 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.38.0",
+    date: "2026-09-29",
+    entries: [
+      {
+        kind: "novo",
+        title: "Cada objetivo mostra as suas tarefas",
+        body: "Um objetivo passa a dar contexto a uma série de tarefas, e não só a apontar para a próxima. O cartão continua a destacar UM passo — ver seis coisas por fazer onde se queria ver a próxima é o peso que esta vista existe para não criar — mas agora abre. Lá dentro estão todas as tarefas do objetivo, com a data e uma etiqueta para as que estão no plano de hoje, e dá para arrastar para mudar a ordem, eliminar e criar novas sem sair dali. Abre-se um de cada vez.",
+      },
+      {
+        kind: "novo",
+        title: "\"E agora?\" — a pergunta no fim de cada passo",
+        body: "Um objetivo perde-se sempre no mesmo sítio: entre fechar um passo e decidir o seguinte. Nesse intervalo não está em lado nenhum, e semanas depois reaparece pela pior via. Agora, quando um objetivo fica sem próximo passo, aparece uma pergunta com três respostas — o próximo passo é meu, fiquei à espera de alguém, está conseguido. Aparece de qualquer ecrã, e qualquer das respostas põe o objetivo num sítio onde volta a ser visto.",
+      },
+      {
+        kind: "novo",
+        title: "De quem é a bola",
+        body: "Um objetivo pode estar à espera de outra pessoa — deleguei, pedi, perguntei. Esses saem do peso do dia mas não desaparecem: ficam na sua secção, com o nome de quem tem a bola e há quanto tempo. É o único sítio da app onde o tempo parado aparece, e é de propósito: esperar uma resposta há três semanas não é uma falha de quem cá está, é o aviso que faltava. O ecrã abre com uma frase — quantos estão comigo, quantos à espera, quantos por clarificar.",
+      },
+      {
+        kind: "novo",
+        title: "Prazos a sério, ao lado do horizonte",
+        body: "O horizonte grosseiro — este mês, este trimestre, este ano — continua a ser o certo para o que é escolha nossa. Mas um prazo imposto por outros é um facto, não uma aspiração, e escondê-lo não protege de nada: só tira o aviso. Um objetivo passa a poder ter uma data verdadeira, com quem a pediu e a referência do processo. Um prazo que passa lê-se como atraso e nunca como falha, e a cor nunca vai sozinha — vem sempre a palavra ao lado.",
+      },
+      {
+        kind: "novo",
+        title: "Ponto de situação",
+        body: "Uma nota curta em cada objetivo, editável no próprio cartão, com a data da última vez que mudou. Existe pelo custo de voltar: pegar numa coisa duas semanas depois obriga a reconstruir onde se ia, e é esse custo que faz desistir dela. Um objetivo que ainda não teve passo nenhum também deixou de perguntar \"qual é o primeiro passo?\" para perguntar \"o que precisas de saber primeiro?\" — que é a pergunta certa quando uma coisa acabou de chegar.",
+      },
+      {
+        kind: "melhoria",
+        title: "A ordem dos passos passou a significar alguma coisa",
+        body: "A ordem era por prioridade e, em caso de empate — que é quase sempre, porque poucas tarefas levam prioridade — pela posição na lista onde a tarefa vive. Resultado: o próximo passo de um objetivo mudava por se ter arrumado o Principal. Agora vem primeiro o que foi planeado para hoje, depois o que tem data mais próxima, depois a prioridade, e só no fim a mais antiga. E a partir do momento em que arrastas alguma coisa dentro do objetivo, passa a mandar a tua arrumação — que fica.",
+      },
+      {
+        kind: "melhoria",
+        title: "O aviso de excesso conta só o que é teu",
+        body: "Antes avisava quando havia mais de cinco objetivos a andar. Mas há objetivos que chegam de fora, e avisar de que são muitos era repreender por trabalho que ninguém pediu. Agora conta só os que estão à espera de um passo teu, que é o único número em que podes mexer.",
+      },
+      {
+        kind: "correção",
+        title: "Editar e eliminar um objetivo voltaram a estar ao alcance",
+        body: "No computador, os botões de editar, eliminar e pôr à espera ficavam invisíveis mesmo com o rato em cima do cartão. No telemóvel apareciam, e foi por isso que passou despercebido.",
+      },
+    ],
+  },
+  {
     version: "1.37.0",
     date: "2026-09-28",
     entries: [

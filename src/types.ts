@@ -102,10 +102,24 @@ export interface Task {
    */
   areaId?: string | null;
   responsibility?: Responsibility | null;
-  /** O objetivo que esta tarefa serve, se servir algum. A maioria não serve —
-   *  é manutenção, e está bem assim. Obrigar a preencher produzia campos a
-   *  mentir. */
+  /** O objetivo a que esta tarefa pertence, se pertencer a algum. A maioria não
+   *  pertence — é manutenção, e está bem assim. Obrigar a preencher produzia
+   *  campos a mentir. */
   goalId?: string | null;
+  /**
+   * A posição desta tarefa DENTRO do objetivo, quando o utilizador as arrumou
+   * à mão.
+   *
+   * Tem de ser um campo próprio e não o `order`: esse é reescrito sempre que a
+   * tarefa é arrastada na lista onde vive, e é isso que fazia o próximo passo
+   * de um objetivo mudar por se ter arrumado o Principal.
+   *
+   * Nulo enquanto ninguém arrastou nada nesse objetivo — e aí quem decide é a
+   * ordem automática (`stepOrder`). Ao primeiro arrasto todos os passos desse
+   * objetivo ganham um valor de uma vez, e a ordem passa a ser dele. Tarefas
+   * criadas depois nascem nulas e vão para o fim.
+   */
+  goalOrder?: number | null;
   /**
    * Plano vs extra — ver src/lib/planning.ts. Definidos no momento em que a
    * tarefa recebe uma data e nunca recalculados. `planned` é true só para o que
@@ -130,32 +144,72 @@ export const RESPONSIBILITY_RINGS: { value: Responsibility; name: string }[] = [
 ];
 
 /**
- * Um objetivo: o porquê, e o horizonte para lá do dia.
+ * Um objetivo: o que se pretende atingir, e o contexto de uma série de tarefas.
  *
- * Não contém tarefas — elas apontam para ele, como já apontam para uma área.
+ * O nome faz trabalho. "Assunto" — que esta entidade chegou a chamar-se — aceita
+ * qualquer coisa; "objetivo" obriga a completar a frase "quero chegar a…". Uma
+ * boa parte do valor disto é a clareza que o próprio nome força no momento de
+ * criar.
  *
- * `horizon` é grosseiro de propósito. Uma data que passa fica registada como
- * falha; um trimestre que roda é só voltar a decidir.
+ * NÃO é um projeto e NÃO é uma tarefa grande. Um projeto é um plano, que se
+ * define porque já se sabe o que lá vai dentro. Um objetivo pode ser uma coisa
+ * cujos passos vão aparecendo conforme o tema se desenrola — por isso a app
+ * nunca pede o plano todo, só o passo seguinte, e a lista completa só aparece
+ * a quem a for abrir.
  *
- * `posto-de-lado` em vez de "abandonado": é a mesma informação sem a palavra
- * que envergonha, e deixa a porta aberta.
+ * Também não contém tarefas — elas apontam para ele, como já apontam para uma
+ * área. Uma segunda árvore por cima das subtarefas confundiria as duas.
+ *
+ * DOIS EIXOS DE TEMPO, porque há duas naturezas diferentes:
+ *   `horizon`  — grosseiro, para o que se escolhe. Uma data que passa fica
+ *                registada como falha; um trimestre que roda é só voltar a
+ *                decidir.
+ *   `dueDate`  — uma data a sério, para o que chega de fora. Um prazo imposto
+ *                por outros é um facto, não uma aspiração: escondê-lo não
+ *                protege de nada, só tira o aviso. Passar não é falhar consigo
+ *                próprio, é estar atrasado — que é outra coisa.
+ * Qualquer um deles é opcional, e podem coexistir.
+ *
+ * DE QUEM É A BOLA: o estado `espera` quer dizer "deleguei / perguntei / estou
+ * à espera de alguém", e é onde vive metade do trabalho de um objetivo que
+ * chegou de fora. Separá-lo de `aberto` é o que permite ter oito objetivos
+ * vivos e só três a pesarem no dia.
+ *
+ * `arquivado` mostra-se como "já não é para agora": a mesma informação sem a
+ * palavra que envergonha, e a porta fica aberta.
  */
 export type GoalHorizon = "mes" | "trimestre" | "ano" | "um-dia";
-export type GoalStatus = "activo" | "espera" | "conseguido" | "posto-de-lado";
+export type GoalStatus = "aberto" | "espera" | "conseguido" | "arquivado";
 
 export interface Goal {
   id: string;
   name: string;
-  /** Porque é que isto importa. Fica sempre à vista: é o que reacende o
-   *  interesse que criou o objetivo, e é o interesse que move. */
+  /** Porque é que isto importa: o que muda quando estiver conseguido, ou — num
+   *  pedido de fora — ao que vem. Fica sempre à vista. */
   why?: string | null;
   areaId?: string | null;
-  horizon: GoalHorizon;
+  horizon?: GoalHorizon | null;
+  dueDate?: number | null;
+  /** Quem pediu, quando foi pedido por alguém. Um contacto do Diretório. */
+  requesterId?: string | null;
+  /** O assunto do email, o número do processo — de onde isto veio. */
+  reference?: string | null;
   status: GoalStatus;
+  /** Em quem está a bola enquanto o estado for `espera`. Nulo quer dizer
+   *  "alguém", sem nome — não obriga a escolher um contacto para poder dizer
+   *  a verdade. */
+  waitingOnId?: string | null;
+  /** Desde quando se espera. Decidido no servidor, como o `closedAt`. */
+  waitingSince?: number | null;
+  /** Ponto de situação: onde isto vai, em texto livre. Existe pelo custo de
+   *  voltar — pegar num objetivo duas semanas depois sem ter de reconstruir
+   *  onde se ia. */
+  note?: string | null;
+  noteAt?: number | null;
   ownerId: string;
   order: number;
   createdAt: number;
-  /** Quando passou a conseguido ou posto de lado. Decidido no servidor. */
+  /** Quando passou a conseguido ou arquivado. Decidido no servidor. */
   closedAt?: number | null;
 }
 
