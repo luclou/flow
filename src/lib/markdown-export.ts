@@ -1,7 +1,8 @@
 import { format } from "date-fns";
 import { pt } from "date-fns/locale";
-import { Area, Contact, Label, List, RESPONSIBILITY_RINGS, Section, Task } from "@/src/types";
+import { Area, Block, Comment, Contact, Goal, Label, List, RESPONSIBILITY_RINGS, Section, Task, TaskLink } from "@/src/types";
 import { parseReference } from "@/src/lib/utils";
+import { otherEndOf } from "@/src/lib/links";
 
 /**
  * Exportação de um espaço para Markdown.
@@ -18,6 +19,18 @@ import { parseReference } from "@/src/lib/utils";
  * de em linhas próprias — uma lista de tarefas lê-se de relance, e uma tarefa
  * por linha é o que permite isso.
  */
+
+interface RenderContext {
+  areas: Area[];
+  contacts: Contact[];
+  labels: Label[];
+  goals: Goal[];
+  blocks: Block[];
+  /** Título de cada tarefa do espaço, para nomear a outra ponta de uma ligação. */
+  titles: Map<string, string>;
+  linksByTask: Map<string, TaskLink[]>;
+  commentsByTask: Map<string, Comment[]>;
+}
 
 const PRIORITY_NAMES: Record<number, string> = {
   1: "Urgente",
@@ -48,10 +61,7 @@ const checkbox = (task: Task): string => (task.status === "done" ? "[x]" : "[ ]"
  * criada sem escolher uma, por isso não se escreve — dizê-la em todas as linhas
  * seria ruído a fingir que é informação.
  */
-const metaTail = (
-  task: Task,
-  ctx: { areas: Area[]; contacts: Contact[]; labels: Label[] },
-): string => {
+const metaTail = (task: Task, ctx: RenderContext): string => {
   const bits: string[] = [];
 
   if (task.priority && task.priority !== 4) bits.push(`\`${PRIORITY_NAMES[task.priority]}\``);
@@ -68,6 +78,19 @@ const metaTail = (
 
   const requester = task.requesterId ? ctx.contacts.find((c) => c.id === task.requesterId) : undefined;
   if (requester) bits.push(`pedido por @${escapeInline(requester.name)}`);
+
+  const goal = task.goalId ? ctx.goals.find((g) => g.id === task.goalId) : undefined;
+  if (goal) bits.push(`objetivo: ${escapeInline(goal.name)}`);
+
+  const block = task.blockId ? ctx.blocks.find((b) => b.id === task.blockId) : undefined;
+  if (block) bits.push(`bloco ${escapeInline(block.name)}`);
+
+  // Só as pontas que vivem neste espaço: uma ligação é sempre dentro do mesmo
+  // espaço, mas um título que não se consegue nomear não vale a pena mostrar.
+  const linked = (ctx.linksByTask.get(task.id) ?? [])
+    .map((l) => ctx.titles.get(otherEndOf(l, task.id)))
+    .filter((t): t is string => !!t);
+  if (linked.length > 0) bits.push(`ligada a ${linked.map((t) => `«${titleLine(t)}»`).join(", ")}`);
 
   const names = (task.labels ?? [])
     .map((id) => ctx.labels.find((l) => l.id === id)?.name)
@@ -106,11 +129,24 @@ const descriptionBlock = (description: string, indent: string): string[] => {
   return out;
 };
 
-const renderTask = (
-  task: Task,
-  subtasks: Task[],
-  ctx: { areas: Area[]; contacts: Contact[]; labels: Label[] },
-): string[] => {
+/**
+ * Os comentários são o registo do que se passou, não o que a tarefa é — por
+ * isso vão depois da descrição e das subtarefas, num item próprio. Uma quebra
+ * de linha dentro de um comentário sai como `\` no fim da linha (quebra
+ * forçada do CommonMark), para não colar dois parágrafos num só.
+ */
+const commentBlock = (comments: Comment[]): string[] => {
+  const out = ["  - **Comentários**"];
+  for (const c of comments) {
+    const [first, ...rest] = c.body.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!first) continue;
+    out.push(`    - *${format(c.createdAt, "d MMM yyyy", { locale: pt })}* — ${escapeInline(first)}${rest.length ? "\\" : ""}`);
+    rest.forEach((line, i) => out.push(`      ${escapeInline(line)}${i < rest.length - 1 ? "\\" : ""}`));
+  }
+  return out;
+};
+
+const renderTask = (task: Task, subtasks: Task[], ctx: RenderContext): string[] => {
   const lines = [`- ${checkbox(task)} **${titleLine(task.title)}**${metaTail(task, ctx)}`];
 
   const description = (task.description ?? "").trim();
@@ -119,6 +155,9 @@ const renderTask = (
   for (const sub of subtasks) {
     lines.push(`  - ${checkbox(sub)} ${titleLine(sub.title)}`);
   }
+
+  const comments = ctx.commentsByTask.get(task.id) ?? [];
+  if (comments.length > 0) lines.push(...commentBlock(comments));
 
   return lines;
 };
@@ -132,6 +171,11 @@ export interface ExportInput {
   areas: Area[];
   contacts: Contact[];
   labels: Label[];
+  goals?: Goal[];
+  blocks?: Block[];
+  links?: TaskLink[];
+  /** Já decifrados, se o espaço for cifrado. */
+  comments?: Comment[];
   /** Injectável para o teste poder fixar o relógio. */
   now?: number;
 }
@@ -144,9 +188,27 @@ export const buildMarkdown = ({
   areas,
   contacts,
   labels,
+  goals = [],
+  blocks = [],
+  links = [],
+  comments = [],
   now = Date.now(),
 }: ExportInput): string => {
-  const ctx = { areas, contacts, labels };
+  const titles = new Map([...tasks, ...subtasks].map((t) => [t.id, t.title]));
+
+  const linksByTask = new Map<string, TaskLink[]>();
+  for (const link of links) {
+    for (const id of [link.taskId, link.linkedTaskId]) {
+      linksByTask.set(id, [...(linksByTask.get(id) ?? []), link]);
+    }
+  }
+
+  const commentsByTask = new Map<string, Comment[]>();
+  for (const c of [...comments].sort((a, b) => a.createdAt - b.createdAt)) {
+    commentsByTask.set(c.taskId, [...(commentsByTask.get(c.taskId) ?? []), c]);
+  }
+
+  const ctx: RenderContext = { areas, contacts, labels, goals, blocks, titles, linksByTask, commentsByTask };
 
   const subtasksByParent = new Map<string, Task[]>();
   for (const sub of subtasks) {

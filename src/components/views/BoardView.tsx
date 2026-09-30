@@ -831,24 +831,12 @@ const BoardDoneDrawer = ({
 };
 
 const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true, onOpen, link }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean, onOpen: (taskId: string) => void, link: LinkApi }) => {
-  const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
-  const [editTitle, setEditTitle] = useState(task.title);
-  const { getKey } = useEncryption();
   const assignee = contacts?.find(c => c.id === task.assigneeId);
   const linkCount = link.countOf(task.id);
   const isSource = link.isSource(task.id);
 
   const toggleStatus = async () => {
     await updateTask(task.id, { status: task.status === "done" ? "pending" : "done" });
-  };
-
-  const handleSaveTitle = async () => {
-    if (editTitle.trim()) {
-      const key = getKey(task.listId);
-      const title = editTitle.trim();
-      await updateTask(task.id, key ? await encryptTaskFields({ title }, key) : { title });
-    }
-    setIsEditingTitleInline(false);
   };
 
   const handleDelete = async () => {
@@ -922,38 +910,10 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                  <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} className="mt-px" />
                  {waitsOnStep && <StepStem />}
                </div>
-               <div className="flex-1 min-w-0" onClick={e => {
-                 if (isEditingTitleInline) {
-                   e.stopPropagation();
-                 }
-               }}>
-                 {isEditingTitleInline ? (
-                    <input
-                      autoFocus
-                      className="w-full bg-transparent border-none outline-none text-sm font-normal leading-normal mb-0.5 text-slate-900 dark:text-slate-50"
-                      value={editTitle}
-                      onChange={e => setEditTitle(e.target.value)}
-                      onBlur={handleSaveTitle}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') handleSaveTitle();
-                        if (e.key === 'Escape') {
-                          setEditTitle(task.title);
-                          setIsEditingTitleInline(false);
-                        }
-                      }}
-                    />
-                 ) : (
-                    <div 
-                      className={cn("text-sm font-normal leading-normal inline-block hover:bg-slate-50 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
-                      onClick={e => {
-                        e.stopPropagation();
-                        setEditTitle(task.title);
-                        setIsEditingTitleInline(true);
-                      }}
-                    >
-                      {task.title}
-                    </div>
-                 )}
+               {/* O nome só se edita no modal: o cartão inteiro é um alvo que o
+                   abre, e um campo de edição no título tirava-lhe área de clique. */}
+               <div className={cn("flex-1 min-w-0 text-sm font-normal leading-normal break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
+                 {task.title}
                </div>
             </div>
 

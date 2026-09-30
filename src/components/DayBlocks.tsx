@@ -40,6 +40,9 @@ export interface DayBlocksProps {
   onEdit: (task: Task) => void;
   /** Guarda a nova ordem (e o bloco, se mudou) depois de arrastar. */
   onReorder: (taskId: string, patch: { order: number; blockId: string | null }) => void;
+  /** Guarda a nova posição de um bloco. É a ordem dos próprios blocos, a mesma
+   *  que o planeamento e a lista de blocos seguem — não uma ordem só de hoje. */
+  onReorderBlock: (blockId: string, order: number) => void;
 }
 
 /**
@@ -73,7 +76,7 @@ const writeOpenState = (value: Record<string, boolean>) => {
 };
 
 export const DayBlocks: React.FC<DayBlocksProps> = ({
-  blocks, tasks, subtasksByParent, subtasks, contacts, onToggle, onEdit, onReorder,
+  blocks, tasks, subtasksByParent, subtasks, contacts, onToggle, onEdit, onReorder, onReorderBlock,
 }) => {
   // Só o que o utilizador abriu ou fechou à mão fica guardado; o resto segue a
   // regra — o primeiro bloco por despachar aberto, os outros fechados.
@@ -123,7 +126,7 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
   const byPlanOrder = (a: Task, b: Task) => rankOf(a) - rankOf(b) || a.order - b.order;
 
   const zones = [
-    ...blocks.map((block) => ({ block, tasks: tasks.filter((t) => t.blockId === block.id) })),
+    ...[...blocks].sort((a, b) => a.order - b.order).map((block) => ({ block, tasks: tasks.filter((t) => t.blockId === block.id) })),
     { block: null, tasks: tasks.filter((t) => !t.blockId || !blocks.some((b) => b.id === t.blockId)) },
   ]
     .filter((z) => z.tasks.length > 0)
@@ -170,7 +173,38 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
     return justClosed ?? stepTakenOn(subs, dayStart) ?? nextPendingSubtask(subs) ?? task;
   };
 
+  /**
+   * Só os blocos por despachar, e só os que existem de facto, se arrastam.
+   *
+   * Os despachados descem sozinhos para o fim e «Sem bloco» não tem posição
+   * para guardar; deixá-los arrastar era prometer uma ordem que o ecrã logo
+   * desfazia. Ficam de fora do contentor arrastável, na mesma sequência em que
+   * já apareciam: primeiro os por despachar, depois os despachados.
+   */
+  const movable = zonesInOrder.filter((z) => z.block && !z.settled);
+  const fixed = zonesInOrder.filter((z) => !(z.block && !z.settled));
+
+  const handleBlockDragEnd = (result: DropResult) => {
+    const { source, destination, draggableId } = result;
+    if (!destination || source.index === destination.index) return;
+    const moved = movable[source.index];
+    if (!moved?.block || `block:${moved.block.id}` !== draggableId) return;
+
+    // A ordem é a média dos vizinhos que ficam à volta; nos extremos afasta-se
+    // 1, que é o passo dos blocos (o servidor numera-os de 1 em 1).
+    const others = movable.filter((z) => z !== moved);
+    const before = others[destination.index - 1]?.block;
+    const after = others[destination.index]?.block;
+    let order: number;
+    if (before && after) order = (before.order + after.order) / 2;
+    else if (before) order = before.order + 1;
+    else order = (after?.order ?? 0) - 1;
+
+    onReorderBlock(moved.block.id, order);
+  };
+
   const handleDragEnd = (result: DropResult) => {
+    if (result.type === "day-block") return handleBlockDragEnd(result);
     const { source, destination, draggableId } = result;
     if (!destination) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
@@ -201,8 +235,9 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
       enableDefaultSensors={false}
       sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
     >
-      <div className="mb-8 space-y-3">
-        {zonesInOrder.map((zone) => {
+      <div className="mb-5">
+        {(() => {
+          const renderZone = (zone: (typeof zones)[number], dragProvided?: any, isDragging = false) => {
           const { block, tasks: inBlock, done, settled } = zone;
           const load = block ? blockLoad(block, inBlock) : null;
           const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
@@ -212,17 +247,30 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
           return (
             <section
               key={keyOf(block)}
+              ref={dragProvided?.innerRef}
+              {...dragProvided?.draggableProps}
+              style={dragProvided?.draggableProps.style as React.CSSProperties | undefined}
               className={cn(
-                "overflow-hidden rounded-2xl border bg-white dark:bg-slate-900",
+                "mb-3 overflow-hidden rounded-2xl border bg-white dark:bg-slate-900",
+                isDragging && "shadow-xl ring-1 ring-slate-200 dark:ring-slate-700",
                 // Um bloco despachado veste-se de arrumado: moldura neutra em
                 // vez da cor da carga, que já não diz nada de útil sobre um
                 // bloco que acabou.
                 settled ? "border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/50" : tone.ring,
               )}
             >
-              <header className={cn("px-4 py-3", open && "border-b border-slate-100 dark:border-slate-800")}>
+              <header className={cn("group px-4 py-3", open && "border-b border-slate-100 dark:border-slate-800")}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <div className="flex min-w-0 items-center gap-1.5">
+                    {dragProvided && movable.length > 1 && (
+                      <span
+                        {...dragProvided.dragHandleProps}
+                        aria-label={`Reordenar o bloco "${block?.name}"`}
+                        className="ui-hover-reveal -ml-1 shrink-0 cursor-grab p-0.5 text-slate-300 active:cursor-grabbing dark:text-slate-600"
+                      >
+                        <GripVertical size={14} />
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => setOpenState((prev) => {
@@ -352,7 +400,26 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
               )}
             </section>
           );
-        })}
+          };
+
+          return (
+            <>
+              <Droppable droppableId="day-blocks" type="day-block">
+                {(blocksProvided) => (
+                  <div ref={blocksProvided.innerRef} {...blocksProvided.droppableProps}>
+                    {movable.map((zone, index) => (
+                      <Draggable key={keyOf(zone.block)} draggableId={`block:${zone.block!.id}`} index={index}>
+                        {(dragProvided, dragSnapshot) => renderZone(zone, dragProvided, dragSnapshot.isDragging)}
+                      </Draggable>
+                    ))}
+                    {blocksProvided.placeholder}
+                  </div>
+                )}
+              </Droppable>
+              {fixed.map((zone) => renderZone(zone))}
+            </>
+          );
+        })()}
       </div>
     </DragDropContext>
   );

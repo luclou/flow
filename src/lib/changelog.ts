@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.40.0",
+    date: "2026-09-30",
+    entries: [
+      {
+        kind: "novo",
+        title: "Reordenar os blocos no Hoje",
+        body: "No ecrã «Hoje», os blocos planeados passam a poder ser arrastados para cima e para baixo pela pega que aparece no cabeçalho (em ecrãs tácteis está sempre visível). A ordem fica guardada e é a mesma que o planeamento e a lista de Blocos seguem. Só se mexem os blocos ainda por fazer: os já concluídos ficam no fim e «Sem bloco» não sai do sítio.",
+      },
+      {
+        kind: "melhoria",
+        title: "Mais área para clicar nas tarefas",
+        body: "O nome de uma tarefa deixa de se editar com um clique em cima dele. Nas listas, o clique no título abre a tarefa como em qualquer outro ponto do cartão, e o nome edita-se no campo que aparece com o painel aberto; nos quadros, o cartão abre o detalhe e o nome edita-se lá.",
+      },
+      {
+        kind: "melhoria",
+        title: "A exportação em Markdown acompanha o que a app já sabe",
+        body: "O ficheiro exportado passa a incluir o que foi chegando desde que a exportação nasceu: o objetivo de cada tarefa, o bloco em que está arrumada, as tarefas a que está ligada e os comentários (por baixo das subtarefas, com a data). Nos espaços cifrados os comentários saem decifrados, como os títulos.",
+      },
+    ],
+  },
+  {
     version: "1.39.1",
     date: "2026-09-29",
     entries: [

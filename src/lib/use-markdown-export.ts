@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { List } from "@/src/types";
+import { Comment, List, TaskLink } from "@/src/types";
 import { fetchApi, fetchListSnapshot } from "@/src/lib/api";
 import { buildMarkdown, downloadMarkdown, exportFilename } from "@/src/lib/markdown-export";
 import { useEncryption } from "@/src/lib/encryption-provider";
-import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
+import { decryptComments, decryptTasksForDisplay } from "@/src/lib/task-crypto";
 
 /**
  * Descarregar um espaço em Markdown, a partir de qualquer sítio.
@@ -36,11 +36,15 @@ export const useMarkdownExport = (list: List): { state: ExportState; run: () => 
     try {
       // As três do espaço em paralelo com as três globais: é uma ida ao
       // servidor só, do ponto de vista de quem espera.
-      const [snapshot, areas, contacts, labels] = await Promise.all([
+      const [snapshot, areas, contacts, labels, goals, blocks, allLinks, allComments] = await Promise.all([
         fetchListSnapshot(list.id),
         fetchApi("/api/areas"),
         fetchApi("/api/contacts"),
         fetchApi("/api/labels"),
+        fetchApi("/api/goals"),
+        fetchApi("/api/blocks"),
+        fetchApi("/api/links"),
+        fetchApi("/api/comments"),
       ]);
 
       const [tasks, subtasks] = await Promise.all([
@@ -48,10 +52,20 @@ export const useMarkdownExport = (list: List): { state: ExportState; run: () => 
         decryptTasksForDisplay(snapshot.subtasks, [list], getKey),
       ]);
 
+      // Ligações e comentários vêm de todos os espaços; ficam só os que tocam
+      // nas tarefas deste. Os comentários decifram-se com a chave do espaço.
+      const ids = new Set([...tasks, ...subtasks].map((t) => t.id));
+      const links = (allLinks as TaskLink[]).filter((l) => ids.has(l.taskId) && ids.has(l.linkedTaskId));
+      const comments = await decryptComments(
+        (allComments as Comment[]).filter((c) => ids.has(c.taskId)),
+        getKey(list.id),
+        !!list.encrypted,
+      );
+
       const now = Date.now();
       downloadMarkdown(
         exportFilename(list.name, now),
-        buildMarkdown({ list, sections: snapshot.sections, tasks, subtasks, areas, contacts, labels, now }),
+        buildMarkdown({ list, sections: snapshot.sections, tasks, subtasks, areas, contacts, labels, goals, blocks, links, comments, now }),
       );
       setState("done");
       window.setTimeout(() => setState("idle"), 2000);

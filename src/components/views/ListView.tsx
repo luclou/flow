@@ -13,7 +13,7 @@ import { useOpenTask } from "@/src/lib/use-open-task";
 import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
 import { DayBlocks } from "@/src/components/DayBlocks";
 import { Task, Contact, List, Section, Label, Area, Block, Goal } from "@/src/types";
-import { updateTask, createTask, subscribeToBlocks, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
+import { updateTask, createTask, subscribeToBlocks, updateBlock, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
 import { cn, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
@@ -698,6 +698,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                       subtasks={displaySubtasks}
                       contacts={contacts}
                       onReorder={(taskId, p2) => { applyLocal(taskId, p2); updateTask(taskId, p2).catch(console.error); }}
+                      onReorderBlock={(blockId, order) => {
+                        setBlocks(prev => prev.map(b => (b.id === blockId ? { ...b, order } : b)));
+                        updateBlock(blockId, { order }).catch(console.error);
+                      }}
                       onToggle={(target) => {
                         const next = target.status === "done" ? "pending" : "done";
                         const isSubtask = !displayTasks.some(t => t.id === target.id);
@@ -916,10 +920,16 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
 };
 
 const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, inTodayView }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], goals: Goal[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, inTodayView?: boolean }) => {
-  const [isEditingTitleInline, setIsEditingTitleInline] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const [editTitle, setEditTitle] = useState(task.title);
+  const titleFocused = useRef(false);
+
+  // O rascunho parte do título actual sempre que o painel abre, e acompanha
+  // alterações vindas de fora — menos enquanto se está a escrever nele.
+  useEffect(() => {
+    if (isExpanded && !titleFocused.current) setEditTitle(task.title);
+  }, [isExpanded, task.title]);
 
   // Num ecrã estreito a tira de metadados é uma LINHA própria, por isso uma
   // tira vazia deixou de ser inofensiva: passava a acrescentar o espaçamento
@@ -946,11 +956,13 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
   };
 
   const handleSaveTitle = async () => {
+    titleFocused.current = false;
     const next = editTitle.trim();
     if (next && next !== task.title) {
       await patch({ title: next });
+    } else {
+      setEditTitle(task.title);
     }
-    setIsEditingTitleInline(false);
   };
 
   const handleDelete = async () => {
@@ -971,6 +983,9 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
       if (!target || !target.isConnected) return;
       if (target.closest(`[data-task-card="${task.id}"]`)) return;
       if (target.closest('[role="menu"],[role="dialog"],[data-radix-popper-content-wrapper]')) return;
+      // Fechar desmonta o campo do nome antes de o browser lhe tirar o foco, e
+      // sem blur o que se escreveu perdia-se.
+      (document.activeElement as HTMLElement | null)?.blur?.();
       setIsExpanded(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1040,45 +1055,29 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
 
           {/* Column, not row: the subtask hint sits under the title rather than
               beside it, so a long title still gets the full width. */}
-          <div className="flex-1 min-w-0 flex flex-col justify-center" onClick={e => {
-             if (isEditingTitleInline) e.stopPropagation();
-          }}>
-            {isEditingTitleInline ? (
+          <div className="flex-1 min-w-0 flex flex-col justify-center">
+            {/* O nome só se edita com o painel aberto — fechado, o título é
+                texto e o clique em cima abre a tarefa, como em qualquer outro
+                ponto do cartão. `break-words` e não `truncate`: um título
+                cortado a meio não diz o que a tarefa é. */}
+            {isExpanded ? (
               <input
-                autoFocus
-                className="w-full bg-transparent border-none outline-none text-sm font-normal leading-normal text-slate-900 dark:text-slate-50"
+                aria-label="Nome da tarefa"
+                className={cn("w-full bg-transparent border-none outline-none text-sm font-normal leading-normal", task.status === "done" ? "line-through text-slate-400 dark:text-slate-500" : "text-slate-900 dark:text-slate-50")}
                 value={editTitle}
                 onChange={e => setEditTitle(e.target.value)}
+                onFocus={() => { titleFocused.current = true; }}
                 onBlur={handleSaveTitle}
                 onKeyDown={e => {
-                  if (e.key === 'Enter') handleSaveTitle();
+                  if (e.key === 'Enter') e.currentTarget.blur();
                   if (e.key === 'Escape') {
                     setEditTitle(task.title);
-                    setIsEditingTitleInline(false);
+                    titleFocused.current = false;
                   }
                 }}
               />
             ) : (
-              <div 
-                // `self-start` é o que faz a caixa encolher até ao texto: num
-                // contentor `flex-col` o filho é esticado à largura toda por
-                // omissão, e o clique para editar apanhava a linha inteira,
-                // muito para lá de onde o título acaba. `max-w-full` mantém o
-                // truncate a funcionar num título comprido.
-                // `break-words` e não `truncate`: um título cortado a meio
-                // ("Protocolo celebrado com o CCD/ISSA – Ac…") não diz o que a
-                // tarefa é, e numa lista o nome é a única coisa que se lê. O
-                // corte servia para manter a linha com uma altura só; a altura
-                // vale menos do que saber o que lá está. A caixa continua a
-                // encolher até ao texto (`self-start`), por isso o clique para
-                // editar não apanha a linha inteira.
-                className={cn("text-sm font-normal leading-normal transition-all self-start max-w-full hover:bg-slate-100 dark:hover:bg-slate-800 px-1 -ml-1 rounded cursor-text break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}
-                onClick={e => {
-                  e.stopPropagation();
-                  setEditTitle(task.title);
-                  setIsEditingTitleInline(true);
-                }}
-              >
+              <div className={cn("text-sm font-normal leading-normal break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
                 {task.title}
               </div>
             )}
