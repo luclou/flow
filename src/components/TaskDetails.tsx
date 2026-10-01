@@ -86,7 +86,7 @@ const PropRow = React.forwardRef<
     )}
   >
     <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{label}</span>
-    <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">
+    <span className="flex min-w-0 items-center gap-1.5 text-sm text-slate-800 dark:text-slate-200">
       {children}
     </span>
   </div>

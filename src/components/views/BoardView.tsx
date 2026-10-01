@@ -395,7 +395,7 @@ export const BoardView = ({ list }: { list: List }) => {
               if (!showUnsectioned) return null;
 
               return (
-                <div key="unsectioned" className="w-80 shrink-0 max-h-full flex flex-col gap-4">
+                <div key="unsectioned" className="w-64 shrink-0 max-h-full flex flex-col gap-4">
                   {/* A mesma altura do SectionHeader, notas incluídas, para
                       todas as colunas começarem na mesma linha. */}
                   <div className="mb-2">
@@ -456,7 +456,7 @@ export const BoardView = ({ list }: { list: List }) => {
                             {...provided.draggableProps}
                             style={provided.draggableProps.style as React.CSSProperties}
                             className={cn(
-                              "w-80 shrink-0 max-h-full flex flex-col gap-4",
+                              "w-64 shrink-0 max-h-full flex flex-col gap-4",
                               snapshot.isDragging && "opacity-50"
                             )}
                           >
@@ -508,7 +508,7 @@ export const BoardView = ({ list }: { list: List }) => {
               )}
             </Droppable>
 
-            <div className="w-80 shrink-0 mt-8">
+            <div className="w-64 shrink-0 mt-8">
               {isAddingSection ? (
                 <form onSubmit={handleAddSection} className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 dark:bg-slate-900 dark:border-slate-800">
                   <input

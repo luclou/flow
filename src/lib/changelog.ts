@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.43.1",
+    date: "2026-10-01",
+    entries: [
+      {
+        kind: "correção",
+        title: "Colunas e detalhe com a largura certa",
+        body: "Na versão que alargou as colunas dos quadros, elas ficaram largas de mais — mais do que as do Todoist, que era a referência. Voltam a uma largura mais contida, e o detalhe da tarefa estreita também, com o painel das propriedades mais justo. Os valores do painel passam a peso normal, para caberem inteiros sem cortar.",
+      },
+    ],
+  },
+  {
     version: "1.43.0",
     date: "2026-10-01",
     entries: [

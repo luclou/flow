@@ -159,9 +159,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       {/* Duas colunas de ponta a ponta, como no Todoist: o conteúdo à
-          esquerda, as propriedades num painel de fundo próprio à direita. Mais
-          largo do que antes (760px) para as duas caberem sem apertar. */}
-      <DialogContent className="sm:max-w-[960px] gap-0 p-0 overflow-hidden border-0 shadow-2xl rounded-2xl">
+          esquerda, as propriedades num painel de fundo próprio à direita. 840px,
+          a largura do Todoist: mais do que isso afastava o conteúdo das propriedades. */}
+      <DialogContent className="sm:max-w-[840px] gap-0 p-0 overflow-hidden border-0 shadow-2xl rounded-2xl">
         {/* `min-w-0` porque o DialogContent é um grid, e o mínimo automático de
             um item de grid é o seu min-content, não zero. Sem isto, este div
             crescia para lá do diálogo e o overflow-hidden cortava-lhe a direita
@@ -212,7 +212,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
             onPatch={patch}
             className="md:gap-0"
             mainClassName="px-6 pb-6 pt-5 md:max-h-[78dvh] md:overflow-y-auto"
-            sideClassName="bg-slate-50 px-5 py-3 md:w-80 md:max-h-[78dvh] md:overflow-y-auto md:border-l md:border-slate-100 md:pl-5 dark:bg-slate-950/40 dark:md:border-slate-800"
+            sideClassName="bg-slate-50 px-4 py-3 md:w-72 md:max-h-[78dvh] md:overflow-y-auto md:border-l md:border-slate-100 md:pl-4 dark:bg-slate-950/40 dark:md:border-slate-800"
             mainHeader={
               <div className="mb-4 flex items-start gap-3">
                 <TaskCheckbox
