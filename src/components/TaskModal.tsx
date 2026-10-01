@@ -6,15 +6,23 @@ import { TaskDetails } from "@/src/components/TaskDetails";
 import { Button } from "@/src/components/ui/button";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { encryptTaskFields } from "@/src/lib/task-crypto";
+import { TaskCheckbox } from "@/src/components/TaskCheckbox";
+import { stepsOf } from "@/src/lib/task-steps";
+import { cn } from "@/src/lib/utils";
+import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 
 interface TaskModalProps {
   task: Task;
   contacts: Contact[];
   isOpen: boolean;
   onClose: () => void;
+  /** A tarefa anterior e a seguinte da mesma coluna. Ausentes onde não há uma
+   *  ordem que faça sentido percorrer. */
+  onPrev?: () => void;
+  onNext?: () => void;
 }
 
-export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, onClose }) => {
+export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, onClose, onPrev, onNext }) => {
   const [title, setTitle] = useState(task.title);
   const [lists, setLists] = useState<List[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
@@ -102,81 +110,148 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
     onClose();
   };
 
+  // O título quebra em várias linhas em vez de cortar: um <textarea> que cresce
+  // com o texto. `height: auto` antes de medir é o que o deixa também encolher.
+  // Em estado e não numa ref: o Dialog só monta o conteúdo no portal um render
+  // depois, e com uma ref o efeito corria antes de o campo existir e não
+  // voltava a correr.
+  const [titleEl, setTitleEl] = useState<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    const el = titleEl;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    // Medido também quando a largura muda: ao abrir, o diálogo ainda não tem a
+    // largura final, e um título comprido ficava numa linha só, cortado.
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [title, titleEl]);
+
+  // ↑ e ↓ passam à tarefa anterior e à seguinte da mesma coluna, para rever
+  // uma coluna inteira sem fechar e abrir. Fora dos campos de texto e com
+  // nenhum menu aberto — aí as setas são do campo ou do menu.
+  useEffect(() => {
+    if (!isOpen || (!onPrev && !onNext)) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      const el = e.target as HTMLElement | null;
+      if (el?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el?.tagName ?? "")) return;
+      if (document.querySelector('[role="menu"]')) return;
+      const go = e.key === "ArrowUp" ? onPrev : onNext;
+      if (!go) return;
+      e.preventDefault();
+      go();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, onPrev, onNext]);
+
+  const space = shown.listId === "inbox" ? "Entrada" : lists.find((l) => l.id === shown.listId)?.name;
+  const section = sections.find((s) => s.id === shown.sectionId)?.name;
+  const navButton =
+    "flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50";
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[760px] p-0 overflow-hidden border-0 shadow-2xl rounded-2xl">
+      {/* Duas colunas de ponta a ponta, como no Todoist: o conteúdo à
+          esquerda, as propriedades num painel de fundo próprio à direita. Mais
+          largo do que antes (760px) para as duas caberem sem apertar. */}
+      <DialogContent className="sm:max-w-[960px] gap-0 p-0 overflow-hidden border-0 shadow-2xl rounded-2xl">
         {/* `min-w-0` porque o DialogContent é um grid, e o mínimo automático de
             um item de grid é o seu min-content, não zero. Sem isto, este div
-            crescia até 645px dentro de um diálogo de 600px e o overflow-hidden
-            cortava-lhe a direita — era o que decapitava o "Eliminar tarefa". */}
+            crescia para lá do diálogo e o overflow-hidden cortava-lhe a direita
+            — era o que decapitava o "Eliminar tarefa". */}
         <div className="min-w-0 bg-white dark:bg-slate-900">
-          {/* Header area with status toggle */}
-          <div className="flex items-center gap-3 px-6 py-4 pr-12 border-b border-slate-100 dark:border-slate-800">
-            <button
-              onClick={toggleStatus}
-              aria-label={shown.status === "done" ? "Marcar como pendente" : "Marcar como concluída"}
-              className={`flex-shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors ${
-                shown.status === "done"
-                  ? (shown.priority === 1 ? "bg-red-500 border-red-500 text-white" : shown.priority === 2 ? "bg-orange-500 border-orange-500 text-white" : shown.priority === 3 ? "bg-blue-500 border-blue-500 text-white" : "bg-slate-400 border-slate-400 text-white")
-                  : (shown.priority === 1 ? "border-red-400 hover:border-red-500 hover:bg-red-50 dark:hover:bg-red-500/10" : shown.priority === 2 ? "border-orange-400 hover:border-orange-500 hover:bg-orange-50 dark:hover:bg-orange-500/10" : shown.priority === 3 ? "border-blue-400 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-500/10" : "border-slate-300 hover:border-slate-400 hover:bg-slate-50 dark:border-slate-600 dark:hover:border-slate-500 dark:hover:bg-slate-800")
-              }`}
-            >
-              {shown.status === "done" && (
-                <svg className="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"></path></svg>
-              )}
-            </button>
-            {/* Radix needs a title for the dialog's accessible name; an <input>
-                has no text content, so it cannot serve as one itself. */}
-            <DialogTitle className="sr-only">Editar tarefa</DialogTitle>
-            <input
-              aria-label="Nome da tarefa"
-              className={`flex-1 min-w-0 text-lg font-medium border-none outline-none bg-transparent placeholder-slate-300 dark:placeholder-slate-600 transition-all ${
-                shown.status === "done" ? "line-through text-slate-400 dark:text-slate-500" : "text-slate-900 dark:text-slate-50"
-              }`}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onFocus={() => { isEditingTitle.current = true; }}
-              onBlur={handleSaveTitle}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-                if (e.key === "Escape") {
-                  setTitle(task.title);
-                  isEditingTitle.current = false;
-                }
-              }}
-              placeholder="Nome da tarefa"
-            />
+          {/* Onde a tarefa vive, e as setas para a anterior e a seguinte. O
+              `pr-12` deixa o canto para o X do próprio diálogo. */}
+          <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-2.5 pr-12 dark:border-slate-800">
+            <span className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400">
+              {space}
+              {section && <span className="text-slate-400 dark:text-slate-500"> / {section}</span>}
+            </span>
+            {(onPrev || onNext) && (
+              <>
+                <button type="button" onClick={onPrev} disabled={!onPrev} aria-label="Tarefa anterior" title="Tarefa anterior (↑)" className={navButton}>
+                  <ChevronUp size={16} />
+                </button>
+                <button type="button" onClick={onNext} disabled={!onNext} aria-label="Tarefa seguinte" title="Tarefa seguinte (↓)" className={navButton}>
+                  <ChevronDown size={16} />
+                </button>
+              </>
+            )}
           </div>
 
-          <div className="px-6 py-6">
-            <TaskDetails
-              task={shown}
-              contacts={contacts}
-              lists={lists}
-              sections={sections}
-              labels={allLabels}
-              areas={areas}
-              goals={goals}
-              subtasks={subtasks}
-              onSubtasksChange={setSubtasks}
-              onEncrypt={async (p) => {
-                const key = getKey(shown.listId);
-                return key ? encryptTaskFields(p, key) : p;
-              }}
-              onPatch={patch}
-            />
-
-            <div className="pt-4 mt-6 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleDelete}
-                className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-500 dark:hover:text-red-400 dark:hover:bg-red-500/10"
-              >
-                Eliminar tarefa
-              </Button>
-            </div>
-          </div>
+          <TaskDetails
+            task={shown}
+            contacts={contacts}
+            lists={lists}
+            sections={sections}
+            labels={allLabels}
+            areas={areas}
+            goals={goals}
+            subtasks={subtasks}
+            onSubtasksChange={setSubtasks}
+            onEncrypt={async (p) => {
+              const key = getKey(shown.listId);
+              return key ? encryptTaskFields(p, key) : p;
+            }}
+            onPatch={patch}
+            className="md:gap-0"
+            mainClassName="px-6 pb-6 pt-5 md:max-h-[78dvh] md:overflow-y-auto"
+            sideClassName="bg-slate-50 px-5 py-3 md:w-80 md:max-h-[78dvh] md:overflow-y-auto md:border-l md:border-slate-100 md:pl-5 dark:bg-slate-950/40 dark:md:border-slate-800"
+            mainHeader={
+              <div className="mb-4 flex items-start gap-3">
+                <TaskCheckbox
+                  status={shown.status}
+                  priority={shown.priority}
+                  onToggle={toggleStatus}
+                  steps={stepsOf(shown, subtasks)}
+                  className="mt-[5px]"
+                />
+                {/* Radix needs a title for the dialog's accessible name; an
+                    editable field has no text content, so it cannot serve as
+                    one itself. */}
+                <DialogTitle className="sr-only">Editar tarefa</DialogTitle>
+                <textarea
+                  ref={setTitleEl}
+                  rows={1}
+                  aria-label="Nome da tarefa"
+                  className={cn(
+                    "min-w-0 flex-1 resize-none overflow-hidden border-none bg-transparent p-0 text-xl font-semibold leading-snug tracking-tight outline-none placeholder-slate-300 dark:placeholder-slate-600",
+                    shown.status === "done" ? "line-through text-slate-400 dark:text-slate-500" : "text-slate-900 dark:text-slate-50",
+                  )}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
+                  onFocus={() => { isEditingTitle.current = true; }}
+                  onBlur={handleSaveTitle}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                    if (e.key === "Escape") {
+                      setTitle(task.title);
+                      isEditingTitle.current = false;
+                    }
+                  }}
+                  placeholder="Nome da tarefa"
+                />
+              </div>
+            }
+            sideFooter={
+              <div className="pt-3">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleDelete}
+                  className="-mx-2 h-8 px-2 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-500 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                >
+                  <Trash2 size={14} className="mr-1.5" /> Eliminar tarefa
+                </Button>
+              </div>
+            }
+          />
         </div>
       </DialogContent>
     </Dialog>

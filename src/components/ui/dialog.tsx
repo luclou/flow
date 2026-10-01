@@ -23,10 +23,27 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+/**
+ * Um menu ou calendário aberto por cima do diálogo. Enquanto um menu do Radix
+ * está aberto, o resto da página deixa de receber cliques (`pointer-events:
+ * none` no body), e o clique com que se queria só fechar o menu caía na raiz
+ * do documento — que o diálogo tomava por um clique fora dele, e fechava-se
+ * também. Com um destes abertos, um clique fora fecha só esse.
+ */
+const hasOpenOverlay = () =>
+  !!document.querySelector('[role="menu"], [data-radix-popper-content-wrapper]')
+
+// Registado na captura, ANTES do Radix: o menu fecha-se num `flushSync` no
+// mesmo clique, e quando o diálogo pergunta já não há menu nenhum no DOM.
+let overlayAtPointerDown = false
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => { overlayAtPointerDown = hasOpenOverlay() }, true)
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onPointerDownOutside, onInteractOutside, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -35,6 +52,14 @@ const DialogContent = React.forwardRef<
         "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-slate-200 bg-white p-6 text-slate-900 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-50",
         className
       )}
+      onPointerDownOutside={(e) => {
+        if (overlayAtPointerDown || hasOpenOverlay()) e.preventDefault()
+        onPointerDownOutside?.(e)
+      }}
+      onInteractOutside={(e) => {
+        if (overlayAtPointerDown || hasOpenOverlay()) e.preventDefault()
+        onInteractOutside?.(e)
+      }}
       {...props}
     >
       {children}

@@ -139,7 +139,7 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
 
   return (
     <div>
-      <div className="ui-eyebrow mb-2 flex items-center gap-2">
+      <div className="ui-detail-heading gap-2">
         Subtarefas
         {ordered.length > 0 && (
           <span className="font-mono font-normal opacity-60">

@@ -570,6 +570,18 @@ export const BoardView = ({ list }: { list: List }) => {
           contacts={contacts}
           isOpen
           onClose={() => setOpenTaskId(null)}
+          {...(() => {
+            // A coluna da tarefa aberta, na ordem em que está no ecrã (filtros
+            // e ordenação incluídos): é essa a ordem que ↑ e ↓ percorrem.
+            const { pending, done } = getTasksForSection(openTask.sectionId ?? null);
+            const column = [...pending, ...done];
+            const i = column.findIndex((t) => t.id === openTask.id);
+            if (i < 0) return {};
+            return {
+              onPrev: i > 0 ? () => setOpenTaskId(column[i - 1].id) : undefined,
+              onNext: i < column.length - 1 ? () => setOpenTaskId(column[i + 1].id) : undefined,
+            };
+          })()}
         />
       )}
 

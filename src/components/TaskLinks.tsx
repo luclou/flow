@@ -76,7 +76,7 @@ export const TaskLinks: React.FC<{ task: Task; lists: List[] }> = ({ task, lists
 
   return (
     <div>
-      <div className="ui-eyebrow mb-2 flex items-center gap-1.5">
+      <div className="ui-detail-heading">
         <Link2 size={12} /> Ligações
         {mine.length > 0 && (
           <span className="font-mono normal-case tracking-normal">{mine.length}</span>

@@ -75,7 +75,7 @@ export const TaskComments: React.FC<{ task: Task; encrypted?: boolean }> = ({ ta
 
   return (
     <div>
-      <div className="ui-eyebrow mb-2 flex items-center gap-1.5">
+      <div className="ui-detail-heading">
         <MessageSquare size={12} /> Comentários
         {comments.length > 0 && (
           <span className="font-mono normal-case tracking-normal">{comments.length}</span>

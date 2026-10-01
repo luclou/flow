@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.42.3",
+    date: "2026-10-01",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "O detalhe da tarefa em duas colunas",
+        body: "O detalhe que se abre nos quadros ficou mais largo e passou a duas colunas de ponta a ponta: à esquerda o conteúdo — o título, maior e a quebrar de linha em vez de cortado, a referência, a descrição, as subtarefas, as ligações e os comentários —, à direita as propriedades num painel de fundo próprio, separadas por linhas finas. Um campo por preencher mostra só um «+», em vez de «Atribuir», «Nenhum» ou «Adicionar data». A referência e a descrição deixam de parecer caixas de formulário e leem-se como texto, editável no sítio. No topo aparece onde a tarefa vive (espaço / secção) e duas setas, ↑ e ↓ — também no teclado —, para passar à tarefa anterior ou seguinte da mesma coluna sem fechar o detalhe. O painel que se abre nas listas ganha o mesmo arranjo das propriedades.",
+      },
+      {
+        kind: "correção",
+        title: "Fechar um menu já não fecha o detalhe",
+        body: "Com um menu de propriedade aberto no detalhe de uma tarefa — responsável, prioridade, área… —, clicar fora dele para desistir fechava o menu e o detalhe inteiro, mesmo clicando dentro do detalhe. Agora esse clique fecha só o menu. Vale para todas as janelas da app.",
+      },
+    ],
+  },
+  {
     version: "1.42.2",
     date: "2026-10-01",
     entries: [

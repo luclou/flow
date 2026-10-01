@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { AlignLeft, UserPlus, CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, PieChart, Target } from "lucide-react";
+import { CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, Target, Plus } from "lucide-react";
 import { Task, TaskKind, Contact, List, Section, Label, Area, Goal, RESPONSIBILITY_RINGS } from "@/src/types";
 import {
   DropdownMenu,
@@ -37,6 +37,16 @@ interface TaskDetailsProps {
   onEncrypt?: (patch: Partial<Task>) => Promise<Partial<Task>>;
   /** Persists a change. Callers may apply it optimistically first. */
   onPatch: (patch: Partial<Task>) => void | Promise<unknown>;
+  /** Para o modal pôr cada coluna de ponta a ponta, com o painel das
+   *  propriedades de fundo próprio; o painel inline da lista usa os valores
+   *  por omissão. */
+  className?: string;
+  mainClassName?: string;
+  sideClassName?: string;
+  /** No topo da coluna principal: o título, no modal. */
+  mainHeader?: React.ReactNode;
+  /** No fim do painel das propriedades: o "Eliminar", no modal. */
+  sideFooter?: React.ReactNode;
 }
 
 /**
@@ -70,18 +80,31 @@ const PropRow = React.forwardRef<
     ref={ref}
     {...rest}
     className={cn(
-      "-mx-2 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5 transition-colors",
-      "hover:bg-slate-50 dark:hover:bg-slate-800",
+      "-mx-2 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2.5 transition-colors",
+      "hover:bg-slate-100/70 dark:hover:bg-slate-800",
       className,
     )}
   >
-    <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">{label}</span>
+    <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{label}</span>
     <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">
       {children}
     </span>
   </div>
 ));
 PropRow.displayName = "PropRow";
+
+/**
+ * Uma propriedade por preencher: só um "+", como no Todoist. O "Atribuir",
+ * "Nenhum", "Sem área", "Adicionar data" diziam todos a mesma coisa por
+ * palavras diferentes, e somadas eram metade do texto do painel. O rótulo à
+ * esquerda já diz o que falta; o texto fica para os leitores de ecrã.
+ */
+const EmptyValue: React.FC<{ label: string }> = ({ label }) => (
+  <>
+    <Plus size={15} aria-hidden className="text-slate-400 dark:text-slate-500" />
+    <span className="sr-only">{label}</span>
+  </>
+);
 
 /**
  * Escolhe entre uma tarefa atómica e uma feita de passos.
@@ -140,7 +163,7 @@ const KindToggle: React.FC<{
   );
 };
 
-export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch }) => {
+export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch, className, mainClassName, sideClassName, mainHeader, sideFooter }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
   const currentGoal = goals?.find((g) => g.id === task.goalId);
   const isMulti = task.kind === "multi";
@@ -224,20 +247,20 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   const priority = priorities.find((p) => p.value === task.priority) ?? priorities[3];
 
   return (
-    <div className="flex min-w-0 flex-col gap-6 md:flex-row md:gap-8">
-      <div className="flex min-w-0 flex-1 flex-col">
+    <div className={cn("flex min-w-0 flex-col gap-6 md:flex-row md:gap-8", className)}>
+      <div className={cn("flex min-w-0 flex-1 flex-col", mainClassName)}>
+        {mainHeader}
         {/* A referência à cabeça: é por ela que se chega ao sítio onde o
             trabalho está — o email, a nota do Obsidian, o processo — e isso
-            consulta-se mais vezes do que se lê a descrição. Esteve por baixo
-            durante uma versão, quando o problema era ela ocupar o campo mais
-            gordo do modal; isso resolveu-se encolhendo o campo, não descendo-o. */}
-        <div className="ui-eyebrow mb-2 flex items-center gap-1.5">
-          <Link2 size={12} /> Referência
-        </div>
+            consulta-se mais vezes do que se lê a descrição. Uma linha só, com
+            o ícone a fazer de rótulo: parece texto, e só no hover e no foco
+            mostra que se edita. */}
         <div className="flex items-center gap-1.5">
+          <Link2 size={14} aria-hidden className="shrink-0 text-slate-400 dark:text-slate-500" />
           <input
-            className="min-w-0 flex-1 rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-300 focus:bg-white dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:border-slate-600 dark:focus:bg-slate-800"
-            placeholder="Assunto de email ou ligação"
+            aria-label="Referência"
+            className="-my-1 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-400 hover:bg-slate-50 focus:border-slate-200 focus:bg-white dark:text-slate-200 dark:placeholder:text-slate-500 dark:hover:bg-slate-800/60 dark:focus:border-slate-700 dark:focus:bg-slate-900"
+            placeholder="Referência — assunto de email ou ligação"
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             onFocus={() => { isEditingReference.current = true; }}
@@ -254,7 +277,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               {...(referenceLink.kind === "url" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
               title={`Abrir ${referenceLink.display}`}
               aria-label={`Abrir ${referenceLink.display}`}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:text-blue-400 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:text-blue-400 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
             >
               <ExternalLink size={14} />
             </a>
@@ -265,25 +288,23 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             disabled={!reference.trim()}
             title={copied ? "Copiado" : "Copiar referência"}
             aria-label={copied ? "Copiado" : "Copiar referência"}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40 disabled:hover:bg-transparent dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40 disabled:hover:bg-transparent dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
           >
             {copied ? <Check size={14} className="text-green-600 dark:text-green-400" /> : <Copy size={14} />}
           </button>
         </div>
 
-        <div className="ui-eyebrow mb-2 flex items-center gap-1.5">
-          <AlignLeft size={12} /> Descrição
-        </div>
-        {/* Sem `flex-1`. A textarea costumava esticar para igualar a altura da
-            coluna da direita, e como essa coluna media 615px, uma descrição
-            vazia aparecia como um rectângulo cinzento de 411px — a mancha
-            maior do modal, a dizer nada. Agora parte de três linhas e cresce
-            com o texto até 240px, onde passa a rolar. */}
+        {/* Sem `flex-1`: a textarea costumava esticar para igualar a altura da
+            coluna da direita, e uma descrição vazia aparecia como um rectângulo
+            de 411px a dizer nada. Parte de três linhas e cresce com o texto até
+            320px, onde passa a rolar. Sem caixa nem fundo: lê-se como texto, e
+            só no hover e no foco mostra que se edita. */}
         <textarea
           ref={descriptionRef}
-          rows={3}
-          className="max-h-[240px] min-h-[76px] w-full resize-none overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm text-slate-900 outline-none transition-colors placeholder-slate-400 focus:border-slate-300 focus:bg-white dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-50 dark:placeholder-slate-500 dark:focus:border-slate-600 dark:focus:bg-slate-800"
-          placeholder="Adicione uma descrição mais detalhada..."
+          rows={2}
+          aria-label="Descrição"
+          className="mt-3 -mx-1.5 max-h-[320px] min-h-[40px] resize-none overflow-y-auto rounded-md border border-transparent bg-transparent px-1.5 py-1.5 text-sm leading-relaxed text-slate-700 outline-none transition-colors placeholder-slate-400 hover:bg-slate-50 focus:border-slate-200 focus:bg-white dark:text-slate-200 dark:placeholder-slate-500 dark:hover:bg-slate-800/60 dark:focus:border-slate-700 dark:focus:bg-slate-900"
+          placeholder="Adicionar descrição…"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onFocus={() => { isEditingDescription.current = true; }}
@@ -338,12 +359,11 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
         </div>
       </div>
 
-      {/* Oito propriedades, quase todas com um valor de uma palavra. Em vez de
-          rótulo por cima e valor por baixo — 55 a 79px cada, 615px ao todo —,
-          cada uma passa a uma linha só, rótulo à esquerda e valor à direita.
-          A coluna também alargou: em 224px "Infraestruturas e Operações"
-          quebrava para duas linhas. */}
-      <div className="w-full md:w-72 md:shrink-0 md:border-l md:border-slate-100 md:pl-6 dark:md:border-slate-800">
+      {/* Uma propriedade por linha, rótulo à esquerda e valor à direita — em
+          pilha, rótulo por cima e valor por baixo, a coluna chegou a medir
+          615px. Linhas finas a separar, como no Todoist, e fundo próprio no
+          modal (ver `sideClassName`). */}
+      <div className={cn("w-full divide-y divide-slate-200/70 md:w-72 md:shrink-0 md:border-l md:border-slate-100 md:pl-6 dark:divide-slate-800 dark:md:border-slate-800", sideClassName)}>
         {/* Só onde as subtarefas estão carregadas: sem elas não se sabe se a
             tarefa as tem, e escolher "Simples" a esconder algumas seria pior
             do que não oferecer a escolha. */}
@@ -419,10 +439,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                         <span className="truncate">{currentArea.name}</span>
                       </>
                     ) : (
-                      <>
-                        <PieChart size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
-                        <span className="truncate text-slate-500 dark:text-slate-400">Sem área</span>
-                      </>
+                      <EmptyValue label="Escolher área" />
                     )}
                   </PropRow>
                 </DropdownMenuTrigger>
@@ -453,10 +470,14 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                     label="Responsabilidade"
                     title={task.responsibility != null ? RESPONSIBILITY_RINGS[task.responsibility].name : undefined}
                   >
-                    <Target size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
-                    <span className={cn("truncate", task.responsibility == null && "text-slate-500 dark:text-slate-400")}>
-                      {task.responsibility != null ? RESPONSIBILITY_RINGS[task.responsibility].name : "Por definir"}
-                    </span>
+                    {task.responsibility != null ? (
+                      <>
+                        <Target size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
+                        <span className="truncate">{RESPONSIBILITY_RINGS[task.responsibility].name}</span>
+                      </>
+                    ) : (
+                      <EmptyValue label="Definir responsabilidade" />
+                    )}
                   </PropRow>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
@@ -488,10 +509,14 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <PropRow label="Objetivo" title={currentGoal?.name}>
-                <Target size={13} className={cn("shrink-0", currentGoal ? "text-blue-500 dark:text-blue-400" : "text-slate-400 dark:text-slate-500")} />
-                <span className={cn("truncate", !currentGoal && "text-slate-500 dark:text-slate-400")}>
-                  {currentGoal?.name ?? "Nenhum"}
-                </span>
+                {currentGoal ? (
+                  <>
+                    <Target size={13} className="shrink-0 text-blue-500 dark:text-blue-400" />
+                    <span className="truncate">{currentGoal.name}</span>
+                  </>
+                ) : (
+                  <EmptyValue label="Escolher objetivo" />
+                )}
               </PropRow>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto">
@@ -538,20 +563,22 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             dia faz-se no ecrã de planeamento, e só lá. */}
         <DatePicker value={task.dueDate} onChange={(dueDate) => onPatch(classifyDue(dueDate, "execution"))}>
             <PropRow label="Data">
-              <CalendarIcon
-                size={13}
-                className={cn(
-                  "shrink-0 text-slate-400 dark:text-slate-500",
-                  task.dueDate && dueState(task.dueDate, task.status) === "overdue" && "text-red-500 dark:text-red-400",
-                )}
-              />
-              <span className={cn(
-                "truncate",
-                !task.dueDate && "text-slate-500 dark:text-slate-400",
-                task.dueDate && dueState(task.dueDate, task.status) === "overdue" && "text-red-600 dark:text-red-400",
-              )}>
-                {task.dueDate ? formatDue(task.dueDate, "d MMM yyyy") : "Adicionar data"}
-              </span>
+              {task.dueDate ? (
+                <>
+                  <CalendarIcon
+                    size={13}
+                    className={cn(
+                      "shrink-0 text-slate-400 dark:text-slate-500",
+                      dueState(task.dueDate, task.status) === "overdue" && "text-red-500 dark:text-red-400",
+                    )}
+                  />
+                  <span className={cn("truncate", dueState(task.dueDate, task.status) === "overdue" && "text-red-600 dark:text-red-400")}>
+                    {formatDue(task.dueDate, "d MMM yyyy")}
+                  </span>
+                </>
+              ) : (
+                <EmptyValue label="Adicionar data" />
+              )}
             </PropRow>
           </DatePicker>
 
@@ -560,24 +587,20 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               {/* As etiquetas são as únicas que podem ocupar mais do que uma
                   linha, porque são várias e cada uma tem de se ler inteira. */}
               <PropRow label="Etiquetas" className="items-start">
-                <span className="flex min-w-0 flex-wrap justify-end gap-1">
+                <span className="flex min-w-0 flex-wrap justify-end gap-x-2.5 gap-y-1">
                   {task.labels && task.labels.length > 0 ? (
                     task.labels.map((labelId) => {
                       const label = labels?.find((l) => l.id === labelId);
                       if (!label) return null;
                       return (
-                        <span
-                          key={label.id}
-                          className="ui-chip flex shrink-0 items-center gap-1.5"
-                          style={{ backgroundColor: `${label.color}20`, color: label.color }}
-                        >
-                          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: label.color }} />
+                        <span key={label.id} className="flex shrink-0 items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: label.color }} />
                           {label.name}
                         </span>
                       );
                     })
                   ) : (
-                    <span className="ui-chip border border-dashed border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500">Adicionar</span>
+                    <EmptyValue label="Adicionar etiqueta" />
                   )}
                 </span>
               </PropRow>
@@ -613,6 +636,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+        {sideFooter}
       </div>
     </div>
   );
@@ -640,10 +664,7 @@ const PersonField = ({
               <span className="truncate">{person.name}</span>
             </>
           ) : (
-            <>
-              <UserPlus size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
-              <span className="truncate text-slate-500 dark:text-slate-400">Atribuir</span>
-            </>
+            <EmptyValue label="Atribuir" />
           )}
         </PropRow>
       </DropdownMenuTrigger>
