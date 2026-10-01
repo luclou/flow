@@ -42,6 +42,37 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.41.0",
+    date: "2026-10-01",
+    entries: [
+      {
+        kind: "correção",
+        title: "A pesquisa leva-te mesmo até à tarefa",
+        body: "Escolher um resultado da pesquisa só abria o espaço onde a tarefa vive, e num espaço comprido era preciso procurá-la outra vez. Agora o ecrã rola até ela e acende-a com um anel âmbar que pisca durante uns segundos. Se ela estiver concluída, a gaveta das concluídas abre-se; se um filtro ligado a esconder, os filtros saem. O Principal e o Backlog abrem pelo seu endereço próprio, com a barra lateral a marcar o sítio certo.",
+      },
+      {
+        kind: "correção",
+        title: "Os cartões do quadro voltam a alinhar",
+        body: "Uma secção com notas tinha o cabeçalho mais alto, e os cartões dessa coluna começavam mais abaixo do que os das outras. Agora, quando alguma secção tem notas, todas as colunas guardam o mesmo espaço para elas, e o primeiro cartão de cada coluna fica à mesma altura. As notas mostram até duas linhas; o texto inteiro aparece ao passar o rato e em «Nome e notas».",
+      },
+      {
+        kind: "novo",
+        title: "Filtros novos, e muito mais por onde filtrar",
+        body: "O botão «Filtros» das listas, do Hoje e dos quadros abre agora um painel com tudo à vista: grau de responsabilidade (com «Executo» marcado pela mão roxa), área, data (atrasadas, hoje, próximos 7 dias, sem data), prioridade, responsável, etiquetas, objetivo, tipo de tarefa e, nas listas, secção. Cada grupo tem também a opção do que ainda não foi arrumado — «Por classificar», «Sem área», «Sem data». As escolhas acumulam: no mesmo grupo somam (Casa ou Trabalho), entre grupos estreitam (de Casa e em que executo). Os filtros ligados ficam numa fila por baixo do cabeçalho, cada um com um × para o tirar, para nunca ficar um esquecido a esconder tarefas. Mudar de espaço começa sem filtros.",
+      },
+      {
+        kind: "melhoria",
+        title: "Uma mão roxa no que depende só de ti",
+        body: "As tarefas em que a tua responsabilidade é «Executo» ganham uma pequena mão roxa antes do título, em todos os ecrãs: listas, quadros, Hoje, planeamento, Objetivos, pesquisa e ligações. É o trabalho que mais custa quando fica esquecido — ninguém mais o vai fazer —, e assim vê-se sem abrir a tarefa. Desaparece quando a tarefa fica concluída.",
+      },
+      {
+        kind: "melhoria",
+        title: "Na Roda, todas as tarefas são pontos",
+        body: "Uma célula com mais de cinco tarefas deixava de mostrar pontos e passava a mostrar um número. Agora mostra sempre todos os pontos, arrumados em fiadas, e quando a célula enche os pontos encolhem para caberem. Uma célula cheia vê-se pelo tamanho da mancha, sem ser preciso ler nada. O mesmo vale para a vista de densidade, que mantém o sombreado por trás dos pontos.",
+      },
+    ],
+  },
+  {
     version: "1.40.0",
     date: "2026-09-30",
     entries: [

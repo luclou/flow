@@ -6,6 +6,7 @@ import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { areLinked, otherEndOf, touches } from "@/src/lib/links";
 import { cn } from "@/src/lib/utils";
+import { ExecutoBadge } from "@/src/components/ExecutoBadge";
 
 /**
  * As ligações de uma tarefa, dentro do detalhe.
@@ -158,6 +159,7 @@ export const TaskLinks: React.FC<{ task: Task; lists: List[] }> = ({ task, lists
                     "min-w-0 flex-1 break-words",
                     t.status === "done" && "text-slate-400 line-through dark:text-slate-500",
                   )}>
+                    <ExecutoBadge task={t} />
                     {t.title}
                   </span>
                   {t.status === "done" && (

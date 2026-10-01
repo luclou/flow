@@ -3,8 +3,8 @@ import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, u
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { priorityBorder } from "@/src/lib/task-visuals";
 import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2 } from "lucide-react";
-import { List, Section, Task, Contact, Label, TaskLink } from "@/src/types";
-import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels, subscribeToLinks, createLink } from "@/src/lib/api";
+import { Area, Goal, List, Section, Task, Contact, Label, TaskLink } from "@/src/types";
+import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels, subscribeToLinks, createLink, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
 import { Button } from "../ui/button";
 import { cn, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
@@ -14,6 +14,10 @@ import { TaskReference } from "../TaskReference";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { MultiCorner } from "../MultiCorner";
+import { ExecutoBadge } from "../ExecutoBadge";
+import { ActiveFilters, FilterButton } from "../TaskFilters";
+import { EMPTY_FILTERS, TaskFilters, applyFilters, matchesFilters } from "@/src/lib/task-filters";
+import { useTaskSpotlight } from "@/src/lib/use-task-spotlight";
 import { SubtaskHint, StepStem, groupByParent, hasNextStep } from "../SubtaskHint";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
@@ -55,7 +59,10 @@ export const BoardView = ({ list }: { list: List }) => {
   const [doneOpen, setDoneOpen] = useState(false);
 
   // Filters
-  const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
+  const [filters, setFilters] = useState<TaskFilters>(EMPTY_FILTERS);
+  useEffect(() => setFilters(EMPTY_FILTERS), [list.id]);
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
 
   const { isUnlocked, getKey, lock } = useEncryption();
@@ -67,7 +74,9 @@ export const BoardView = ({ list }: { list: List }) => {
     const unsubSubtasks = subscribeToSubtasks(list.id, setSubtasks);
     const unsubContacts = subscribeToContacts(setContacts);
     const unsubLabels = subscribeToLabels(setLabels);
-    return () => { unsubTasks(); unsubSections(); unsubSubtasks(); unsubContacts(); unsubLabels(); };
+    const unsubAreas = subscribeToAreas(setAreas);
+    const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "aberto" || g.status === "espera")));
+    return () => { unsubTasks(); unsubSections(); unsubSubtasks(); unsubContacts(); unsubLabels(); unsubAreas(); unsubGoals(); };
   }, [list.id]);
 
   // See ListView for why this lives in an effect rather than the poller
@@ -266,18 +275,17 @@ export const BoardView = ({ list }: { list: List }) => {
     }
   };
 
+  // Vinda da pesquisa: abre a gaveta se ela estiver lá dentro, larga os
+  // filtros se a esconderem.
+  useTaskSpotlight(displayTasks, (task) => {
+    if (task.status === "done") setDoneOpen(true);
+    if (!matchesFilters(task, filters)) setFilters(EMPTY_FILTERS);
+  });
+
   // Completed tasks are grouped into their own collapsed section per column
   // (see DoneSection) rather than sorted in among the pending ones.
   const getTasksForSection = (sectionId: string | null) => {
-    let result = displayTasks.filter(t => t.sectionId === sectionId);
-
-    if (filterAssignee) {
-      if (filterAssignee === "unassigned") {
-        result = result.filter(t => !t.assigneeId);
-      } else {
-        result = result.filter(t => t.assigneeId === filterAssignee);
-      }
-    }
+    const result = applyFilters(displayTasks.filter(t => t.sectionId === sectionId), filters);
 
     // Um cartão acabado de concluir fica na coluna durante o tempo da
     // animação, em vez de saltar para a gaveta no mesmo fotograma — ver
@@ -300,6 +308,11 @@ export const BoardView = ({ list }: { list: List }) => {
     return { pending, done };
   };
 
+  const hasSectionNotes = sections.some((s) => !!s.description?.trim());
+
+  // Sem secções: num quadro as colunas já o são.
+  const filterSources = { areas, contacts, labels, goals };
+
   const allColumns = [
     { id: "unsectioned", name: "Sem Secção" },
     ...sections
@@ -319,6 +332,7 @@ export const BoardView = ({ list }: { list: List }) => {
           already ends in "Adicionar tarefa", and this one always dropped the
           task into "Sem Secção" regardless of where you were looking. */}
       <section className="px-4 md:px-10 py-3 md:py-4 flex flex-wrap justify-end items-center gap-3">
+        <ActiveFilters filters={filters} onChange={setFilters} sources={filterSources} className="mr-auto" />
         <div className="flex items-center gap-2 shrink-0">
           {!!list.encrypted && (
             <Button
@@ -331,54 +345,7 @@ export const BoardView = ({ list }: { list: List }) => {
               <LockOpen size={14} /> Bloquear
             </Button>
           )}
-          {(filterAssignee || sortBy !== "order") && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-slate-500 dark:text-slate-400 h-8 px-2"
-              onClick={() => { setFilterAssignee(null); setSortBy("order"); }}
-            >
-              <X size={14} className="mr-1" /> Limpar
-            </Button>
-          )}
-          
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 gap-2 bg-white dark:bg-slate-900">
-                <ListFilter size={14} className="text-slate-500 dark:text-slate-400" />
-                <span className="text-xs">Filtros</span>
-                {filterAssignee && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>Responsável</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => setFilterAssignee(null)} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Qualquer</span>
-                  {!filterAssignee && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setFilterAssignee("unassigned")} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Não atribuído</span>
-                  {filterAssignee === "unassigned" && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
-              {contacts.map(c => (
-                <DropdownMenuItem key={c.id} onClick={() => setFilterAssignee(c.id)} className="text-sm">
-                  <div className="flex w-full items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-2xs font-bold text-blue-700 dark:text-blue-400">
-                        {c.name.charAt(0).toUpperCase()}
-                      </div>
-                      <span className="truncate">{c.name}</span>
-                    </div>
-                    {filterAssignee === c.id && <CheckCircle2 size={14} className="text-blue-500" />}
-                  </div>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <FilterButton filters={filters} onChange={setFilters} sources={filterSources} />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -428,11 +395,15 @@ export const BoardView = ({ list }: { list: List }) => {
 
               return (
                 <div key="unsectioned" className="w-72 shrink-0 max-h-full flex flex-col gap-4">
-                  {/* h-6 matches SectionHeader so every column starts at the same line. */}
-                  <div className="flex h-6 items-center justify-between mb-2">
-                    <h3 className="ui-eyebrow">
-                      Sem Secção <span className="ml-1 font-normal opacity-50">({unsectionedPending.length})</span>
-                    </h3>
+                  {/* A mesma altura do SectionHeader, notas incluídas, para
+                      todas as colunas começarem na mesma linha. */}
+                  <div className="mb-2">
+                    <div className="flex h-6 items-center justify-between">
+                      <h3 className="ui-eyebrow">
+                        Sem Secção <span className="ml-1 font-normal opacity-50">({unsectionedPending.length})</span>
+                      </h3>
+                    </div>
+                    {hasSectionNotes && <NotesBox />}
                   </div>
 
                   <Droppable droppableId="unsectioned" type="task">
@@ -494,6 +465,7 @@ export const BoardView = ({ list }: { list: List }) => {
                               dragHandleProps={provided.dragHandleProps}
                               onSave={(patch) => handleSaveSection(col.id, patch)}
                               onRequestDelete={() => setSectionToDelete(col)}
+                              reserveNotes={hasSectionNotes}
                             />
 
                             <Droppable droppableId={col.id} type="task">
@@ -636,16 +608,37 @@ export const BoardView = ({ list }: { list: List }) => {
  * Column header: drag handle, inline rename, and the menu that was a dead
  * button until now.
  */
+
+/**
+ * A caixa das notas de uma secção: duas linhas, sempre, em todas as colunas
+ * quando pelo menos uma secção tem notas. Com altura livre, a coluna com notas
+ * descia os cartões e o quadro ficava em degraus — o primeiro cartão de cada
+ * coluna deixava de estar à mesma altura. O texto inteiro fica no `title` e em
+ * "Nome e notas".
+ */
+const NotesBox = ({ text }: { text?: string | null }) => (
+  <div className="mt-0.5 h-[2lh] text-xs leading-snug">
+    {text && (
+      <p title={text} className="line-clamp-2 whitespace-pre-wrap text-slate-500 dark:text-slate-400">
+        {text}
+      </p>
+    )}
+  </div>
+);
+
 const SectionHeader = ({
   section,
   count,
   dragHandleProps,
   onSave,
   onRequestDelete,
+  reserveNotes,
 }: {
   section: Section;
   count: number;
   dragHandleProps: any;
+  /** Alguma secção do quadro tem notas: esta guarda o mesmo espaço. */
+  reserveNotes: boolean;
   onSave: (patch: { name?: string; description?: string }) => void;
   onRequestDelete: () => void;
 }) => {
@@ -742,11 +735,7 @@ const SectionHeader = ({
       </DropdownMenu>
       </div>
 
-      {section.description && (
-        <p className="mt-0.5 whitespace-pre-wrap text-xs leading-snug text-slate-500 dark:text-slate-400">
-          {section.description}
-        </p>
-      )}
+      {reserveNotes && <NotesBox text={section.description?.trim()} />}
     </div>
   );
 };
@@ -799,6 +788,7 @@ const BoardDoneDrawer = ({
           {tasks.map((task) => (
             <li
               key={task.id}
+              data-task-card={task.id}
               className="group flex items-center gap-2.5 border-b border-slate-50 py-1.5 last:border-0 dark:border-slate-800/60"
             >
               <button
@@ -859,6 +849,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             // medir onde o cartão está quando é preciso desenhar uma linha até
             // ele. Uma callback ref é a única maneira de as ter às duas.
             ref={(el) => { innerRef?.(el); link.register(task.id, el); }}
+            data-task-card={task.id}
             {...draggableProps}
             {...dragHandleProps}
             style={draggableProps?.style as React.CSSProperties}
@@ -913,6 +904,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                {/* O nome só se edita no modal: o cartão inteiro é um alvo que o
                    abre, e um campo de edição no título tirava-lhe área de clique. */}
                <div className={cn("flex-1 min-w-0 text-sm font-normal leading-normal break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
+                 <ExecutoBadge task={task} />
                  {task.title}
                </div>
             </div>

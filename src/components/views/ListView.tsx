@@ -26,6 +26,10 @@ import { DayStepToast, DayStepCelebration } from "../DayStepToast";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, StepStem, groupByParent, hasNextStep } from "../SubtaskHint";
 import { MultiCorner } from "../MultiCorner";
+import { ExecutoBadge } from "../ExecutoBadge";
+import { ActiveFilters, FilterButton } from "../TaskFilters";
+import { EMPTY_FILTERS, TaskFilters, applyFilters, matchesFilters } from "@/src/lib/task-filters";
+import { useTaskSpotlight } from "@/src/lib/use-task-spotlight";
 import { DatePicker } from "../ui/date-picker";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
@@ -121,8 +125,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
 
   // Sort and Filter state
   const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
-  const [filterAssignee, setFilterAssignee] = useState<string | "unassigned" | null>(null);
-  const [filterSection, setFilterSection] = useState<string | "unsectioned" | null>(null);
+  const [filters, setFilters] = useState<TaskFilters>(EMPTY_FILTERS);
+  // Um filtro é sobre o ecrã que se está a ver: mudar de espaço começa limpo,
+  // em vez de levar para o seguinte um critério que já ninguém lembra.
+  useEffect(() => setFilters(EMPTY_FILTERS), [listId, filter]);
 
   useEffect(() => {
     setHasLoaded(false);
@@ -216,6 +222,11 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     return sections.filter(s => s.listId === listId);
   }, [sections, listId]);
 
+  const filterSources = useMemo(() => ({
+    areas, contacts, labels, goals,
+    sections: filter === "today" ? [] : currentListSections,
+  }), [areas, contacts, labels, goals, filter, currentListSections]);
+
   const filteredAndSortedTasks = useMemo(() => {
     let result = [...displayTasks];
     
@@ -239,21 +250,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       );
     }
     
-    if (filterAssignee) {
-      if (filterAssignee === "unassigned") {
-        result = result.filter(t => !t.assigneeId);
-      } else {
-        result = result.filter(t => t.assigneeId === filterAssignee);
-      }
-    }
-    
-    if (filterSection && filter !== "today") {
-      if (filterSection === "unsectioned") {
-        result = result.filter(t => !t.sectionId);
-      } else {
-        result = result.filter(t => t.sectionId === filterSection);
-      }
-    }
+    result = applyFilters(result, filters);
 
     // Sort pending tasks. Uma tarefa acabada de concluir conta ainda como
     // pendente durante o tempo da animação — ver useCompletionGrace.
@@ -274,13 +271,19 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const done = result.filter(t => t.status === "done" && !heldDone.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt);
 
     return { pending, done };
-  }, [displayTasks, filterAssignee, filterSection, sortBy, filter, heldDone]);
+  }, [displayTasks, filters, sortBy, filter, heldDone]);
 
   /**
    * The board shows a workspace's sections; the list used to flatten them, so
    * the same tasks had structure in one view and none in the other. Views that
    * span several lists ("Hoje", "Entrada") have no sections to group by.
    */
+  // Vinda da pesquisa: nada pode estar a esconder a tarefa quando se chega.
+  useTaskSpotlight(displayTasks, (task) => {
+    if (task.status === "done") setShowDone(true);
+    if (!matchesFilters(task, filters)) setFilters(EMPTY_FILTERS);
+  });
+
   // Inclui as concluídas: sem elas o plano não tem numerador. Na vista "Hoje"
   // o servidor passou a devolvê-las (ver o parâmetro dayStart em api.ts).
   const todayProgress = useMemo(
@@ -503,83 +506,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
               <LockOpen size={14} /> Bloquear
             </Button>
           )}
-          {(filterAssignee || filterSection || sortBy !== "order") && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-slate-500 dark:text-slate-400 h-8 px-2"
-              onClick={() => { setFilterAssignee(null); setFilterSection(null); setSortBy("order"); }}
-            >
-              <X size={14} className="mr-1" /> Limpar
-            </Button>
-          )}
-          
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 gap-2 bg-white dark:bg-slate-900">
-                <ListFilter size={14} className="text-slate-500 dark:text-slate-400" />
-                <span className="text-xs">Filtros</span>
-                {(filterAssignee || filterSection) && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                )}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>Responsável</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => setFilterAssignee(null)} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Qualquer</span>
-                  {!filterAssignee && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setFilterAssignee("unassigned")} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Não atribuído</span>
-                  {filterAssignee === "unassigned" && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
-              {contacts.map(c => (
-                <DropdownMenuItem key={c.id} onClick={() => setFilterAssignee(c.id)} className="text-sm">
-                  <div className="flex w-full items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-2xs font-bold text-blue-700 dark:text-blue-400">
-                        {c.name.charAt(0).toUpperCase()}
-                      </div>
-                      <span className="truncate">{c.name}</span>
-                    </div>
-                    {filterAssignee === c.id && <CheckCircle2 size={14} className="text-blue-500" />}
-                  </div>
-                </DropdownMenuItem>
-              ))}
-
-              {filter !== "today" && currentListSections.length > 0 && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuLabel>Secção</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={() => setFilterSection(null)} className="text-sm">
-                    <div className="flex w-full items-center justify-between">
-                      <span>Qualquer</span>
-                      {!filterSection && <CheckCircle2 size={14} className="text-blue-500" />}
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setFilterSection("unsectioned")} className="text-sm">
-                    <div className="flex w-full items-center justify-between">
-                      <span>Sem secção</span>
-                      {filterSection === "unsectioned" && <CheckCircle2 size={14} className="text-blue-500" />}
-                    </div>
-                  </DropdownMenuItem>
-                  {currentListSections.map(s => (
-                    <DropdownMenuItem key={s.id} onClick={() => setFilterSection(s.id)} className="text-sm">
-                      <div className="flex w-full items-center justify-between">
-                        <span className="truncate">{s.name}</span>
-                        {filterSection === s.id && <CheckCircle2 size={14} className="text-blue-500" />}
-                      </div>
-                    </DropdownMenuItem>
-                  ))}
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <FilterButton filters={filters} onChange={setFilters} sources={filterSources} align="start" />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -612,6 +539,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         </div>
       </div>
       
+      <ActiveFilters filters={filters} onChange={setFilters} sources={filterSources} className="mb-4 -mt-2" />
+
       {/* O resultado do dia em grande, antes das tarefas. */}
       {filter === "today" && hasLoaded && (
         <>
@@ -1078,6 +1007,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
               />
             ) : (
               <div className={cn("text-sm font-normal leading-normal break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
+                <ExecutoBadge task={task} />
                 {task.title}
               </div>
             )}

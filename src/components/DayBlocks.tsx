@@ -10,6 +10,7 @@ import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
 import { TaskReference } from "@/src/components/TaskReference";
 import { AssigneeBadge } from "@/src/components/AssigneeBadge";
+import { ExecutoBadge } from "@/src/components/ExecutoBadge";
 import { cn } from "@/src/lib/utils";
 
 /**
@@ -494,6 +495,7 @@ const DayTaskRow: React.FC<{
             // com uma subtarefa ainda em aberto.
             task.status === "done" && "text-slate-400 line-through dark:text-slate-500",
           )}>
+            <ExecutoBadge task={task} />
             {task.title}
           </div>
           <AssigneeBadge person={assignee} className="mt-px" />

@@ -44,8 +44,92 @@ const GAP = 1.6;
  * wheel exists to show.
  */
 const AXIS = 22;
-/** Beyond this many tasks a cell shows a count instead of dots. */
-const COLLAPSE_AT = 5;
+/** Raio de um ponto numa célula folgada, e o mínimo a que pode encolher. */
+const DOT_MAX = 7;
+const DOT_MIN = 2.5;
+
+/**
+ * Onde cai cada ponto de uma célula: fiadas concêntricas dentro do sector, com
+ * o maior raio de ponto em que cabem todos.
+ *
+ * Substitui o número que a célula mostrava a partir de cinco tarefas. Um
+ * número diz "muitas" mas obriga a lê-lo; os pontos todos à vista dizem-no de
+ * relance, e comparar duas células passa a ser comparar manchas. O preço é o
+ * ponto encolher numa célula cheia — e isso também é informação.
+ *
+ * Usa-se o menor número de fiadas que chega, centradas na banda, para três
+ * tarefas não ficarem espalhadas por quatro fiadas meio vazias. Cada fiada leva
+ * uma parte proporcional ao seu comprimento de arco: as de fora são mais
+ * compridas e levam mais.
+ */
+export function packCell(
+  n: number,
+  r1: number,
+  r2: number,
+  a1: number,
+  a2: number,
+): { dot: number; points: { r: number; a: number }[] } {
+  if (n === 0) return { dot: DOT_MAX, points: [] };
+  const band = r2 - r1;
+  const spanRad = ((a2 - a1) * Math.PI) / 180;
+
+  const plan = (dot: number) => {
+    const step = dot * 2 + Math.max(2, dot * 0.6);
+    const rowsFit = Math.max(1, Math.floor((band - dot) / step));
+    // A capacidade de uma fiada no raio r: o arco útil, descontada uma margem
+    // de um ponto em cada ponta para não tocar no vão entre fatias.
+    const capAt = (r: number) => Math.max(1, Math.floor((r * spanRad - dot * 2) / step) + 1);
+    for (let rows = 1; rows <= rowsFit; rows++) {
+      const mid = (r1 + r2) / 2;
+      const radii = Array.from({ length: rows }, (_, i) => mid + (i - (rows - 1) / 2) * step);
+      const caps = radii.map(capAt);
+      if (caps.reduce((a, b) => a + b, 0) >= n) return { radii, caps };
+    }
+    return null;
+  };
+
+  let dot = DOT_MAX;
+  let chosen = plan(dot);
+  while (!chosen && dot > DOT_MIN) {
+    dot = Math.max(DOT_MIN, dot - 0.5);
+    chosen = plan(dot);
+  }
+  // Mesmo no mínimo não cabe: usa-se tudo o que há e os pontos tocam-se. Num
+  // Pi com 185 tarefas não acontece, mas não pode desaparecer nenhum.
+  if (!chosen) {
+    const step = dot * 2 + 1;
+    const rows = Math.max(1, Math.floor((band - dot) / step));
+    const mid = (r1 + r2) / 2;
+    const radii = Array.from({ length: rows }, (_, i) => mid + (i - (rows - 1) / 2) * step);
+    chosen = { radii, caps: radii.map((r) => r) };
+  }
+
+  // Repartição proporcional à capacidade, com os restos para as fiadas maiores.
+  const { radii, caps } = chosen;
+  const capTotal = caps.reduce((a, b) => a + b, 0);
+  const counts = caps.map((c) => Math.min(c, Math.floor((n * c) / capTotal)));
+  let left = n - counts.reduce((a, b) => a + b, 0);
+  const byRoom = caps.map((_, i) => i).sort((a, b) => caps[b] - caps[a]);
+  while (left > 0) {
+    let placed = false;
+    for (const i of byRoom) {
+      if (left === 0) break;
+      if (counts[i] < caps[i] || !caps.some((c, j) => counts[j] < c)) {
+        counts[i]++;
+        left--;
+        placed = true;
+      }
+    }
+    if (!placed) break;
+  }
+
+  const points: { r: number; a: number }[] = [];
+  radii.forEach((r, i) => {
+    const c = counts[i];
+    for (let k = 0; k < c; k++) points.push({ r, a: a1 + ((a2 - a1) * (k + 1)) / (c + 1) });
+  });
+  return { dot, points };
+}
 /** No slice narrower than this, so an empty area stays visible and droppable. */
 const MIN_SPAN = 14;
 
@@ -296,27 +380,13 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                     <title>{`${area.name} / ${ringName} — ${n} tarefa${n === 1 ? "" : "s"}`}</title>
                   </path>
 
-                  {n > 0 && (dense || n > COLLAPSE_AT) ? (
-                    <text
-                      {...(() => {
-                        const [x, y] = pt((R[ring] + R[ring + 1]) / 2, (a1 + a2) / 2);
-                        return { x, y };
-                      })()}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      className="pointer-events-none fill-current font-mono"
-                      fontSize={19}
-                    >
-                      {n}
-                    </text>
-                  ) : (
-                    cellTasks.map((t, k) => {
-                      const mid = (R[ring] + R[ring + 1]) / 2;
-                      // Stagger scales with the band: a fixed offset would push
-                      // dots outside the thin outer rings.
-                      const stagger = Math.max(6, (R[ring + 1] - R[ring]) * 0.17);
-                      const r = n > 2 ? mid + (k % 2 === 0 ? -stagger : stagger) : mid;
-                      const a = a1 + ((a2 - a1) * (k + 1)) / (n + 1);
+                  {(() => {
+                    const { dot, points } = packCell(n, R[ring], R[ring + 1], a1, a2);
+                    // O traço acompanha o ponto: com 2px num ponto de 3 o
+                    // anel engolia o miolo branco e "por fazer" lia-se "hoje".
+                    const scale = dot / DOT_MAX;
+                    return cellTasks.map((t, k) => {
+                      const { r, a } = points[k];
                       const [x, y] = pt(r, a);
                       const st = dotState(t);
                       return (
@@ -324,7 +394,7 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                           key={t.id}
                           cx={x}
                           cy={y}
-                          r={st === "done" ? 5 : 7}
+                          r={st === "done" ? dot * 0.7 : dot}
                           className={cn(
                             "cursor-grab active:cursor-grabbing",
                             drag?.moved && drag.task.id === t.id && "opacity-40",
@@ -334,7 +404,7 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                             st === "todo" && "fill-white dark:fill-slate-950",
                           )}
                           stroke={st === "overdue" ? "#dc2626" : "currentColor"}
-                          strokeWidth={st === "overdue" ? 3 : st === "todo" ? 2 : 0}
+                          strokeWidth={st === "overdue" ? Math.max(1.2, 3 * scale) : st === "todo" ? Math.max(0.9, 2 * scale) : 0}
                           strokeOpacity={st === "overdue" ? 1 : 0.75}
                           onMouseEnter={() => {
                             onHoverCell({ areaId: area.id, ring });
@@ -364,8 +434,8 @@ export const TaskWheel: React.FC<TaskWheelProps> = ({
                           <title>{t.title}</title>
                         </circle>
                       );
-                    })
-                  )}
+                    });
+                  })()}
                 </g>
               );
             })}

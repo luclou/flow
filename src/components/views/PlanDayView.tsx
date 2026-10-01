@@ -16,6 +16,7 @@ import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { priorityBorder } from "@/src/lib/task-visuals";
 import { SubtaskHint, groupByParent } from "@/src/components/SubtaskHint";
 import { AssigneeBadge } from "@/src/components/AssigneeBadge";
+import { ExecutoBadge } from "@/src/components/ExecutoBadge";
 import { TaskModal } from "@/src/components/TaskModal";
 import { cn } from "@/src/lib/utils";
 
@@ -489,7 +490,7 @@ export const PlanDayView: React.FC = () => {
                                         do título: duas letras em vez de um nome
                                         inteiro a roubar uma linha ao cartão. */}
                                     <span className="flex items-start gap-2">
-                                      <span className="block min-w-0 flex-1 break-words text-sm text-slate-800 dark:text-slate-200">{task.title}</span>
+                                      <span className="block min-w-0 flex-1 break-words text-sm text-slate-800 dark:text-slate-200"><ExecutoBadge task={task} />{task.title}</span>
                                       <AssigneeBadge person={assignee} className="mt-px" />
                                     </span>
                                     <SubtaskHint subtasks={subs} wrap quiet className="mt-1" />
@@ -722,6 +723,7 @@ const BlockZone: React.FC<{
                       className="min-w-0 flex-1 cursor-pointer"
                     >
                       <span className={cn("block break-words text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
+                        <ExecutoBadge task={task} />
                         {task.title}
                       </span>
                       <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap quiet className="mt-0.5" />

@@ -18,6 +18,7 @@ import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { DatePicker } from "@/src/components/ui/date-picker";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
+import { ExecutoBadge } from "@/src/components/ExecutoBadge";
 import { TaskModal } from "@/src/components/TaskModal";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
@@ -876,6 +877,7 @@ const StepRow: React.FC<{
             primeiro ? "font-medium text-slate-700 dark:text-slate-200" : "text-slate-500 dark:text-slate-400",
           )}
         >
+          <ExecutoBadge task={task} />
           {task.title}
         </button>
 

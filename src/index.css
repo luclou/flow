@@ -231,6 +231,27 @@ select {
   }
 }
 
+/* A tarefa a que se chegou pela pesquisa: um anel âmbar que pulsa duas vezes
+   e se apaga. Âmbar porque não é estado de nada — o azul já diz "aberta" e a
+   borda diz a prioridade — e porque é passageiro: é um "está aqui", não uma
+   marca. O fundo pisca com ele porque o anel, numa linha da gaveta das
+   concluídas, fica cortado pelas margens dela. Sem movimento pedido, o anel
+   fica parado o mesmo tempo. */
+[data-spotlight] {
+  animation: task-spotlight 2.6s ease-out;
+}
+@keyframes task-spotlight {
+  0%, 30%, 60% { box-shadow: 0 0 0 3px var(--color-amber-400), 0 0 0 10px color-mix(in oklab, var(--color-amber-400) 30%, transparent); background-color: color-mix(in oklab, var(--color-amber-400) 22%, transparent); }
+  15%, 45% { box-shadow: 0 0 0 3px var(--color-amber-400), 0 0 0 4px transparent; background-color: color-mix(in oklab, var(--color-amber-400) 10%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-spotlight] {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--color-amber-400);
+  }
+}
+
 /* iOS Safari zooms the page in when a focused field has font-size < 16px.
    Force 16px on form controls on phones to prevent that jarring zoom. */
 @media (max-width: 767px) {

@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { cn } from "@/src/lib/utils";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
+import { ExecutoBadge } from "@/src/components/ExecutoBadge";
+import { SPOTLIGHT_PARAM } from "@/src/lib/use-task-spotlight";
 
 interface SearchPaletteProps {
   open: boolean;
@@ -70,7 +72,12 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({ open, onOpenChange
 
   const openTask = (task: Task) => {
     onOpenChange(false);
-    navigate(task.listId === "inbox" ? "/inbox" : `/list/${task.listId}`);
+    // Os espaços da aplicação pelo endereço próprio, para a barra lateral
+    // marcar o sítio certo; `?tarefa=` é o que faz a vista ir ter com ela.
+    const slug = lists.find(l => l.id === task.listId)?.slug;
+    const routed = slug === "principal" || slug === "backlog";
+    const path = task.listId === "inbox" ? "/inbox" : routed ? `/${slug}` : `/list/${task.listId}`;
+    navigate(`${path}?${SPOTLIGHT_PARAM}=${encodeURIComponent(task.id)}`);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -140,6 +147,7 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({ open, onOpenChange
                       "text-sm font-medium truncate text-slate-900 dark:text-slate-50",
                       task.status === "done" && "line-through text-slate-400 dark:text-slate-500",
                     )}>
+                      <ExecutoBadge task={task} />
                       {task.title}
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 truncate flex items-center gap-2 mt-0.5">
