@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.43.0",
+    date: "2026-10-01",
+    entries: [
+      {
+        kind: "novo",
+        title: "«Uma coisa só»",
+        body: "No detalhe de uma tarefa há agora o botão «Uma coisa só», que a abre em ecrã inteiro: sem quadro, sem barra lateral, sem as outras tarefas — só ela, a primeira linha da descrição, um relógio a contar o tempo desde que começaste (com pausa) e um botão grande. Numa tarefa com subtarefas aparece o passo de agora, em destaque, e «Passo feito» passa ao seguinte; quando não há mais, pergunta «E agora?» ali mesmo. Numa tarefa simples, «Feito!» conclui-a. No fim há um momento de celebração com o tempo que levou. Ao lado, o painel «Detalhes» tem tudo o que o detalhe da tarefa tem — referência, descrição, subtarefas, ligações, comentários, data, responsável… — para consultar e mudar sem sair do foco; esconde-se no botão do topo, e a app lembra-se da escolha. O relógio também aparece no separador do browser. Sai-se com Esc ou «Sair».",
+      },
+    ],
+  },
+  {
     version: "1.42.3",
     date: "2026-10-01",
     entries: [

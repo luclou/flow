@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { pt } from "date-fns/locale";
-import { Compass, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight, LockOpen } from "lucide-react";
+import { Compass, Focus, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight, LockOpen } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
@@ -27,6 +27,7 @@ import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskHint, StepStem, createNextStep, groupByParent, hasNextStep } from "../SubtaskHint";
 import { stepsOf } from "@/src/lib/task-steps";
 import { ExecutoBadge } from "../ExecutoBadge";
+import { openFocus } from "../FocusMode";
 import { ActiveFilters, FilterButton } from "../TaskFilters";
 import { EMPTY_FILTERS, TaskFilters, applyFilters, matchesFilters } from "@/src/lib/task-filters";
 import { useTaskSpotlight } from "@/src/lib/use-task-spotlight";
@@ -1108,9 +1109,16 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                 <Button variant="ghost" size="sm" onClick={handleDelete} className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10 h-8 px-2 text-xs">
                   <Trash2 size={14} className="mr-1.5" /> Eliminar
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setIsExpanded(false)} className="h-8 text-xs">
-                  Fechar
-                </Button>
+                <div className="flex items-center gap-2">
+                  {task.status !== "done" && (
+                    <Button variant="ghost" size="sm" onClick={() => { setIsExpanded(false); openFocus(task); }} className="h-8 text-xs">
+                      <Focus size={14} className="mr-1.5" /> Uma coisa só
+                    </Button>
+                  )}
+                  <Button variant="outline" size="sm" onClick={() => setIsExpanded(false)} className="h-8 text-xs">
+                    Fechar
+                  </Button>
+                </div>
               </div>
             </div>
           </motion.div>

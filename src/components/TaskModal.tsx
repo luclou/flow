@@ -9,7 +9,8 @@ import { encryptTaskFields } from "@/src/lib/task-crypto";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
 import { stepsOf } from "@/src/lib/task-steps";
 import { cn } from "@/src/lib/utils";
-import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Focus, Trash2 } from "lucide-react";
+import { openFocus } from "@/src/components/FocusMode";
 
 interface TaskModalProps {
   task: Task;
@@ -173,6 +174,15 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
               {space}
               {section && <span className="text-slate-400 dark:text-slate-500"> / {section}</span>}
             </span>
+            {shown.status !== "done" && (
+              <button
+                type="button"
+                onClick={() => { onClose(); openFocus(shown); }}
+                className="mr-1 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+              >
+                <Focus size={14} /> Uma coisa só
+              </button>
+            )}
             {(onPrev || onNext) && (
               <>
                 <button type="button" onClick={onPrev} disabled={!onPrev} aria-label="Tarefa anterior" title="Tarefa anterior (↑)" className={navButton}>
