@@ -550,7 +550,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                 !task.dueDate && "text-slate-500 dark:text-slate-400",
                 task.dueDate && dueState(task.dueDate, task.status) === "overdue" && "text-red-600 dark:text-red-400",
               )}>
-                {task.dueDate ? formatDue(task.dueDate, "dd MMM yyyy") : "Adicionar data"}
+                {task.dueDate ? formatDue(task.dueDate, "d MMM yyyy") : "Adicionar data"}
               </span>
             </PropRow>
           </DatePicker>

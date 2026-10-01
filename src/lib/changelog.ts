@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.42.2",
+    date: "2026-10-01",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Cartões mais calmos",
+        body: "A prioridade deixa de pintar a borda dos cartões e fica só no círculo de concluir — dita duas vezes, enchia o quadro de laranja e vermelho e a cor deixava de se ler. As bordas passam a ser todas iguais. As datas e os follow-ups deixam de ser etiquetas em maiúsculas dentro de uma caixa e passam a ícone e texto normal («📅 Ontem», «📅 6 out»): a vermelho só o que já passou, «Hoje» continua cheio a azul, e o resto fica a cinzento. As datas também perdem o zero à esquerda.",
+      },
+      {
+        kind: "melhoria",
+        title: "Tudo sobre a tarefa numa linha só",
+        body: "Nos quadros, a data, a referência, as ligações, as etiquetas e o responsável passam a viver numa só linha por baixo do título, a cinzento — lê-se como uma frase. As etiquetas deixam de ser caixas em maiúsculas por cima do título e passam a ponto de cor e nome; as iniciais do responsável fecham a linha, à direita. O canto de cima fica só para o menu «⋯», que aparece ao passar o rato e onde está agora «Ligar a outra tarefa». Nas listas e nos quadros, a primeira linha da descrição aparece por baixo do título, para dar contexto sem abrir a tarefa.",
+      },
+      {
+        kind: "melhoria",
+        title: "Nomes das colunas legíveis, colunas mais largas",
+        body: "Os nomes das secções deixam de estar em maiúsculas pequenas e espaçadas e passam a negrito normal, com o número ao lado a cinzento («Despachar 3»). As colunas dos quadros ficam mais largas, e os títulos compridos quebram em menos linhas.",
+      },
+    ],
+  },
+  {
     version: "1.42.1",
     date: "2026-10-01",
     entries: [

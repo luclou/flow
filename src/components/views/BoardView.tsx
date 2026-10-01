@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { priorityBorder } from "@/src/lib/task-visuals";
+import { CARD_BORDER } from "@/src/lib/task-visuals";
 import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2, BellRing, Check, Hourglass } from "lucide-react";
 import { Area, Goal, List, Section, Task, Contact, Label, TaskLink } from "@/src/types";
 import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels, subscribeToLinks, createLink, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
@@ -395,13 +395,13 @@ export const BoardView = ({ list }: { list: List }) => {
               if (!showUnsectioned) return null;
 
               return (
-                <div key="unsectioned" className="w-72 shrink-0 max-h-full flex flex-col gap-4">
+                <div key="unsectioned" className="w-80 shrink-0 max-h-full flex flex-col gap-4">
                   {/* A mesma altura do SectionHeader, notas incluídas, para
                       todas as colunas começarem na mesma linha. */}
                   <div className="mb-2">
                     <div className="flex h-6 items-center justify-between">
-                      <h3 className="ui-eyebrow">
-                        Sem Secção <span className="ml-1 font-normal opacity-50">({unsectionedPending.length})</span>
+                      <h3 className="ui-column-title">
+                        Sem secção <span className="ml-1.5 font-normal text-slate-400 dark:text-slate-500">{unsectionedPending.length}</span>
                       </h3>
                     </div>
                     {hasSectionNotes && <NotesBox />}
@@ -456,7 +456,7 @@ export const BoardView = ({ list }: { list: List }) => {
                             {...provided.draggableProps}
                             style={provided.draggableProps.style as React.CSSProperties}
                             className={cn(
-                              "w-72 shrink-0 max-h-full flex flex-col gap-4",
+                              "w-80 shrink-0 max-h-full flex flex-col gap-4",
                               snapshot.isDragging && "opacity-50"
                             )}
                           >
@@ -508,7 +508,7 @@ export const BoardView = ({ list }: { list: List }) => {
               )}
             </Droppable>
 
-            <div className="w-72 shrink-0 mt-8">
+            <div className="w-80 shrink-0 mt-8">
               {isAddingSection ? (
                 <form onSubmit={handleAddSection} className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 dark:bg-slate-900 dark:border-slate-800">
                   <input
@@ -646,9 +646,9 @@ const FollowUpPrompt = ({ task, onOpen }: { task: Task; onOpen: () => void }) =>
         <button
           type="button"
           onClick={(e) => e.stopPropagation()}
-          className="ui-chip flex shrink-0 items-center gap-1 border border-dashed border-amber-400 bg-amber-50 text-amber-800 outline-none hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-amber-500/50 dark:bg-amber-500/10 dark:text-amber-200"
+          className="ui-meta rounded-md border border-dashed px-1.5 font-medium border-amber-400 bg-amber-50 text-amber-800 outline-none hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-amber-500/50 dark:bg-amber-500/10 dark:text-amber-200"
         >
-          <BellRing size={10} aria-hidden /> sem follow-up · marcar
+          <BellRing size={12} aria-hidden /> sem follow-up · marcar
         </button>
       </DropdownMenuTrigger>
       {/* Os cliques num portal sobem pela árvore do React até ao cartão, que
@@ -761,11 +761,11 @@ const SectionHeader = ({
     // starts dragging the column instead of placing the caret.
     <div className="group mb-2 cursor-grab active:cursor-grabbing" {...dragHandleProps}>
       <div className="flex h-6 items-center justify-between">
-      <h3 className="ui-eyebrow flex min-w-0 items-center gap-1 truncate">
-        {!!section.waiting && <Hourglass size={11} className="shrink-0" aria-label="Coluna de espera" />}
-        <span className="truncate">{section.name}</span> <span className="ml-1 font-normal opacity-50">({count})</span>
+      <h3 className="ui-column-title flex min-w-0 items-center gap-1.5 truncate">
+        {!!section.waiting && <Hourglass size={13} className="shrink-0 text-slate-400 dark:text-slate-500" aria-label="Coluna de espera" />}
+        <span className="truncate">{section.name}</span> <span className="font-normal text-slate-400 dark:text-slate-500">{count}</span>
         {noFollowUp > 0 && (
-          <span className="ml-1 shrink-0 font-semibold text-amber-700 dark:text-amber-300">· {noFollowUp} sem follow-up</span>
+          <span className="shrink-0 text-xs font-medium text-amber-700 dark:text-amber-300">· {noFollowUp} sem follow-up</span>
         )}
       </h3>
       <DropdownMenu>
@@ -905,9 +905,36 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
   const asWaiting = waiting && task.status !== "done";
   const waitsOnStep = !asWaiting && task.status !== "done" && hasNextStep(subtasks);
   const chase = asWaiting && task.dueDate ? chaseLabel(task.dueDate) : null;
-  // O canto azul ocupa o sítio do responsável, da ligação e do menu; descem-nos.
-  // O canto voltou a ser só do responsável, da ligação e do menu.
-  const cornerTop = "top-1.5";
+  const description = (task.description ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+
+  // As etiquetas também passam à linha dos metadados: ponto de cor e nome, em
+  // vez de caixas em maiúsculas por cima do título. Duas no máximo, e "+n".
+  const cardLabels = (task.labels ?? []).map((id) => labels?.find((l) => l.id === id)).filter((l): l is Label => !!l);
+  const labelsChip = cardLabels.length > 0 && (
+    <span className="ui-meta min-w-0 shrink text-slate-500 dark:text-slate-400">
+      {cardLabels.slice(0, 2).map((l) => (
+        <span key={l.id} className="flex min-w-0 items-center gap-1">
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: l.color }} />
+          <span className="truncate">{l.name}</span>
+        </span>
+      ))}
+      {cardLabels.length > 2 && <span>+{cardLabels.length - 2}</span>}
+    </span>
+  );
+
+  // As ligações, na linha dos metadados. Só aparecem quando existem; ligar a
+  // primeira faz-se pelo menu "⋯". A ligar, clicar aqui fecha a ligação.
+  const linksChip = linkCount > 0 && (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); link.linking ? link.complete(task.id) : link.start(task.id); }}
+      title={`${linkCount} ${linkCount === 1 ? "ligação" : "ligações"} — clicar para ligar a outra`}
+      aria-label={`${linkCount} ${linkCount === 1 ? "ligação" : "ligações"}. Ligar a outra tarefa`}
+      className="ui-meta rounded text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+    >
+      <Link2 size={12} /> {linkCount}
+    </button>
+  );
 
   const renderCard = (
     innerRef?: (element: HTMLElement | null) => void,
@@ -926,7 +953,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             style={draggableProps?.style as React.CSSProperties}
             className={cn(
               "bg-white px-3.5 py-3 rounded-xl border shadow-sm group transition-all cursor-pointer relative dark:bg-slate-900",
-              priorityBorder(task.priority),
+              CARD_BORDER,
               isDragging && "shadow-xl rotate-2 scale-105 border-blue-200 dark:border-blue-700",
               // A ligar: o cartão de origem fica marcado, e os outros
               // anunciam-se como alvo. Sem isto não havia como saber de onde
@@ -942,40 +969,23 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
               onOpen(task.id);
             }}
           >
-            {/* The priority flag went: the completion circle already carries the
-                priority colour, so the flag repeated it. */}
-            {(task.labels?.length || 0) > 0 && (
-            <div className="flex gap-1.5 mb-2 flex-wrap items-center pr-6">
-               {task.labels?.slice(0, 3).map(labelId => {
-                 const label = labels?.find(l => l.id === labelId);
-                 if (!label) return null;
-                 return (
-                   <span key={label.id} className="ui-chip flex gap-1 items-center" style={{ backgroundColor: `${label.color}20`, color: label.color }}>
-                     <div className="w-1 h-1 rounded-full" style={{ backgroundColor: label.color }} />
-                     {label.name}
-                   </span>
-                 );
-               })}
-               {(task.labels?.length || 0) > 3 && (
-                  <span className="ui-chip bg-slate-100 text-slate-500 flex items-center gap-1 dark:bg-slate-800 dark:text-slate-400">
-                    +{(task.labels?.length || 0) - 3}
-                  </span>
-               )}
-            </div>
-            )}
-            {/* `pr-6` guarda o canto para o menu "⋯", que é absoluto: sem isso
-                um título comprido corria por baixo dele. O espaço é reservado
-                sempre, com ou sem o rato em cima, para nada saltar no hover. */}
-            <div className="flex items-start gap-3 pr-14">
+            <div className="flex items-start gap-3 pr-6">
                <div className="flex flex-col self-stretch">
                  <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} steps={stepsOf(task, subtasks)} className="mt-px" />
                  {waitsOnStep && <StepStem />}
                </div>
                {/* O nome só se edita no modal: o cartão inteiro é um alvo que o
                    abre, e um campo de edição no título tirava-lhe área de clique. */}
-               <div className={cn("flex-1 min-w-0 text-sm font-normal leading-normal break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
-                 <ExecutoBadge task={task} />
-                 {task.title}
+               <div className="flex-1 min-w-0">
+                 <div className={cn("text-sm font-normal leading-normal break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
+                   <ExecutoBadge task={task} />
+                   {task.title}
+                 </div>
+                 {/* Uma linha da descrição dá o contexto que um título curto não
+                     dá — e é o que deixa o título ser curto. */}
+                 {description && task.status !== "done" && (
+                   <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400" title={description}>{description}</p>
+                 )}
                </div>
             </div>
 
@@ -1006,78 +1016,54 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 {chase && (
                   <span
                     className={cn(
-                      "ui-chip flex shrink-0 items-center gap-1",
+                      "ui-meta",
                       chase.due
-                        ? "border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-                        : "border border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400",
+                        ? "font-medium text-amber-700 dark:text-amber-300"
+                        : "text-slate-500 dark:text-slate-400",
                     )}
                   >
-                    <BellRing size={10} aria-hidden /> {chase.text}
+                    <BellRing size={12} aria-hidden /> {chase.text}
                   </span>
                 )}
                 <TaskReference reference={task.reference} />
+                {linksChip}
               </div>
             )}
 
-            {/* A tira de baixo só existe quando tem o que mostrar. Antes era
-                incondicional e um cartão só com título gastava ali 40px em
-                branco, reservados para um menu que só aparece em hover — o
-                menu mudou-se para o canto, e o espaço deixou de ser preciso.
+            {/* Tudo o que é SOBRE a tarefa numa linha só, por baixo e alinhada
+                com o título, na mesma voz cinzenta — lê-se como uma frase. O
+                responsável fecha a linha, à direita. Antes, as iniciais e as
+                ligações viviam no canto de cima e disputavam-no com o menu.
 
                 Sem stopPropagation geral: um já viveu aqui e engolia os
-                cliques destinados a abrir a tarefa. Os dois filhos
-                interactivos travam a propagação por sua conta. */}
-            {!asWaiting && (task.dueDate || parseReference(task.reference)) && (
-              <div className="flex items-center gap-2 mt-2.5 ml-[30px] min-w-0">
+                cliques destinados a abrir a tarefa. Os filhos interactivos
+                travam a propagação por sua conta. */}
+            {!asWaiting && (task.dueDate || parseReference(task.reference) || linkCount > 0 || assignee || cardLabels.length > 0) && (
+              <div className="mt-2 ml-[30px] flex min-w-0 items-center gap-3">
                 {task.dueDate && (
-                  <div className={cn("ui-chip flex items-center gap-1 shrink-0", dueChipClass[dueState(task.dueDate, task.status)])}>
-                    <CalendarIcon size={10} /> {formatDue(task.dueDate)}
-                  </div>
+                  <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
+                    <CalendarIcon size={12} /> {formatDue(task.dueDate)}
+                  </span>
                 )}
                 <TaskReference reference={task.reference} />
+                {linksChip}
+                {labelsChip}
+                <AssigneeBadge person={assignee} className="ml-auto" />
               </div>
             )}
 
-            {/* O responsável divide o canto com o menu "⋯" em vez de somar-se
-                a ele: os dois nunca se vêem ao mesmo tempo, porque o menu só
-                existe no hover e é aí que a bolinha se apaga. O `pr-6` que o
-                título já reservava para o menu serve os dois. */}
-            <AssigneeBadge
-              person={asWaiting ? undefined : assignee}
-              className={cn("pointer-events-none absolute right-1.5 opacity-100 transition-opacity group-hover:opacity-0", cornerTop)}
-            />
-
-            {/* O símbolo das ligações, ao lado do slot do menu.
-                Permanente quando a tarefa TEM ligações — é assim que se sabe
-                quais são as ligadas sem passar o rato por todas —, e só no
-                hover quando não tem, para não encher o quadro de símbolos que
-                não dizem nada. */}
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); link.linking ? link.complete(task.id) : link.start(task.id); }}
-              title={linkCount > 0 ? `${linkCount} ${linkCount === 1 ? "ligação" : "ligações"} — clicar para ligar a outra` : "Ligar a outra tarefa"}
-              aria-label={linkCount > 0 ? `${linkCount} ligações. Ligar a outra tarefa` : "Ligar a outra tarefa"}
-              className={cn(
-                "absolute right-8 flex h-6 items-center gap-0.5 rounded-md px-1 transition-opacity",
-                cornerTop,
-                linkCount > 0
-                  ? "text-blue-600 opacity-100 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
-                  : "text-slate-400 opacity-0 hover:bg-slate-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:bg-slate-800",
-              )}
-            >
-              <Link2 size={12} />
-              {linkCount > 0 && <span className="font-mono text-2xs">{linkCount}</span>}
-            </button>
-
-            <div className={cn("absolute right-1.5", cornerTop)} onClick={e => e.stopPropagation()}>
+            <div className="absolute right-1.5 top-1.5" onClick={e => e.stopPropagation()}>
                <DropdownMenu>
                  <DropdownMenuTrigger asChild>
                    {/* `data-[state=open]` mantém-no visível com o menu aberto,
                        mesmo que o rato já tenha saído do cartão. */}
-                   <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 text-slate-400 dark:text-slate-500"><MoreHorizontal size={12}/></Button>
+                   <Button variant="ghost" size="icon" aria-label="Opções da tarefa" className="h-6 w-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100 text-slate-400 dark:text-slate-500"><MoreHorizontal size={12}/></Button>
                  </DropdownMenuTrigger>
-                 <DropdownMenuContent align="end" className="w-32">
+                 <DropdownMenuContent align="end" className="w-48">
                    <DropdownMenuItem onClick={() => onOpen(task.id)}>Editar</DropdownMenuItem>
+                   <DropdownMenuItem onClick={() => link.start(task.id)}>
+                     <Link2 size={14} className="mr-2 text-slate-400 dark:text-slate-500" /> Ligar a outra tarefa
+                   </DropdownMenuItem>
                    <DropdownMenuItem onClick={handleDelete} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10">Eliminar</DropdownMenuItem>
                  </DropdownMenuContent>
                </DropdownMenu>

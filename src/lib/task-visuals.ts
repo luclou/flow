@@ -24,3 +24,12 @@ export const priorityBorderClass: Record<number, string> = {
 
 export const priorityBorder = (priority?: number | null) =>
   priorityBorderClass[priority ?? 4] ?? priorityBorderClass[4];
+
+/**
+ * A borda de qualquer cartão de tarefa: neutra, sempre a mesma.
+ *
+ * A prioridade vivia aqui e no círculo, e dita duas vezes ocupava o quadro
+ * inteiro — um terço dos cartões de produção tinha borda laranja ou vermelha,
+ * e a cor deixava de se ler. Fica só no círculo, que é onde o olho já vai.
+ */
+export const CARD_BORDER = priorityBorderClass[4];

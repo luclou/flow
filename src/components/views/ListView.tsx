@@ -6,7 +6,7 @@ import { Compass, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Tras
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { priorityBorder } from "@/src/lib/task-visuals";
+import { CARD_BORDER } from "@/src/lib/task-visuals";
 import { classifyDue, countsForPlan, dayBucket, dayProgress, startOfDay, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
@@ -393,7 +393,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
       {group.name && (
         <div>
-          <h3 className="ui-eyebrow flex items-center gap-2">
+          <h3 className="ui-column-title flex items-center gap-2">
             {group.name}
             {group.id.startsWith("plan:") ? (
               <span className="flex items-center gap-1.5 font-normal">
@@ -935,6 +935,9 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
 
   // Enquanto houver um passo por dar, a tarefa recua e o passo é que aparece.
   const waitsOnStep = !isExpanded && task.status !== "done" && hasNextStep(subtasks);
+  // A primeira linha da descrição, por baixo do título: o contexto que um
+  // título curto não dá.
+  const descriptionLine = (task.description ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 
   return (
     <div 
@@ -944,7 +947,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
         "group bg-white dark:bg-slate-900 rounded-xl border shadow-sm transition-all relative overflow-hidden",
         // Priority tints the edge. It is dropped once the task is done, and
         // while it is expanded the blue editing state takes the edge back.
-        task.status !== "done" && !isExpanded && priorityBorder(task.priority),
+        task.status !== "done" && !isExpanded && CARD_BORDER,
         isDragging && "shadow-lg ring-2 ring-blue-200 dark:ring-blue-800/60 rotate-[0.4deg]",
         // No Hoje as concluídas ficam entre as outras e são a prova do dia, por
         // isso mantêm rebordo inteiro e fundo normal — o tracejado e o fundo
@@ -1010,6 +1013,9 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                 {task.title}
               </div>
             )}
+            {!isExpanded && task.status !== "done" && descriptionLine && (
+              <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400" title={descriptionLine}>{descriptionLine}</p>
+            )}
           </div>
         </div>
         {/* `wrap` pela mesma razão do título: o passo diz o que fazer, e cortado
@@ -1064,8 +1070,8 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
               </span>
             )}
             {task.dueDate && (
-               <span className={cn("ui-chip flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
-                 <CalendarIcon size={10} /> {formatDue(task.dueDate)}
+               <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
+                 <CalendarIcon size={12} /> {formatDue(task.dueDate)}
                </span>
             )}
           </div>

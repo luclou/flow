@@ -88,6 +88,21 @@
   @apply text-2xs font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md;
 }
 
+/* O que se diz SOBRE uma tarefa — data, follow-up — por baixo do título:
+   ícone e texto normal, sem caixa nem maiúsculas. Lê-se como uma frase e não
+   como um painel; a cor só entra quando significa alguma coisa (atrasada,
+   hoje, follow-up a fazer). */
+/* O nome de uma secção, no quadro e na lista. Em caixa normal e escuro: em
+   maiúsculas pequenas e espaçadas (ui-eyebrow) lia-se pior do que um título
+   comum, justamente no sítio que diz para que serve cada coluna. */
+@utility ui-column-title {
+  @apply text-sm font-semibold text-slate-800 dark:text-slate-100;
+}
+
+@utility ui-meta {
+  @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs leading-5;
+}
+
 /* A secondary affordance that stays out of the way until you go looking for it:
    hidden until the enclosing `.group` is hovered. Only pointer devices get the
    reveal — a touch screen never fires :hover, so hiding by default there would

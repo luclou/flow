@@ -13,7 +13,7 @@ import { useOpenTask } from "@/src/lib/use-open-task";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
-import { priorityBorder } from "@/src/lib/task-visuals";
+import { CARD_BORDER, priorityBorder } from "@/src/lib/task-visuals";
 import { SubtaskHint, groupByParent } from "@/src/components/SubtaskHint";
 import { AssigneeBadge } from "@/src/components/AssigneeBadge";
 import { ExecutoBadge } from "@/src/components/ExecutoBadge";
@@ -465,7 +465,7 @@ export const PlanDayView: React.FC = () => {
                                 className={cn(
                                   "group relative flex items-start rounded-xl border bg-white shadow-sm transition-shadow",
                                   "hover:shadow-md dark:bg-slate-900",
-                                  priorityBorder(task.priority),
+                                  CARD_BORDER,
                                   dragSnapshot.isDragging && "rotate-1 shadow-xl",
                                 )}
                               >
@@ -497,7 +497,7 @@ export const PlanDayView: React.FC = () => {
                                     {(task.dueDate || area) && (
                                       <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                                         {task.dueDate && (
-                                          <span className={cn("ui-chip flex items-center gap-1", dueChipClass[dueState(task.dueDate, task.status)])}>
+                                          <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
                                             <CalendarIcon size={9} /> {formatDue(task.dueDate)}
                                           </span>
                                         )}

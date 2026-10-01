@@ -903,7 +903,7 @@ const StepRow: React.FC<{
                 plano de hoje
               </span>
             ) : (
-              <span className={cn("ui-chip", dueChipClass[estado!])}>{formatDue(task.dueDate!)}</span>
+              <span className={cn("ui-meta", dueChipClass[estado!])}>{formatDue(task.dueDate!)}</span>
             )}
           </span>
         )}
