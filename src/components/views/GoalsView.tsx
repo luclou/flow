@@ -7,7 +7,7 @@ import { DragDropContext, Draggable, Droppable, DropResult } from "@hello-pangea
 import { Area, Contact, List, Goal, GoalHorizon, Task } from "@/src/types";
 import {
   createGoal, createTask, deleteGoal, deleteTask, subscribeToAreas, subscribeToContacts,
-  subscribeToLists, subscribeToGoals, subscribeToTasks, updateGoal, updateTask,
+  subscribeToLists, subscribeToGoals, subscribeToSubtasks, subscribeToTasks, updateGoal, updateTask,
 } from "@/src/lib/api";
 import {
   HORIZON_LABEL, HORIZONS, GoalSituation, SITUATION_LABEL, byClosedAt,
@@ -19,6 +19,8 @@ import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { DatePicker } from "@/src/components/ui/date-picker";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
 import { ExecutoBadge } from "@/src/components/ExecutoBadge";
+import { groupByParent } from "@/src/components/SubtaskHint";
+import { stepsOf } from "@/src/lib/task-steps";
 import { TaskModal } from "@/src/components/TaskModal";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
@@ -95,11 +97,16 @@ export const GoalsView: React.FC = () => {
    */
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const { getKey } = useEncryption();
+  // Só para o anel dos passos no círculo: conta-se o estado, o título não é
+  // lido — por isso não há nada a decifrar aqui.
+  const [subtasks, setSubtasks] = useState<Task[]>([]);
+  const subtasksByParent = useMemo(() => groupByParent(subtasks), [subtasks]);
 
   useEffect(() => {
     const unsubs = [
       subscribeToGoals(setGoals),
       subscribeToTasks(null, setRawTasks),
+      subscribeToSubtasks(null, setSubtasks),
       subscribeToLists(setLists),
       subscribeToAreas(setAreas),
       subscribeToContacts(setContacts),
@@ -193,6 +200,7 @@ export const GoalsView: React.FC = () => {
   });
 
   return (
+    <SubtasksContext.Provider value={subtasksByParent}>
     <div className="mx-auto w-full max-w-3xl px-4 py-8 md:px-10">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -290,6 +298,7 @@ export const GoalsView: React.FC = () => {
         </details>
       )}
     </div>
+    </SubtasksContext.Provider>
   );
 };
 
@@ -829,12 +838,17 @@ const DoneSteps: React.FC<{ feitos: Task[]; onOpenTask: (id: string) => void }> 
  * está marcado. E a etiqueta "plano de hoje" distingue o que foi escolhido
  * para hoje do que apenas calha vencer hoje.
  */
+/** As subtarefas por tarefa, para o `StepRow` desenhar o anel sem que cada
+ *  nível do meio as tenha de passar adiante. */
+const SubtasksContext = React.createContext<Map<string, Task[]>>(new Map());
+
 const StepRow: React.FC<{
   task: Task;
   primeiro: boolean;
   onOpen: (id: string) => void;
   dragHandleProps?: any;
 }> = ({ task, primeiro, onOpen, dragHandleProps }) => {
+  const subsByParent = React.useContext(SubtasksContext);
   const noPlanoDeHoje = dayBucket(task) === "plan";
   const estado = task.dueDate != null ? dueState(task.dueDate, task.status) : null;
 
@@ -857,6 +871,7 @@ const StepRow: React.FC<{
         status={task.status}
         priority={task.priority}
         onToggle={() => updateTask(task.id, { status: task.status === "done" ? "pending" : "done" }).catch(console.error)}
+        steps={stepsOf(task, subsByParent.get(task.id) ?? [])}
         className="mt-0.5 shrink-0"
       />
 

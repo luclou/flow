@@ -1,6 +1,7 @@
-import React from "react";
-import { ArrowRight } from "lucide-react";
-import { updateTask } from "@/src/lib/api";
+import React, { useRef, useState } from "react";
+import { ArrowRight, Check, Plus } from "lucide-react";
+import { createTask, updateTask } from "@/src/lib/api";
+import { encryptTaskFields } from "@/src/lib/task-crypto";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
 import { Task } from "@/src/types";
 import { nextPendingSubtask } from "@/src/components/SubtaskList";
@@ -33,7 +34,11 @@ export const SubtaskHint: React.FC<{
   multi?: boolean;
   /** A prioridade da tarefa-mãe: o círculo do passo herda-lhe a cor. */
   priority?: number;
-}> = ({ subtasks, className, wrap = false, quiet = false, multi = false, priority }) => {
+  /** Com todos os passos dados numa tarefa `multi` ainda aberta, em vez de
+   *  "Subtarefas concluídas" o cartão pergunta o que se segue. Só quem o
+   *  desenha sabe concluir a mãe e cifrar o título de um passo novo. */
+  whatNow?: WhatNowActions;
+}> = ({ subtasks, className, wrap = false, quiet = false, multi = false, priority, whatNow }) => {
   if (subtasks.length === 0) {
     if (!multi || quiet) return null;
     return (
@@ -73,6 +78,10 @@ export const SubtaskHint: React.FC<{
         </span>
       </div>
     );
+  }
+
+  if (!next && multi && whatNow) {
+    return <WhatNow done={done} total={subtasks.length} actions={whatNow} className={className} />;
   }
 
   if (!next) {
@@ -116,6 +125,124 @@ export const SubtaskHint: React.FC<{
       <span className="shrink-0 font-mono text-2xs leading-[18px] text-blue-600 dark:text-blue-400">
         {done}/{subtasks.length}
       </span>
+    </div>
+  );
+};
+
+/**
+ * Cria o passo seguinte de uma tarefa, a seguir aos que já tem. Mesmo espaço e
+ * mesma secção da mãe, como em SubtaskList — para mover ou apagar o espaço os
+ * levar com ela —, e com o título cifrado se houver chave.
+ */
+export const createNextStep = async (
+  parent: Task,
+  siblings: Task[],
+  title: string,
+  key: CryptoKey | undefined,
+): Promise<Task> => {
+  const last = siblings.reduce((m, s) => Math.max(m, s.order), -Infinity);
+  const payload = key ? await encryptTaskFields({ title }, key) : { title };
+  const created = (await createTask({
+    ...payload,
+    parentId: parent.id,
+    listId: parent.listId,
+    sectionId: parent.sectionId,
+    order: Number.isFinite(last) ? last + 1000 : Date.now(),
+  })) as Task;
+  return { ...created, title };
+};
+
+export interface WhatNowActions {
+  finish: () => void;
+  addStep: (title: string) => Promise<void>;
+}
+
+/**
+ * "E agora?" — a tarefa de passos com todos os passos dados.
+ *
+ * Substitui o "✓ Subtarefas concluídas", que se lia como "feito" numa tarefa
+ * que continuava aberta: o visto verde arquivava-a na cabeça, e ela ficava
+ * semanas no quadro sem próximo passo. É o único estado do cartão que pede uma
+ * decisão, por isso é âmbar e traz as duas respostas à mão — fechar, ou dizer
+ * qual é o passo seguinte — sem abrir a tarefa.
+ *
+ * Nada aqui deixa o clique chegar ao cartão, que o abria.
+ */
+const WhatNow: React.FC<{ done: number; total: number; actions: WhatNowActions; className?: string }> = ({
+  done,
+  total,
+  actions,
+  className,
+}) => {
+  const [adding, setAdding] = useState(false);
+  const [title, setTitle] = useState("");
+  const busy = useRef(false);
+
+  const save = async () => {
+    const value = title.trim();
+    if (!value || busy.current) { if (!value) setAdding(false); return; }
+    busy.current = true;
+    try {
+      await actions.addStep(value);
+      setTitle("");
+      setAdding(false);
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const button =
+    "flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-amber-400";
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className={cn(
+        "mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-2 dark:border-amber-500/30 dark:bg-amber-500/10",
+        className,
+      )}
+    >
+      <div className="flex items-baseline gap-2">
+        <span className="flex-1 text-xs font-semibold text-amber-900 dark:text-amber-200">E agora?</span>
+        <span className="shrink-0 text-2xs text-amber-800/80 dark:text-amber-200/70">
+          <span className="font-mono">{done}/{total}</span> {total === 1 ? "passo dado" : "passos dados"}
+        </span>
+      </div>
+
+      {adding ? (
+        <input
+          autoFocus
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") { e.preventDefault(); void save(); }
+            if (e.key === "Escape") { setTitle(""); setAdding(false); }
+          }}
+          aria-label="Próximo passo"
+          placeholder="Qual é o próximo passo?"
+          className="mt-1.5 w-full rounded-md border border-amber-300 bg-white px-2 py-1 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:border-amber-400 dark:border-amber-500/40 dark:bg-slate-900 dark:text-slate-50"
+        />
+      ) : (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className={cn(button, "border-amber-300 bg-white text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-500/20")}
+          >
+            <Plus aria-hidden size={12} /> Próximo passo
+          </button>
+          <button
+            type="button"
+            aria-label="Concluir tarefa"
+            onClick={actions.finish}
+            className={cn(button, "border-transparent text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-500/20")}
+          >
+            <Check aria-hidden size={12} /> Concluir
+          </button>
+        </div>
+      )}
     </div>
   );
 };

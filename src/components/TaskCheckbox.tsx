@@ -30,6 +30,8 @@ interface Tone {
   hover: string;
   /** O anel que se expande ao concluir. */
   burst: string;
+  /** A mesma cor como `currentColor`, para o anel em segmentos. */
+  stroke: string;
 }
 
 /** As mesmas quatro cores do seletor de prioridade e de `priorityBorder()`. */
@@ -40,6 +42,7 @@ const TONES: Record<number, Tone> = {
     tint: "bg-red-50 dark:bg-red-500/15",
     hover: "hover:bg-red-100 dark:hover:bg-red-500/30",
     burst: "bg-red-400/40",
+    stroke: "text-red-400",
   },
   2: {
     border: "border-orange-400",
@@ -47,6 +50,7 @@ const TONES: Record<number, Tone> = {
     tint: "bg-orange-50 dark:bg-orange-500/15",
     hover: "hover:bg-orange-100 dark:hover:bg-orange-500/30",
     burst: "bg-orange-400/40",
+    stroke: "text-orange-400",
   },
   3: {
     border: "border-blue-400",
@@ -54,6 +58,7 @@ const TONES: Record<number, Tone> = {
     tint: "bg-blue-50 dark:bg-blue-500/15",
     hover: "hover:bg-blue-100 dark:hover:bg-blue-500/30",
     burst: "bg-blue-400/40",
+    stroke: "text-blue-400",
   },
   4: {
     border: "border-slate-300 dark:border-slate-600",
@@ -61,10 +66,56 @@ const TONES: Record<number, Tone> = {
     tint: "bg-slate-100 dark:bg-slate-800",
     hover: "hover:bg-slate-200 dark:hover:bg-slate-700",
     burst: "bg-slate-400/40",
+    stroke: "text-slate-400 dark:text-slate-500",
   },
 };
 
 const CELEBRATION_MS = 560;
+
+/**
+ * O anel de uma tarefa feita de passos: um segmento por passo, cheios os que
+ * já foram dados, o resto a um terço da cor.
+ *
+ * Partido e não contínuo porque é a forma — e não a cor nem um canto — que diz
+ * "isto tem passos": um anel aos bocados distingue-se de um círculo inteiro
+ * mesmo com zero passos dados, onde um arco de progresso seria só um círculo
+ * mais claro. Sem passos ainda, fica pontilhado: é de passos, falta o primeiro.
+ * Acima de doze passos os segmentos ficavam pontos, e passa a arco contínuo.
+ */
+const R_RING = 8;
+const C_RING = 2 * Math.PI * R_RING;
+const MAX_SEGMENTS = 12;
+
+const StepRing: React.FC<{ steps: { done: number; total: number }; className?: string }> = ({ steps, className }) => {
+  const { total } = steps;
+  const done = Math.min(steps.done, total);
+  const common = { cx: 10, cy: 10, r: R_RING, fill: "none", stroke: "currentColor", strokeWidth: 2 } as const;
+
+  let track: React.SVGProps<SVGCircleElement>;
+  let fill: React.SVGProps<SVGCircleElement> | null = null;
+  if (total === 0) {
+    track = { strokeDasharray: "0.01 3.1", strokeLinecap: "round", strokeOpacity: 0.9 };
+  } else if (total > MAX_SEGMENTS) {
+    track = { strokeOpacity: 0.45 };
+    fill = { strokeDasharray: `${(C_RING * done) / total} ${C_RING}` };
+  } else {
+    // Mesmo com um passo há um corte: inteiro, lia-se como uma tarefa simples.
+    const gap = 2.4;
+    const seg = C_RING / total - gap;
+    track = { strokeDasharray: `${seg} ${gap}`, strokeDashoffset: -gap / 2, strokeOpacity: 0.45 };
+    if (done > 0) {
+      const pattern = Array.from({ length: done }, () => `${seg} ${gap}`).join(" ");
+      fill = { strokeDasharray: `${pattern} 0 ${C_RING}`, strokeDashoffset: -gap / 2 };
+    }
+  }
+
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className={cn("pointer-events-none absolute -inset-[2px] -rotate-90", className)}>
+      <circle {...common} {...track} />
+      {fill && <circle {...common} {...fill} />}
+    </svg>
+  );
+};
 
 export const TaskCheckbox: React.FC<{
   status?: string | null;
@@ -76,10 +127,14 @@ export const TaskCheckbox: React.FC<{
   /** Para quando há dois círculos no mesmo cartão e "Concluir tarefa" não
    *  chega para os distinguir. */
   label?: string;
+  /** Tarefa feita de passos: o anel parte-se num segmento por passo, e os
+   *  passos dados enchem-se. Ausente numa tarefa simples. */
+  steps?: { done: number; total: number };
   className?: string;
-}> = ({ status, priority, onToggle, muted = false, label = "Concluir tarefa", className }) => {
+}> = ({ status, priority, onToggle, muted = false, label = "Concluir tarefa", steps, className }) => {
   const done = status === "done";
   const tone = TONES[priority ?? 4] ?? TONES[4];
+  const segmented = !!steps && !done;
 
   const [celebrating, setCelebrating] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -120,13 +175,17 @@ export const TaskCheckbox: React.FC<{
         "outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1",
         done
           ? cn(tone.fill, "border-transparent")
-          : muted
-            ? "border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
-            : cn(tone.border, tone.tint, tone.hover),
+          : segmented
+            // O rebordo dá lugar ao anel desenhado; o tom de fundo fica.
+            ? cn("border-transparent", muted ? "hover:bg-slate-100 dark:hover:bg-slate-800" : cn(tone.tint, tone.hover))
+            : muted
+              ? "border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+              : cn(tone.border, tone.tint, tone.hover),
         celebrating && "animate-check-pop",
         className,
       )}
     >
+      {segmented && <StepRing steps={steps!} className={muted ? "text-slate-400 dark:text-slate-500" : tone.stroke} />}
       {celebrating && (
         <span
           aria-hidden="true"

@@ -8,6 +8,7 @@ import { countsForPlan, stepTakenOn, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
+import { stepsOf } from "@/src/lib/task-steps";
 import { TaskReference } from "@/src/components/TaskReference";
 import { AssigneeBadge } from "@/src/components/AssigneeBadge";
 import { ExecutoBadge } from "@/src/components/ExecutoBadge";
@@ -477,7 +478,7 @@ const DayTaskRow: React.FC<{
 
       {/* Sem subtarefa activa o círculo fica na linha do título, como sempre. */}
       {!onSubtask && (
-        <TaskCheckbox status={task.status} priority={task.priority} onToggle={() => onToggle(task)} className="mt-0.5" />
+        <TaskCheckbox status={task.status} priority={task.priority} onToggle={() => onToggle(task)} steps={stepsOf(task, subs)} className="mt-0.5" />
       )}
 
       <div className="min-w-0 flex-1">

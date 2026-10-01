@@ -2,23 +2,23 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { priorityBorder } from "@/src/lib/task-visuals";
-import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2 } from "lucide-react";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2, BellRing, Check, Hourglass } from "lucide-react";
 import { Area, Goal, List, Section, Task, Contact, Label, TaskLink } from "@/src/types";
 import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels, subscribeToLinks, createLink, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
 import { Button } from "../ui/button";
 import { cn, parseReference } from "@/src/lib/utils";
-import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
+import { chaseLabel, dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { TaskCheckbox } from "../TaskCheckbox";
-import { MultiCorner } from "../MultiCorner";
+import { stepsOf } from "@/src/lib/task-steps";
 import { ExecutoBadge } from "../ExecutoBadge";
 import { ActiveFilters, FilterButton } from "../TaskFilters";
 import { EMPTY_FILTERS, TaskFilters, applyFilters, matchesFilters } from "@/src/lib/task-filters";
 import { useTaskSpotlight } from "@/src/lib/use-task-spotlight";
-import { SubtaskHint, StepStem, groupByParent, hasNextStep } from "../SubtaskHint";
+import { SubtaskHint, StepStem, createNextStep, groupByParent, hasNextStep } from "../SubtaskHint";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { areLinked, indexLinks } from "@/src/lib/links";
@@ -247,7 +247,7 @@ export const BoardView = ({ list }: { list: List }) => {
   };
 
   // Group tasks by section with filters and sort
-  const handleSaveSection = (id: string, patch: { name?: string; description?: string }) => {
+  const handleSaveSection = (id: string, patch: SectionPatch) => {
     setSections(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s)));
     updateSection(id, patch).catch(console.error);
   };
@@ -486,7 +486,7 @@ export const BoardView = ({ list }: { list: List }) => {
                                   )}
                                 >
                                   {colPending.map((task, index) => (
-                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} onOpen={setOpenTaskId} link={linkApi} />
+                                    <KanbanCard key={task.id} task={task} index={index} contacts={contacts} isDragDisabled={sortBy !== "order"} labels={labels} subtasks={subtasksByParent.get(task.id) ?? []} onOpen={setOpenTaskId} link={linkApi} waiting={!!col.waiting} />
                                   ))}
                                   {provided.placeholder}
                                 </div>
@@ -616,6 +616,8 @@ export const BoardView = ({ list }: { list: List }) => {
  * coluna deixava de estar à mesma altura. O texto inteiro fica no `title` e em
  * "Nome e notas".
  */
+type SectionPatch = { name?: string; description?: string; waiting?: boolean };
+
 const NotesBox = ({ text }: { text?: string | null }) => (
   <div className="mt-0.5 h-[2lh] text-xs leading-snug">
     {text && (
@@ -639,7 +641,7 @@ const SectionHeader = ({
   dragHandleProps: any;
   /** Alguma secção do quadro tem notas: esta guarda o mesmo espaço. */
   reserveNotes: boolean;
-  onSave: (patch: { name?: string; description?: string }) => void;
+  onSave: (patch: SectionPatch) => void;
   onRequestDelete: () => void;
 }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -706,8 +708,9 @@ const SectionHeader = ({
     // starts dragging the column instead of placing the caret.
     <div className="group mb-2 cursor-grab active:cursor-grabbing" {...dragHandleProps}>
       <div className="flex h-6 items-center justify-between">
-      <h3 className="ui-eyebrow truncate">
-        {section.name} <span className="ml-1 font-normal opacity-50">({count})</span>
+      <h3 className="ui-eyebrow flex min-w-0 items-center gap-1 truncate">
+        {!!section.waiting && <Hourglass size={11} className="shrink-0" aria-label="Coluna de espera" />}
+        <span className="truncate">{section.name}</span> <span className="ml-1 font-normal opacity-50">({count})</span>
       </h3>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -720,9 +723,14 @@ const SectionHeader = ({
             <MoreHorizontal size={14} />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuItem onClick={() => setIsEditing(true)}>
             <Pencil size={14} className="mr-2 text-slate-400 dark:text-slate-500" /> Nome e notas
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onSave({ waiting: !section.waiting })}>
+            <Hourglass size={14} className="mr-2 text-slate-400 dark:text-slate-500" />
+            <span className="flex-1">Coluna de espera</span>
+            {!!section.waiting && <Check size={14} className="text-blue-500" aria-label="ligada" />}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -820,7 +828,7 @@ const BoardDoneDrawer = ({
   );
 };
 
-const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true, onOpen, link }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean, onOpen: (taskId: string) => void, link: LinkApi }) => {
+const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true, onOpen, link, waiting = false }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean, onOpen: (taskId: string) => void, link: LinkApi, waiting?: boolean }) => {
   const assignee = contacts?.find(c => c.id === task.assigneeId);
   const linkCount = link.countOf(task.id);
   const isSource = link.isSource(task.id);
@@ -833,10 +841,17 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
     await deleteTask(task.id);
   };
 
+  const { getKey } = useEncryption();
   const isMulti = task.kind === "multi";
-  const waitsOnStep = task.status !== "done" && hasNextStep(subtasks);
+  // Numa coluna de espera a tarefa está com outra pessoa: o cartão encolhe e
+  // diz de quem se espera e quando fazer follow-up. A árvore de passos e o "E agora?"
+  // saem — com os passos todos dados, estar à espera JÁ é a resposta.
+  const asWaiting = waiting && task.status !== "done";
+  const waitsOnStep = !asWaiting && task.status !== "done" && hasNextStep(subtasks);
+  const chase = asWaiting && task.dueDate ? chaseLabel(task.dueDate) : null;
   // O canto azul ocupa o sítio do responsável, da ligação e do menu; descem-nos.
-  const cornerTop = isMulti ? "top-[22px]" : "top-1.5";
+  // O canto voltou a ser só do responsável, da ligação e do menu.
+  const cornerTop = "top-1.5";
 
   const renderCard = (
     innerRef?: (element: HTMLElement | null) => void,
@@ -871,7 +886,6 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
               onOpen(task.id);
             }}
           >
-            {isMulti && <MultiCorner dimmed={task.status === "done"} />}
             {/* The priority flag went: the completion circle already carries the
                 priority colour, so the flag repeated it. */}
             {(task.labels?.length || 0) > 0 && (
@@ -898,7 +912,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 sempre, com ou sem o rato em cima, para nada saltar no hover. */}
             <div className="flex items-start gap-3 pr-14">
                <div className="flex flex-col self-stretch">
-                 <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} className="mt-px" />
+                 <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} steps={stepsOf(task, subtasks)} className="mt-px" />
                  {waitsOnStep && <StepStem />}
                </div>
                {/* O nome só se edita no modal: o cartão inteiro é um alvo que o
@@ -910,7 +924,43 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             </div>
 
             {/* Alinhado com o título, a seguir ao círculo de concluir. */}
-            <SubtaskHint subtasks={subtasks} multi={task.kind === "multi"} priority={task.priority} wrap className="ml-[30px]" />
+            {asWaiting ? (
+              hasNextStep(subtasks) && <SubtaskHint subtasks={subtasks} quiet wrap className="ml-[30px] mt-1.5" />
+            ) : (
+              <SubtaskHint
+                subtasks={subtasks}
+                multi={isMulti}
+                priority={task.priority}
+                wrap
+                className="ml-[30px]"
+                whatNow={task.status === "done" ? undefined : {
+                  finish: toggleStatus,
+                  addStep: async (title) => { await createNextStep(task, subtasks, title, getKey(task.listId)); },
+                }}
+              />
+            )}
+
+            {asWaiting && (
+              <div className="mt-2 ml-[30px] flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                <span className="min-w-0">
+                  à espera de{" "}
+                  <span className="font-medium text-slate-800 dark:text-slate-100">{assignee?.name ?? "alguém"}</span>
+                </span>
+                {chase && (
+                  <span
+                    className={cn(
+                      "ui-chip flex shrink-0 items-center gap-1",
+                      chase.due
+                        ? "border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+                        : "border border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400",
+                    )}
+                  >
+                    <BellRing size={10} aria-hidden /> {chase.text}
+                  </span>
+                )}
+                <TaskReference reference={task.reference} />
+              </div>
+            )}
 
             {/* A tira de baixo só existe quando tem o que mostrar. Antes era
                 incondicional e um cartão só com título gastava ali 40px em
@@ -920,7 +970,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 Sem stopPropagation geral: um já viveu aqui e engolia os
                 cliques destinados a abrir a tarefa. Os dois filhos
                 interactivos travam a propagação por sua conta. */}
-            {(task.dueDate || parseReference(task.reference)) && (
+            {!asWaiting && (task.dueDate || parseReference(task.reference)) && (
               <div className="flex items-center gap-2 mt-2.5 ml-[30px] min-w-0">
                 {task.dueDate && (
                   <div className={cn("ui-chip flex items-center gap-1 shrink-0", dueChipClass[dueState(task.dueDate, task.status)])}>
@@ -936,7 +986,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 existe no hover e é aí que a bolinha se apaga. O `pr-6` que o
                 título já reservava para o menu serve os dois. */}
             <AssigneeBadge
-              person={assignee}
+              person={asWaiting ? undefined : assignee}
               className={cn("pointer-events-none absolute right-1.5 opacity-100 transition-opacity group-hover:opacity-0", cornerTop)}
             />
 

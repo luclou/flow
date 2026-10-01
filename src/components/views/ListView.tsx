@@ -24,8 +24,8 @@ import { TaskReference } from "../TaskReference";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { DayStepToast, DayStepCelebration } from "../DayStepToast";
 import { TaskCheckbox } from "../TaskCheckbox";
-import { SubtaskHint, StepStem, groupByParent, hasNextStep } from "../SubtaskHint";
-import { MultiCorner } from "../MultiCorner";
+import { SubtaskHint, StepStem, createNextStep, groupByParent, hasNextStep } from "../SubtaskHint";
+import { stepsOf } from "@/src/lib/task-steps";
 import { ExecutoBadge } from "../ExecutoBadge";
 import { ActiveFilters, FilterButton } from "../TaskFilters";
 import { EMPTY_FILTERS, TaskFilters, applyFilters, matchesFilters } from "@/src/lib/task-filters";
@@ -959,7 +959,6 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
         if (!isExpanded) setIsExpanded(true);
       }}
     >
-      {task.kind === "multi" && <MultiCorner dimmed={task.status === "done"} />}
       {/* Num ecrã estreito a tira de metadados passa para BAIXO do título, em
           vez de disputar a mesma linha com ele.
 
@@ -978,7 +977,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
           {/* A coluna do círculo estica até à altura do título: é nela que a
               haste desce para o passo, seja qual for o número de linhas. */}
           <div className="flex flex-col self-stretch">
-            <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} className="mt-[2px]" />
+            <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} steps={stepsOf(task, subtasks)} className="mt-[2px]" />
             {waitsOnStep && <StepStem />}
           </div>
 
@@ -1016,7 +1015,22 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
         {/* `wrap` pela mesma razão do título: o passo diz o que fazer, e cortado
             a meio não diz nada. `ml-[30px]` alinha-o com o título, e o cotovelo
             liga-o ao círculo da tarefa. */}
-        {!isExpanded && <SubtaskHint subtasks={subtasks} multi={task.kind === "multi"} priority={task.priority} wrap className="ml-[30px] max-w-xl" />}
+        {!isExpanded && (
+          <SubtaskHint
+            subtasks={subtasks}
+            multi={task.kind === "multi"}
+            priority={task.priority}
+            wrap
+            className="ml-[30px] max-w-xl"
+            whatNow={task.status === "done" || sections.find(s => s.id === task.sectionId)?.waiting ? undefined : {
+              finish: toggleStatus,
+              addStep: async (title) => {
+                const created = await createNextStep(task, subtasks, title, getKey(task.listId));
+                onSubtasksChange([...subtasks, created]);
+              },
+            }}
+          />
+        )}
         </div>
         
         {!isExpanded && hasMeta && (

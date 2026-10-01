@@ -134,6 +134,18 @@ async function setupDatabase() {
     await db.exec(`ALTER TABLE sections ADD COLUMN description TEXT`);
     console.log("migração: coluna sections.description adicionada");
   }
+  // Coluna de espera: o trabalho que está com outra pessoa. Os cartões dela
+  // dizem de quem se espera e quando fazer follow-up, em vez de alarmar a vermelho.
+  // As secções que já se chamavam assim são marcadas UMA vez, ao criar a
+  // coluna — depois disso a marca é do utilizador, e desligá-la fica desligado.
+  if (!sectionColumns.some((c: any) => c.name === "waiting")) {
+    await db.exec(`ALTER TABLE sections ADD COLUMN waiting INTEGER`);
+    const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    const all = await db.all(`SELECT id, name FROM sections`);
+    const named = all.filter((s: any) => /^(a |em )?espera$/.test(fold(s.name ?? "")));
+    for (const s of named) await db.run(`UPDATE sections SET waiting = 1 WHERE id = ?`, [s.id]);
+    console.log(`migração: coluna sections.waiting adicionada (${named.length} marcadas)`);
+  }
 
   // Modo Planeamento vs Execução. `planned` guarda se a tarefa entrou no dia
   // de propósito ou reactivamente; `plannedFor` o DIA a que foi atribuída, que
@@ -682,12 +694,13 @@ async function startServer() {
   }));
 
   app.put("/api/sections/:id", authMiddleware, ah(async (req, res) => {
-    const { name, order, description } = req.body;
+    const { name, order, description, waiting } = req.body;
     // COALESCE keeps a field that was not sent. An empty string is a real value
     // here — it is how the description gets cleared.
+    const waitingValue = typeof waiting === "boolean" ? (waiting ? 1 : 0) : null;
     await db.run(
-      "UPDATE sections SET name = COALESCE(?, name), \"order\" = COALESCE(?, \"order\"), description = COALESCE(?, description) WHERE id = ? AND ownerId = ?",
-      [name, order, description, req.params.id, req.user.uid]
+      "UPDATE sections SET name = COALESCE(?, name), \"order\" = COALESCE(?, \"order\"), description = COALESCE(?, description), waiting = COALESCE(?, waiting) WHERE id = ? AND ownerId = ?",
+      [name, order, description, waitingValue, req.params.id, req.user.uid]
     );
     res.json({ success: true });
   }));

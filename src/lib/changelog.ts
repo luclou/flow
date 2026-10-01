@@ -42,6 +42,27 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.42.0",
+    date: "2026-10-01",
+    entries: [
+      {
+        kind: "novo",
+        title: "«E agora?» quando os passos acabam",
+        body: "Uma tarefa com subtarefas que tinha todos os passos dados mostrava «✓ Subtarefas concluídas» — e o visto verde lia-se como «feito», numa tarefa que continuava aberta e ficava semanas no quadro sem ninguém dar por ela. Agora o cartão pergunta «E agora?», a âmbar, com as duas respostas à mão: «Próximo passo» (escreves o passo ali mesmo, sem abrir a tarefa) ou «Concluir». As tarefas simples não perguntam nada.",
+      },
+      {
+        kind: "melhoria",
+        title: "O círculo diz se a tarefa tem passos",
+        body: "A pontinha azul no canto das tarefas com subtarefas sai. Em troca, o próprio círculo de concluir mostra o tipo: numa tarefa simples é inteiro, como sempre; numa tarefa com subtarefas parte-se num pedaço por passo, e os passos dados enchem-se — 2 de 3 são dois pedaços cheios e um claro. Sem passos ainda, fica pontilhado. É o mesmo em todo o lado: listas, quadros, Hoje e Objetivos. O canto dos cartões fica outra vez só para o responsável, as ligações e o menu.",
+      },
+      {
+        kind: "novo",
+        title: "Colunas de espera",
+        body: "No menu «…» de uma coluna do quadro há agora «Coluna de espera», para o trabalho que está com outra pessoa. Os cartões dessa coluna encolhem e dizem o que interessa: «à espera de» quem (o responsável da tarefa) e quando fazer follow-up — «follow-up há 12 dias», a âmbar, em vez da data a vermelho, porque uma data passada aqui não é uma falha tua, é a altura de mexer. A coluna ganha uma ampulheta no título. As colunas que já se chamavam «À espera» ou «Em espera» ficaram marcadas sozinhas.",
+      },
+    ],
+  },
+  {
     version: "1.41.0",
     date: "2026-10-01",
     entries: [

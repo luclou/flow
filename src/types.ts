@@ -42,6 +42,9 @@ export interface Section {
   /** Free text under the section's name: what the column is for, a limit, a
    *  convention. Shown in both views, edited from the board's section menu. */
   description?: string | null;
+  /** Coluna de espera: o que lá está aguarda outra pessoa. Vem do SQLite como
+   *  0/1 (ou nulo, antes de alguém mexer) — ler sempre por verdade. */
+  waiting?: boolean | number | null;
   listId: string;
   ownerId: string;
   order: number;
