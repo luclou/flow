@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.42.1",
+    date: "2026-10-01",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Tarefas à espera sem follow-up avisam",
+        body: "Numa coluna de espera, uma tarefa sem data de follow-up era a mais fácil de esquecer: nada a trazia de volta. Agora mostra um aviso âmbar, «sem follow-up · marcar», que é também a solução — um clique e escolhes amanhã, daqui a 3 dias ou daqui a uma semana, sem abrir a tarefa (ou «Outra data…», que a abre). Nesse dia a tarefa aparece no Hoje. O título da coluna diz quantas estão nesse caso — «· 4 sem follow-up».",
+      },
+    ],
+  },
+  {
     version: "1.42.0",
     date: "2026-10-01",
     entries: [

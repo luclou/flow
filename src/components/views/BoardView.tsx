@@ -8,6 +8,7 @@ import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeTo
 import { Button } from "../ui/button";
 import { cn, parseReference } from "@/src/lib/utils";
 import { chaseLabel, dueState, formatDue, dueChipClass } from "@/src/lib/dates";
+import { classifyDue } from "@/src/lib/planning";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
@@ -466,6 +467,7 @@ export const BoardView = ({ list }: { list: List }) => {
                               onSave={(patch) => handleSaveSection(col.id, patch)}
                               onRequestDelete={() => setSectionToDelete(col)}
                               reserveNotes={hasSectionNotes}
+                              noFollowUp={col.waiting ? colPending.filter(t => !t.dueDate).length : 0}
                             />
 
                             <Droppable droppableId={col.id} type="task">
@@ -616,7 +618,54 @@ export const BoardView = ({ list }: { list: List }) => {
  * coluna deixava de estar à mesma altura. O texto inteiro fica no `title` e em
  * "Nome e notas".
  */
-type SectionPatch = { name?: string; description?: string; waiting?: boolean };
+/**
+ * Uma tarefa à espera sem data de follow-up.
+ *
+ * É o caso mais fácil de perder: sem data, nada a traz de volta — não aparece
+ * no Hoje, não fica âmbar, fica só ali, e "à espera" passa a "esquecida" sem
+ * ninguém dar por isso. Por isso avisa, e o aviso é também a solução: um
+ * clique e três datas à mão, sem abrir a tarefa. A data entra como qualquer
+ * outra fora do planeamento, e nesse dia a tarefa aparece no Hoje.
+ */
+const FOLLOW_UPS: { label: string; days: number }[] = [
+  { label: "Amanhã", days: 1 },
+  { label: "Daqui a 3 dias", days: 3 },
+  { label: "Daqui a uma semana", days: 7 },
+];
+
+const FollowUpPrompt = ({ task, onOpen }: { task: Task; onOpen: () => void }) => {
+  const set = (days: number) => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    updateTask(task.id, classifyDue(d.getTime(), "execution")).catch(console.error);
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          onClick={(e) => e.stopPropagation()}
+          className="ui-chip flex shrink-0 items-center gap-1 border border-dashed border-amber-400 bg-amber-50 text-amber-800 outline-none hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-400 dark:border-amber-500/50 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <BellRing size={10} aria-hidden /> sem follow-up · marcar
+        </button>
+      </DropdownMenuTrigger>
+      {/* Os cliques num portal sobem pela árvore do React até ao cartão, que
+          os tomava por "abrir a tarefa". */}
+      <DropdownMenuContent align="start" className="w-48" onClick={(e) => e.stopPropagation()}>
+        <DropdownMenuLabel className="text-xs">Fazer follow-up…</DropdownMenuLabel>
+        {FOLLOW_UPS.map((f) => (
+          <DropdownMenuItem key={f.days} onClick={() => set(f.days)}>{f.label}</DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={onOpen}>Outra data…</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+type SectionPatch ={ name?: string; description?: string; waiting?: boolean };
 
 const NotesBox = ({ text }: { text?: string | null }) => (
   <div className="mt-0.5 h-[2lh] text-xs leading-snug">
@@ -635,12 +684,16 @@ const SectionHeader = ({
   onSave,
   onRequestDelete,
   reserveNotes,
+  noFollowUp,
 }: {
   section: Section;
   count: number;
   dragHandleProps: any;
   /** Alguma secção do quadro tem notas: esta guarda o mesmo espaço. */
   reserveNotes: boolean;
+  /** Numa coluna de espera, quantas não têm data de follow-up — o que ninguém
+   *  vai trazer de volta se não se marcar. */
+  noFollowUp: number;
   onSave: (patch: SectionPatch) => void;
   onRequestDelete: () => void;
 }) => {
@@ -711,6 +764,9 @@ const SectionHeader = ({
       <h3 className="ui-eyebrow flex min-w-0 items-center gap-1 truncate">
         {!!section.waiting && <Hourglass size={11} className="shrink-0" aria-label="Coluna de espera" />}
         <span className="truncate">{section.name}</span> <span className="ml-1 font-normal opacity-50">({count})</span>
+        {noFollowUp > 0 && (
+          <span className="ml-1 shrink-0 font-semibold text-amber-700 dark:text-amber-300">· {noFollowUp} sem follow-up</span>
+        )}
       </h3>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -946,6 +1002,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                   à espera de{" "}
                   <span className="font-medium text-slate-800 dark:text-slate-100">{assignee?.name ?? "alguém"}</span>
                 </span>
+                {!task.dueDate && <FollowUpPrompt task={task} onOpen={() => onOpen(task.id)} />}
                 {chase && (
                   <span
                     className={cn(
