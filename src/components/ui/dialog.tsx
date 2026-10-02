@@ -54,10 +54,13 @@ const DialogContent = React.forwardRef<
       )}
       onPointerDownOutside={(e) => {
         if (overlayAtPointerDown || hasOpenOverlay()) e.preventDefault()
+        // O aviso de "Desfazer" vive fora do diálogo mas é para usar com ele aberto.
+        if ((e.target as HTMLElement | null)?.closest?.("[data-undo-toast]")) e.preventDefault()
         onPointerDownOutside?.(e)
       }}
       onInteractOutside={(e) => {
         if (overlayAtPointerDown || hasOpenOverlay()) e.preventDefault()
+        if ((e.target as HTMLElement | null)?.closest?.("[data-undo-toast]")) e.preventDefault()
         onInteractOutside?.(e)
       }}
       {...props}

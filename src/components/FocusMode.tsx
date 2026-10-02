@@ -370,6 +370,7 @@ const FocusMode: React.FC<{ task: Task; onClose: () => void }> = ({ task: initia
               return key ? encryptTaskFields(p, key) : p;
             }}
             onPatch={patch}
+            onMoved={onClose}
             className="md:flex-col md:gap-6"
             mainClassName="px-6 pt-6"
             sideClassName="px-6 pb-8 md:w-full md:border-l-0 md:pl-6"

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { MoveIntoField } from "@/src/components/MoveIntoField";
 import { CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, Target, Plus } from "lucide-react";
 import { Task, TaskKind, Contact, List, Section, Label, Area, Goal, RESPONSIBILITY_RINGS } from "@/src/types";
 import {
@@ -47,6 +48,8 @@ interface TaskDetailsProps {
   mainHeader?: React.ReactNode;
   /** No fim do painel das propriedades: o "Eliminar", no modal. */
   sideFooter?: React.ReactNode;
+  /** A tarefa entrou noutra e deixou de estar onde estava: quem a mostra fecha. */
+  onMoved?: () => void;
 }
 
 /**
@@ -163,7 +166,7 @@ const KindToggle: React.FC<{
   );
 };
 
-export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch, className, mainClassName, sideClassName, mainHeader, sideFooter }) => {
+export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch, className, mainClassName, sideClassName, mainHeader, sideFooter, onMoved }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
   const currentGoal = goals?.find((g) => g.id === task.goalId);
   const isMulti = task.kind === "multi";
@@ -411,6 +414,24 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+
+        {!task.parentId && (
+          <MoveIntoField
+            task={task}
+            lists={lists ?? []}
+            subtaskCount={subtasks?.length ?? 0}
+            onMoved={onMoved}
+            renderRow={({ children, disabled }) => (
+              <PropRow
+                label="Dentro de"
+                title={disabled ? "Uma tarefa com subtarefas não pode ficar dentro de outra" : "Mover para dentro de outra tarefa"}
+                className={disabled ? "cursor-default hover:bg-transparent" : undefined}
+              >
+                {children}
+              </PropRow>
+            )}
+          />
+        )}
 
         <PersonField
           label="Responsável"

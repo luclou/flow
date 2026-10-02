@@ -1103,6 +1103,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                   return key ? encryptTaskFields(p, key) : p;
                 }}
                 onPatch={patch}
+                onMoved={() => { setIsExpanded(false); removeLocal(task.id); }}
               />
               
               <div className="sticky bottom-0 -mx-4 md:-mx-11 mt-4 flex items-center justify-between border-t border-slate-100 bg-white/95 px-4 pt-4 pb-1 backdrop-blur-sm md:px-11 dark:border-slate-800 dark:bg-slate-900/95">

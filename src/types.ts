@@ -137,6 +137,9 @@ export interface Task {
   /** Atómica ou feita de passos — ver `TaskKind`. Ausente só em respostas de um
    *  servidor anterior a esta coluna; lê-se como `mono`. */
   kind?: TaskKind;
+  /** Era uma tarefa independente e foi posta dentro de outra: pode voltar a
+   *  sê-lo (vai para a Entrada). Vem do SQLite como 1 ou nulo. */
+  movedIn?: boolean | number | null;
   /**
    * Plano vs extra — ver src/lib/planning.ts. Definidos no momento em que a
    * tarefa recebe uma data e nunca recalculados. `planned` é true só para o que

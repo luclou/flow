@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
-import { GripVertical, Plus, Trash2 } from "lucide-react";
+import { GripVertical, Plus, Trash2, CornerUpLeft } from "lucide-react";
 import { Task } from "@/src/types";
 import { createTask, deleteTask, updateTask, updateTasksBatch } from "@/src/lib/api";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { cn } from "@/src/lib/utils";
+import { useEncryption } from "@/src/lib/encryption-provider";
+import { detachToInbox } from "@/src/lib/move-into";
+import { showUndo } from "@/src/components/UndoToast";
 
 /**
  * The subtasks of one task, inside its detail panel.
@@ -122,6 +125,18 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
     deleteTask(sub.id).catch(console.error);
   };
 
+  const { getKey } = useEncryption();
+  const detach = async (sub: Task) => {
+    applyLocal(ordered.filter((s) => s.id !== sub.id));
+    try {
+      const undo = await detachToInbox(sub, parent, getKey);
+      showUndo({ message: `«${sub.title}» voltou a ser independente, na Entrada`, undo });
+    } catch (err) {
+      console.error("Falhou tornar independente", err);
+      applyLocal(ordered);
+    }
+  };
+
   const onDragEnd = (result: DropResult) => {
     const { source, destination } = result;
     if (!destination || destination.index === source.index) return;
@@ -230,6 +245,22 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
                             )}
                           >
                             {sub.title}
+                          </button>
+                        )}
+
+                        {/* Só nos passos que eram tarefas e foram postos aqui
+                            dentro: sempre à vista, porque também avisa que
+                            aquele passo traz propriedades suas (data,
+                            responsável…) que aqui não se veem. */}
+                        {!!sub.movedIn && (
+                          <button
+                            type="button"
+                            onClick={() => void detach(sub)}
+                            title="Voltar a ser uma tarefa independente (vai para a Entrada)"
+                            aria-label={`Tornar «${sub.title}» independente`}
+                            className="mt-0.5 shrink-0 rounded text-slate-400 transition-colors hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400"
+                          >
+                            <CornerUpLeft size={13} />
                           </button>
                         )}
 

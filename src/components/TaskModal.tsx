@@ -210,6 +210,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
               return key ? encryptTaskFields(p, key) : p;
             }}
             onPatch={patch}
+            onMoved={onClose}
             className="md:gap-0"
             mainClassName="px-6 pb-6 pt-5 md:max-h-[78dvh] md:overflow-y-auto"
             sideClassName="bg-slate-50 px-4 py-3 md:w-72 md:max-h-[78dvh] md:overflow-y-auto md:border-l md:border-slate-100 md:pl-4 dark:bg-slate-950/40 dark:md:border-slate-800"

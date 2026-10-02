@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Inbox, Sun, Search, Plus, Clock, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes, Timer, Target } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
 import { FocusHost } from "../FocusMode";
+import { UndoToastHost } from "../UndoToast";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
 import { useAuth } from "@/src/lib/auth-provider";
@@ -666,6 +667,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       <SearchPalette open={isSearchOpen} onOpenChange={setIsSearchOpen} />
       <FocusHost />
+      <UndoToastHost />
       <QuickAddTask />
       {/* Vive aqui, e não numa vista, porque a pergunta tem de aparecer venha
           o fecho do passo de onde vier. */}

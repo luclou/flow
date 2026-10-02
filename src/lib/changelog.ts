@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.44.0",
+    date: "2026-10-02",
+    entries: [
+      {
+        kind: "novo",
+        title: "Mover uma tarefa para dentro de outra",
+        body: "Para as tarefas que nascem soltas mas que são, afinal, um passo de algo que já existe: no detalhe, a linha «Dentro de» abre uma pesquisa pelo título, em todos os espaços. Escolhida a tarefa-mãe, esta passa a ser um passo dela — muda para o espaço e a secção da mãe, e a mãe passa a «com subtarefas» se ainda não era. Um aviso no fundo do ecrã diz para onde foi, com «Desfazer», que repõe tudo como estava. Uma tarefa que já tem subtarefas não pode entrar noutra, porque só há um nível de passos. Nos espaços cifrados, o título e a descrição são reescritos para a chave do espaço de destino, e os espaços trancados não aparecem na pesquisa.",
+      },
+      {
+        kind: "novo",
+        title: "Uma tarefa movida pode voltar a ser independente",
+        body: "As propriedades de uma tarefa posta dentro de outra — data, responsável, etiquetas, prioridade… — nunca se perdem, mas como passo deixam de se ver. Por isso, na lista de subtarefas do detalhe, os passos que eram tarefas mostram um pequeno ↰. Um clique solta-a: volta a ser uma tarefa independente, na Entrada, com tudo como tinha, e um aviso com «Desfazer» deixa pô-la de volta. Os passos criados já como passos não têm o símbolo — não têm de onde ter vindo.",
+      },
+    ],
+  },
+  {
     version: "1.43.2",
     date: "2026-10-02",
     entries: [

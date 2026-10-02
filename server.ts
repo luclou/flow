@@ -359,6 +359,15 @@ async function setupDatabase() {
   `);
   if (kindBackfill.changes) console.log(`migração: tipo atribuído a ${kindBackfill.changes} tarefas`);
 
+  // Uma subtarefa que era uma tarefa independente e foi posta dentro de outra
+  // ("Mover para dentro de…"). Só serve para a deixar voltar a ser
+  // independente mais tarde — e é por isso que se marca: um passo criado já
+  // como passo não tem para onde voltar.
+  if (!taskColumns.some((c: any) => c.name === "movedIn")) {
+    await db.exec(`ALTER TABLE tasks ADD COLUMN movedIn INTEGER`);
+    console.log("migração: coluna tasks.movedIn adicionada");
+  }
+
   await db.exec(`
     CREATE TABLE IF NOT EXISTS areas (
       id TEXT PRIMARY KEY,
@@ -805,6 +814,23 @@ async function startServer() {
     // tarefa já fechada (o que acontece a cada reordenação) não mexe no
     // instante, que é precisamente o erro que o `updatedAt` tinha.
     const nextStatus = updates.status !== undefined ? updates.status : t.status;
+
+    // Pôr uma tarefa dentro de outra ("Mover para dentro de…"). A regra vive
+    // aqui e não só no ecrã: só há um nível de passos, por isso nem a mãe pode
+    // ser ela própria uma subtarefa, nem a tarefa que entra pode ter as suas.
+    const newParent = updates.parentId && updates.parentId !== t.parentId ? updates.parentId : null;
+    if (newParent) {
+      if (newParent === req.params.id) {
+        res.status(400).json({ error: "Uma tarefa não pode ficar dentro de si própria." }); return;
+      }
+      const parent = await db.get("SELECT id, parentId FROM tasks WHERE id = ? AND ownerId = ?", [newParent, req.user.uid]);
+      if (!parent || parent.parentId) {
+        res.status(400).json({ error: "Só se pode entrar numa tarefa principal, não numa subtarefa." }); return;
+      }
+      if (await db.get("SELECT 1 FROM tasks WHERE parentId = ? AND ownerId = ? LIMIT 1", [req.params.id, req.user.uid])) {
+        res.status(400).json({ error: "Esta tarefa tem subtarefas, e só há um nível de passos." }); return;
+      }
+    }
     const completedAt =
       nextStatus === "done"
         ? (t.status === "done" ? t.completedAt : Date.now())
@@ -818,7 +844,7 @@ async function startServer() {
     }
 
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ?, kind = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ?, kind = ?, movedIn = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -846,10 +872,16 @@ async function startServer() {
         updates.goalId !== undefined ? updates.goalId : t.goalId,
         updates.goalOrder !== undefined ? updates.goalOrder : t.goalOrder,
         kind,
+        updates.movedIn !== undefined ? (updates.movedIn ? 1 : null) : t.movedIn,
         req.params.id,
         req.user.uid
       ]
     );
+
+    // A nova mãe passa a ser feita de passos, como quando se lhe cria um.
+    if (newParent) {
+      await db.run("UPDATE tasks SET kind = 'multi' WHERE id = ? AND ownerId = ? AND kind IS NOT 'multi'", [newParent, req.user.uid]);
+    }
 
     res.json({ success: true });
   }));
