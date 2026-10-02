@@ -306,8 +306,8 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
                         {block?.name ?? "Sem bloco"}
                       </h3>
                       {settled && (
-                        <span className="ui-chip shrink-0 bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          despachado
+                        <span className="shrink-0 rounded-md bg-slate-200/70 px-1.5 text-xs font-medium leading-5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          Despachado
                         </span>
                       )}
                     </button>
@@ -451,6 +451,7 @@ const DayTaskRow: React.FC<{
   const onSubtask = target.id !== task.id;
   const finished = target.status === "done";
   const doneSubs = subs.filter((s) => s.status === "done").length;
+  const description = (task.description ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 
   return (
     <li
@@ -482,25 +483,22 @@ const DayTaskRow: React.FC<{
       )}
 
       <div className="min-w-0 flex-1">
-        {/* A bolinha do responsável encosta ao topo, à direita do título. Em
-            flexbox e não em absoluto: assim o título encolhe por ela em vez de
-            lhe correr por baixo, e a linha não precisa de reservar largura
-            nenhuma quando não há responsável. */}
-        <div className="flex items-start gap-2">
-          <div className={cn(
-            "min-w-0 flex-1 break-words text-sm text-slate-800 dark:text-slate-200",
-            // O risco segue o estado da TAREFA e não o do que o círculo fecha.
-            // Riscá-la porque uma subtarefa fechou seria mentira — ela continua
-            // por fazer; e não a riscar quando ela própria está fechada era a
-            // mentira simétrica, que acontecia numa tarefa dada por concluída
-            // com uma subtarefa ainda em aberto.
-            task.status === "done" && "text-slate-400 line-through dark:text-slate-500",
-          )}>
-            <ExecutoBadge task={task} />
-            {task.title}
-          </div>
-          <AssigneeBadge person={assignee} className="mt-px" />
+        <div className={cn(
+          "min-w-0 break-words text-sm text-slate-800 dark:text-slate-200",
+          // O risco segue o estado da TAREFA e não o do que o círculo fecha.
+          // Riscá-la porque uma subtarefa fechou seria mentira — ela continua
+          // por fazer; e não a riscar quando ela própria está fechada era a
+          // mentira simétrica, que acontecia numa tarefa dada por concluída
+          // com uma subtarefa ainda em aberto.
+          task.status === "done" && "text-slate-400 line-through dark:text-slate-500",
+        )}>
+          <ExecutoBadge task={task} />
+          {task.title}
         </div>
+        {/* A primeira linha da descrição, como nos quadros e nas listas. */}
+        {description && task.status !== "done" && (
+          <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400" title={description}>{description}</p>
+        )}
 
         {onSubtask && (
           <div className="mt-1.5 flex items-start gap-2">
@@ -522,17 +520,20 @@ const DayTaskRow: React.FC<{
           </div>
         )}
 
-        {(task.reference || stepDone) && (
+        {/* O que é sobre a tarefa numa linha só, como nos quadros: o passo do
+            dia dado, a referência, e o responsável a fechar a linha. */}
+        {(task.reference || stepDone || assignee) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
             {/* Sem juízo e sem verde de "parabéns": diz o que ficou feito, não
                 avalia. E a palavra vem sempre, porque a cor sozinha não pode
                 carregar a informação. */}
             {stepDone && (
-              <span className="ui-chip bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                feito por hoje
+              <span className="ui-meta text-slate-500 dark:text-slate-400">
+                <Check size={12} aria-hidden /> Feito por hoje
               </span>
             )}
             <TaskReference reference={task.reference} revealOnHover={false} />
+            <AssigneeBadge person={assignee} className="ml-auto" />
           </div>
         )}
       </div>

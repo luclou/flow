@@ -16,6 +16,8 @@ import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
 import { CARD_BORDER, priorityBorder } from "@/src/lib/task-visuals";
 import { SubtaskHint, groupByParent } from "@/src/components/SubtaskHint";
 import { AssigneeBadge } from "@/src/components/AssigneeBadge";
+import { ActiveFilters, FilterButton } from "@/src/components/TaskFilters";
+import { EMPTY_FILTERS, TaskFilters, applyFilters } from "@/src/lib/task-filters";
 import { ExecutoBadge } from "@/src/components/ExecutoBadge";
 import { TaskModal } from "@/src/components/TaskModal";
 import { cn } from "@/src/lib/utils";
@@ -60,6 +62,9 @@ type DateFields = Pick<Task, "dueDate" | "planned" | "plannedFor" | "plannedAt" 
 
 const noonOf = (dayStart: number): number => dayStart + 12 * 60 * 60 * 1000;
 
+/** A primeira linha não vazia da descrição: o contexto que vai por baixo do título. */
+const firstLine = (text?: string | null): string => (text ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+
 /** Prioridade primeiro (1 é a mais alta), depois a ordem do quadro. */
 const byPriority = (a: Task, b: Task) => (a.priority ?? 4) - (b.priority ?? 4) || a.order - b.order;
 
@@ -68,6 +73,9 @@ export const PlanDayView: React.FC = () => {
   const [day, setDay] = useState<DayChoice>("today");
   const [pane, setPane] = useState<Pane>("candidatas");
   const [groupBy, setGroupBy] = useState<GroupBy>("seccao");
+  // Os mesmos filtros das listas e dos quadros, mas só sobre as candidatas: o
+  // plano à direita é o que já se escolheu, e escondê-lo enganava a conta.
+  const [filters, setFilters] = useState<TaskFilters>(EMPTY_FILTERS);
   const [rawTasks, setRawTasks] = useState<Task[]>([]);
   const [rawSubtasks, setRawSubtasks] = useState<Task[]>([]);
   const [lists, setLists] = useState<List[]>([]);
@@ -198,7 +206,7 @@ export const PlanDayView: React.FC = () => {
    */
   const groups = useMemo<Group[]>(() => {
     const inPlan = new Set(plan.map((t) => t.id));
-    const open = tasks.filter((t) => t.status !== "done" && !inPlan.has(t.id));
+    const open = applyFilters(tasks.filter((t) => t.status !== "done" && !inPlan.has(t.id)), filters);
 
     // Pelo grau de responsabilidade: os anéis da roda, do centro para fora, e
     // no fim o que ainda não foi classificado. A ordem dos anéis é a da roda e
@@ -245,7 +253,7 @@ export const PlanDayView: React.FC = () => {
     if (inbox.length > 0) out.push({ id: "inbox", label: "Entrada", tasks: inbox.sort(byPriority), openByDefault: false });
 
     return out;
-  }, [tasks, lists, sections, plan, groupBy]);
+  }, [tasks, lists, sections, plan, groupBy, filters]);
 
   /**
    * O plano arrumado pelos blocos da agenda. Os blocos existem todos, mesmo
@@ -386,7 +394,9 @@ export const PlanDayView: React.FC = () => {
         <div className="mx-auto flex w-full max-w-[86rem] flex-col gap-6 p-4 md:flex-row md:gap-8 md:p-8">
           <section className={cn("min-w-0 flex-1", pane === "plano" && "hidden md:block")} aria-label="Candidatas">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="ui-eyebrow">Candidatas</span>
+              <span className="ui-column-title">Candidatas</span>
+              <div className="flex items-center gap-2">
+              <FilterButton filters={filters} onChange={setFilters} sources={{ areas, contacts }} />
               {/* Dois critérios para olhar para a mesma lista: por secção, que
                   é onde o trabalho vive, ou pelo grau de responsabilidade, que
                   é quanto dele é mesmo meu. A ordem dentro de cada grupo é
@@ -409,7 +419,9 @@ export const PlanDayView: React.FC = () => {
                   </button>
                 ))}
               </div>
+              </div>
             </div>
+            <ActiveFilters filters={filters} onChange={setFilters} sources={{ areas, contacts }} className="mb-3" />
 
             {/* Fora de qualquer zona de largar, e do lado das candidatas: o
                 que se escreve aqui é uma tarefa como as outras, por escolher.
@@ -486,27 +498,31 @@ export const PlanDayView: React.FC = () => {
                                   className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 p-3 pr-1 text-left"
                                 >
                                   <span className="min-w-0 flex-1">
-                                    {/* O responsável encosta ao topo, à direita
-                                        do título: duas letras em vez de um nome
-                                        inteiro a roubar uma linha ao cartão. */}
-                                    <span className="flex items-start gap-2">
-                                      <span className="block min-w-0 flex-1 break-words text-sm text-slate-800 dark:text-slate-200"><ExecutoBadge task={task} />{task.title}</span>
-                                      <AssigneeBadge person={assignee} className="mt-px" />
-                                    </span>
+                                    <span className="block min-w-0 break-words text-sm text-slate-800 dark:text-slate-200"><ExecutoBadge task={task} />{task.title}</span>
+                                    {/* A primeira linha da descrição, como nos quadros. */}
+                                    {firstLine(task.description) && (
+                                      <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400" title={firstLine(task.description)}>
+                                        {firstLine(task.description)}
+                                      </span>
+                                    )}
                                     <SubtaskHint subtasks={subs} wrap quiet className="mt-1" />
-                                    {(task.dueDate || area) && (
-                                      <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    {/* Tudo o que é sobre a tarefa numa linha só, com o
+                                        responsável a fechá-la à direita — o mesmo
+                                        arranjo dos cartões dos quadros. */}
+                                    {(task.dueDate || area || assignee) && (
+                                      <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                                         {task.dueDate && (
                                           <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
-                                            <CalendarIcon size={9} /> {formatDue(task.dueDate)}
+                                            <CalendarIcon size={12} /> {formatDue(task.dueDate)}
                                           </span>
                                         )}
                                         {area && (
-                                          <span className="flex items-center gap-1 text-2xs text-slate-400 dark:text-slate-500">
+                                          <span className="ui-meta min-w-0 text-slate-500 dark:text-slate-400">
                                             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: area.color }} />
-                                            {area.name}
+                                            <span className="truncate">{area.name}</span>
                                           </span>
                                         )}
+                                        <AssigneeBadge person={assignee} className="ml-auto" />
                                       </span>
                                     )}
                                   </span>
@@ -541,7 +557,7 @@ export const PlanDayView: React.FC = () => {
             <div className="md:sticky md:top-0">
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-end justify-between">
-                  <span className="ui-eyebrow">O plano · {day === "today" ? "hoje" : "amanhã"}</span>
+                  <span className="ui-column-title">O plano · {day === "today" ? "hoje" : "amanhã"}</span>
                   <span className="text-3xl font-semibold leading-none tabular-nums text-slate-900 dark:text-slate-50">
                     {pending.length}
                   </span>

@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.43.2",
+    date: "2026-10-02",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Filtros também no planeamento",
+        body: "O ecrã de planear o dia ganha o mesmo botão «Filtros» das listas, dos quadros e do Hoje, sobre as candidatas: por exemplo, só as de uma área, só as atrasadas, ou só aquelas em que executas. O plano à direita não é filtrado — é o que já escolheste, e escondê-lo enganava a conta.",
+      },
+      {
+        kind: "melhoria",
+        title: "O Hoje e o planeamento com o arranjo dos quadros",
+        body: "As tarefas do Hoje e as candidatas do planeamento passam a ter a mesma cara dos cartões dos quadros: a primeira linha da descrição por baixo do título, e tudo o que é sobre a tarefa — data, área, referência, «Feito por hoje» — numa linha só, com as iniciais do responsável a fechá-la à direita, em vez de ao lado do título. Os títulos «Candidatas» e «O plano» e o «Despachado» dos blocos deixam as maiúsculas pequenas.",
+      },
+    ],
+  },
+  {
     version: "1.43.1",
     date: "2026-10-01",
     entries: [
