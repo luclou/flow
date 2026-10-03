@@ -1,17 +1,20 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Flow
 
-# Run and deploy your AI Studio app
+Gestor de tarefas pessoal, pensado para PHDA: Entrada, espaços em lista ou
+quadro, plano do dia por blocos, objetivos e a roda de responsabilidades.
+Espaços podem ser cifrados no browser (o servidor só vê criptograma).
 
-This contains everything you need to run your app locally.
+React 19 + TypeScript + Vite + Tailwind v4 no cliente; um único processo
+Express + SQLite serve a API e os ficheiros. Corre em produção num Raspberry Pi
+2 B em https://flow.luclou.com.
 
-View your app in AI Studio: https://ai.studio/apps/66584ab4-97e4-4718-8796-0b259bcd48d0
+Como se trabalha neste repositório — fluxo, verificações, deploy — está no
+[`CLAUDE.md`](CLAUDE.md). O que mudou em cada versão está em
+`src/lib/changelog.ts` (e na página "Novidades" da app).
 
 ## Run Locally
 
 **Prerequisites:**  Node.js
-
 
 1. Install dependencies:
    `npm install`

@@ -1,8 +1,7 @@
-import React from "react";
 import { useAuth } from "@/src/lib/auth-provider";
 import { useTheme, Theme } from "@/src/lib/theme-provider";
 import { Button } from "../ui/button";
-import { LogOut, User, Bell, Palette, Shield, Sun, Moon, Monitor } from "lucide-react";
+import { LogOut, User, Palette, Sun, Moon, Monitor } from "lucide-react";
 
 const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Claro", icon: Sun },

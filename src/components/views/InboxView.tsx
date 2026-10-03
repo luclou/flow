@@ -1,4 +1,3 @@
-import React from "react";
 import { ListView } from "./ListView";
 
 export const InboxView = ({ filter }: { filter?: "today" }) => {

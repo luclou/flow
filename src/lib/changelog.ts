@@ -42,6 +42,42 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.44.1",
+    date: "2026-10-03",
+    entries: [
+      {
+        kind: "correção",
+        title: "Mudar uma tarefa de espaço leva as subtarefas e os comentários",
+        body: "Escolher outro espaço no detalhe mudava só a tarefa: as subtarefas ficavam no espaço antigo e deixavam de aparecer, e num espaço cifrado o título, a descrição e os comentários continuavam cifrados com a chave de onde vieram. Agora vai tudo junto, reescrito para o destino. As subtarefas que tinham ficado para trás voltam a aparecer na sua tarefa. Os espaços cifrados trancados aparecem esbatidos na lista — é preciso abri-los primeiro.",
+      },
+      {
+        kind: "correção",
+        title: "Apagar um espaço cifrado sem perder as tarefas",
+        body: "Ao eliminar um espaço cifrado com «Mover tarefas para a Entrada», as tarefas chegavam lá ainda cifradas, e sem o espaço não havia chave para as ler. Agora são decifradas pelo caminho, com as subtarefas e os comentários. Se o espaço estiver trancado, a opção não aparece até ser desbloqueado.",
+      },
+      {
+        kind: "correção",
+        title: "Subtarefas legíveis no detalhe de um espaço cifrado",
+        body: "No detalhe de uma tarefa de um espaço cifrado, as subtarefas apareciam como uma fila de letras e números («enc1:…») em vez do seu nome. Agora são decifradas, como já acontecia no quadro e no modo «Uma coisa só».",
+      },
+      {
+        kind: "correção",
+        title: "Apagar uma tarefa leva os comentários das subtarefas",
+        body: "Os comentários escritos nas subtarefas ficavam guardados para sempre depois de a tarefa ser apagada, sem nenhum ecrã que os mostrasse. Agora saem com ela, tal como as ligações das subtarefas.",
+      },
+      {
+        kind: "correção",
+        title: "Apagar um contacto ou uma etiqueta não deixa rasto",
+        body: "Quem fazia ou pediu uma tarefa, ou por quem um objetivo esperava, deixa de estar indicado quando o contacto é apagado, como já acontecia com as áreas. Uma etiqueta apagada sai também das tarefas que a tinham.",
+      },
+      {
+        kind: "bastidores",
+        title: "Arrumação",
+        body: "Apagar um espaço é agora um só pedido ao servidor, em vez de um por tarefa. Saíram código, ficheiros e dependências que já ninguém usava, e o compilador passou a recusar variáveis e importações esquecidas.",
+      },
+    ],
+  },
+  {
     version: "1.44.0",
     date: "2026-10-02",
     entries: [

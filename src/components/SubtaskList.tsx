@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { GripVertical, Plus, Trash2, CornerUpLeft } from "lucide-react";
 import { Task } from "@/src/types";

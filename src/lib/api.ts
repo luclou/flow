@@ -200,7 +200,7 @@ const scheduleRefresh = () => {
 };
 
 // Takes a thunk, not a promise: the call must start after the epoch bump.
-const mutate = async <T>(op: () => Promise<T>): Promise<T> => {
+export const mutate =async <T>(op: () => Promise<T>): Promise<T> => {
   writeEpoch++;
   try {
     return await op();
@@ -299,10 +299,6 @@ export const updateList = async (listId: string, data: Partial<List>) => {
   return mutate(() => fetchApi(`/api/lists/${listId}`, { method: "PUT", body: JSON.stringify(data) }));
 };
 
-export const deleteList = async (listId: string) => {
-  return mutate(() => fetchApi(`/api/lists/${listId}`, { method: "DELETE" }));
-};
-
 /** Top-level tasks only — the number a person would recognise as "how much is
  *  in this workspace". Subtasks travel with their parent and are not counted. */
 export const countListTasks = async (listId: string): Promise<number> => {
@@ -310,58 +306,6 @@ export const countListTasks = async (listId: string): Promise<number> => {
   return tasks.length;
 };
 
-/**
- * Deletes a workspace together with everything that only exists inside it.
- *
- * DELETE /api/lists/:id removes the list row and nothing else, which strands
- * its tasks and sections: no sidebar entry, no view that can reach them, yet
- * they keep answering the "all tasks" query behind search. So the contents are
- * cleared first — tasks either moved to the inbox or deleted, the caller
- * decides — and the whole thing runs inside one mutate() so the pollers
- * refresh once at the end instead of once per task.
- */
-export const deleteListWithContents = async (listId: string, tasksMode: "move" | "delete") => {
-  return mutate(async () => {
-    const tasks: Task[] = await fetchApi(`/api/tasks?listId=${listId}`);
-    // /api/tasks now returns only top-level rows, so subtasks have to be asked
-    // for separately or they would be left behind in a workspace that no longer
-    // exists — invisible, but still answering the "all tasks" query.
-    const subtasks: Task[] = await fetchApi(`/api/tasks?listId=${listId}&only=subtasks`);
-
-    for (const task of tasks) {
-      if (tasksMode === "move") {
-        await fetchApi(`/api/tasks/${task.id}`, {
-          method: "PUT",
-          body: JSON.stringify({ listId: "inbox", sectionId: null }),
-        });
-      } else {
-        // DELETE cascades to this task's subtasks server-side.
-        await fetchApi(`/api/tasks/${task.id}`, { method: "DELETE" });
-      }
-    }
-
-    // Subtasks follow their parent to the inbox; on delete, any that outlived
-    // the cascade (a parent already gone) are cleaned up here.
-    for (const sub of subtasks) {
-      if (tasksMode === "move") {
-        await fetchApi(`/api/tasks/${sub.id}`, {
-          method: "PUT",
-          body: JSON.stringify({ listId: "inbox", sectionId: null }),
-        });
-      } else {
-        await fetchApi(`/api/tasks/${sub.id}`, { method: "DELETE" }).catch(() => {});
-      }
-    }
-
-    // Sections belong to the workspace and mean nothing in the inbox.
-    const sections: Section[] = await fetchApi(`/api/sections?listId=${listId}`);
-    for (const section of sections) {
-      await fetchApi(`/api/sections/${section.id}`, { method: "DELETE" });
-    }
-
-    await fetchApi(`/api/lists/${listId}`, { method: "DELETE" });
-  });
-};
 
 export const subscribeToLists = (callback: (lists: List[]) => void) =>
   createPoller(() => "/api/lists", callback);

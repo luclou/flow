@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { useParams, useNavigate, Routes, Route, Navigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useParams, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { subscribeToLists } from "./lib/api";
 import { useAuth } from "./lib/auth-provider";
@@ -19,7 +19,7 @@ import { ChangelogPage } from "./components/ChangelogPage";
 import { List } from "./types";
 
 export default function App() {
-  const { user, loading } = useAuth();
+  const { loading } = useAuth();
 
   if (loading) {
     return <div className="h-screen w-screen flex items-center justify-center font-sans bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-50">A carregar...</div>;

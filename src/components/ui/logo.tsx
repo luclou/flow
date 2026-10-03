@@ -1,5 +1,3 @@
-import React from "react";
-
 export function Logo({ className = "w-8 h-8", textClassName = "text-xl" }: { className?: string, textClassName?: string }) {
   return (
     <div className="flex items-center gap-3">

@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { MoveIntoField } from "@/src/components/MoveIntoField";
+import { useEncryption } from "@/src/lib/encryption-provider";
+import { moveTaskToSpace } from "@/src/lib/move-space";
 import { CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, Target, Plus } from "lucide-react";
 import { Task, TaskKind, Contact, List, Section, Label, Area, Goal, RESPONSIBILITY_RINGS } from "@/src/types";
 import {
@@ -198,6 +200,27 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   const assignee = contacts?.find((c) => c.id === task.assigneeId);
   const requester = contacts?.find((c) => c.id === task.requesterId);
   const spaces = [INBOX_SPACE, ...(lists ?? []).filter((l) => l.id !== "inbox")];
+  const { getKey } = useEncryption();
+  const isLocked = (l: { id: string; encrypted?: boolean }) => !!l.encrypted && !getKey(l.id);
+
+  // Outro espaço não é só outro `listId`: as subtarefas e os comentários vão
+  // atrás, e o texto é re-cifrado para o destino (ver move-space.ts). Só
+  // depois se mexe no estado do ecrã — antes, a mudança ainda não aconteceu.
+  const moveTo = async (listId: string, sectionId: string | null) => {
+    if (listId !== task.listId) {
+      try {
+        await moveTaskToSpace(task.id, task.listId, { listId, sectionId }, {
+          from: getKey(task.listId),
+          to: getKey(listId),
+          toEncrypted: !!lists?.find((l) => l.id === listId)?.encrypted,
+        });
+      } catch (err) {
+        console.error("Falhou a mudar a tarefa de espaço", err);
+        return;
+      }
+    }
+    onPatch({ listId, sectionId });
+  };
   const list = spaces.find((l) => l.id === task.listId);
   const section = sections?.find((s) => s.id === task.sectionId);
 
@@ -378,7 +401,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           />
         )}
         <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            {/* Uma subtarefa vive sempre no espaço da mãe; muda-se a mãe. */}
+            <DropdownMenuTrigger asChild disabled={!!task.parentId}>
               <PropRow label="Espaço" title={(list?.name ?? "") + (section ? ` / ${section.name}` : "")}>
                 {task.listId === "inbox"
                   ? <Inbox size={13} className="shrink-0 text-slate-400 dark:text-slate-500" />
@@ -392,7 +416,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto">
               {spaces.map((l) => (
                 <React.Fragment key={l.id}>
-                  <DropdownMenuItem onClick={() => onPatch({ listId: l.id, sectionId: null })}>
+                  <DropdownMenuItem disabled={isLocked(l)} onClick={() => moveTo(l.id, null)}>
                     <div className="flex items-center gap-2 font-medium w-full">
                       {l.id === "inbox"
                         ? <Inbox size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
@@ -402,8 +426,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                       <span className={task.listId === l.id && !task.sectionId ? "text-blue-600 dark:text-blue-400 truncate" : "truncate"}>{l.name}</span>
                     </div>
                   </DropdownMenuItem>
-                  {sections?.filter((s) => s.listId === l.id).map((s) => (
-                    <DropdownMenuItem key={s.id} onClick={() => onPatch({ listId: l.id, sectionId: s.id })}>
+                  {!isLocked(l) && sections?.filter((s) => s.listId === l.id).map((s) => (
+                    <DropdownMenuItem key={s.id} onClick={() => moveTo(l.id, s.id)}>
                       <div className="flex items-center gap-2 pl-6 w-full">
                         <div className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" />
                         <span className={task.sectionId === s.id ? "text-blue-600 dark:text-blue-400 truncate" : "text-slate-600 dark:text-slate-400 truncate"}>{s.name}</span>

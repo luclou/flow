@@ -85,6 +85,14 @@ export const unlockEncryption = async (passphrase: string, salt: string, check: 
 
 export const encryptField = (key: CryptoKey, plaintext: string): Promise<string> => encryptRaw(key, plaintext);
 
+/**
+ * Como `decryptField`, mas falha em vez de devolver um aviso. É a que serve
+ * quando o resultado vai ser gravado — re-cifrar para outro espaço com a
+ * versão tolerante escrevia "⚠️ Não foi possível decifrar" por cima do título.
+ */
+export const decryptFieldStrict = async (key: CryptoKey, payload: string): Promise<string> =>
+  isEncryptedPayload(payload) ? decryptRaw(key, payload) : payload;
+
 /** Tolerates plain (non-"enc1:") text so optimistic local writes round-trip untouched. */
 export const decryptField = async (key: CryptoKey, payload: string): Promise<string> => {
   if (!isEncryptedPayload(payload)) return payload;

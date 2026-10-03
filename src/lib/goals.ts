@@ -1,5 +1,5 @@
 import { differenceInCalendarDays } from "date-fns";
-import { Goal, GoalHorizon, GoalStatus, Task } from "@/src/types";
+import { Goal, GoalHorizon, Task } from "@/src/types";
 import { formatDue } from "@/src/lib/dates";
 import { effectivePlanning, todayStart } from "@/src/lib/planning";
 
@@ -30,15 +30,6 @@ export const HORIZON_LABEL: Record<GoalHorizon, string> = {
 
 /** Do mais perto ao mais longe — é a ordem em que se escolhe e em que se lê. */
 export const HORIZONS: GoalHorizon[] = ["mes", "trimestre", "ano", "um-dia"];
-
-export const STATUS_LABEL: Record<GoalStatus, string> = {
-  aberto: "a andar",
-  espera: "à espera",
-  conseguido: "conseguido",
-  // Não "abandonado": é a mesma informação sem a palavra que envergonha, e
-  // deixa a porta aberta para voltar.
-  arquivado: "já não é para agora",
-};
 
 /** Um objetivo fechado — conseguido ou arquivado — sai da frente. */
 export const isClosed = (goal: Goal): boolean =>

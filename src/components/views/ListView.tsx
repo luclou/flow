@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { pt } from "date-fns/locale";
-import { Compass, Focus, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ListFilter, ArrowUpDown, X, ChevronRight, LockOpen } from "lucide-react";
+import { Compass, Focus, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ArrowUpDown, ChevronRight, LockOpen } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
@@ -17,7 +17,7 @@ import { updateTask, createTask, subscribeToBlocks, updateBlock, subscribeToTask
 import { cn, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "../ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { TaskDetails } from "../TaskDetails";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";

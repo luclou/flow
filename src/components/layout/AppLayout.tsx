@@ -7,7 +7,8 @@ import { UndoToastHost } from "../UndoToast";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
 import { useAuth } from "@/src/lib/auth-provider";
-import { subscribeToLists, subscribeToTasks, subscribeToSubtasks, createContact, createTask, getContactByEmail, createList, updateList, countListTasks, deleteListWithContents } from "@/src/lib/api";
+import { subscribeToLists, subscribeToTasks, subscribeToSubtasks, createContact, createTask, getContactByEmail, createList, updateList, countListTasks } from "@/src/lib/api";
+import { deleteSpaceWithContents } from "@/src/lib/move-space";
 import PostalMime from "postal-mime";
 import { List, Task } from "@/src/types";
 import { Button } from "../ui/button";
@@ -62,7 +63,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const [newListPassphrase, setNewListPassphrase] = useState("");
   const [newListPassphraseConfirm, setNewListPassphraseConfirm] = useState("");
   const [isCreatingList, setIsCreatingList] = useState(false);
-  const { registerKey } = useEncryption();
+  const { registerKey, getKey } = useEncryption();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [dropMessage, setDropMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   // Dragging inside the app (selected text, a link) must not raise the drop overlay.
@@ -86,12 +87,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     updateList(id, { name }).catch(console.error);
   };
 
+  const deleteNeedsUnlock = !!listToDelete?.encrypted && !getKey(listToDelete.id);
+
   const handleDeleteList = async (tasksMode: "move" | "delete") => {
     const target = listToDelete;
     if (!target) return;
     setIsDeletingList(true);
     try {
-      await deleteListWithContents(target.id, tasksMode);
+      await deleteSpaceWithContents(target.id, tasksMode, getKey(target.id));
       setLists(prev => prev.filter(l => l.id !== target.id));
       setListToDelete(null);
       // Staying on /list/<deleted> would leave the router waiting forever.
@@ -685,9 +688,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             {listTaskCount !== null && listTaskCount > 0 &&
               ` tem ${listTaskCount} ${listTaskCount === 1 ? "tarefa" : "tarefas"}. Escolha o que lhes acontece — as secções são eliminadas em qualquer dos casos.`}
           </p>
+          {/* Para irem para a Entrada as tarefas têm de ser decifradas, e isso
+              precisa da chave. Sem ela, oferecer o botão era prometer o que
+              não se pode cumprir. */}
+          {deleteNeedsUnlock && listTaskCount !== null && listTaskCount > 0 && (
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              É um espaço cifrado e está bloqueado. Para mover as tarefas para a Entrada, desbloqueie-o primeiro.
+            </p>
+          )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="ghost" onClick={() => setListToDelete(null)} disabled={isDeletingList}>Cancelar</Button>
-            {listTaskCount !== null && listTaskCount > 0 && (
+            {listTaskCount !== null && listTaskCount > 0 && !deleteNeedsUnlock && (
               <Button variant="outline" onClick={() => handleDeleteList("move")} disabled={isDeletingList}>
                 Mover tarefas para a Entrada
               </Button>

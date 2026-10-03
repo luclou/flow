@@ -2,9 +2,9 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { CARD_BORDER } from "@/src/lib/task-visuals";
-import { Plus, MoreHorizontal, Calendar as CalendarIcon, ListFilter, X, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2, BellRing, Check, Hourglass } from "lucide-react";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, CheckCircle2, ArrowUpDown, Pencil, Trash2, ChevronRight, LockOpen, Link2, BellRing, Check, Hourglass } from "lucide-react";
 import { Area, Goal, List, Section, Task, Contact, Label, TaskLink } from "@/src/types";
-import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, subscribeToLists, subscribeToAllSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels, subscribeToLinks, createLink, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
+import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, updateTask, createSection, createTask, updateSection, deleteSection, updateTasksBatch, subscribeToContacts, deleteTask, subscribeToLabels, subscribeToLinks, createLink, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
 import { Button } from "../ui/button";
 import { cn, parseReference } from "@/src/lib/utils";
 import { chaseLabel, dueState, formatDue, dueChipClass } from "@/src/lib/dates";
@@ -314,11 +314,6 @@ export const BoardView = ({ list }: { list: List }) => {
   // Sem secções: num quadro as colunas já o são.
   const filterSources = { areas, contacts, labels, goals };
 
-  const allColumns = [
-    { id: "unsectioned", name: "Sem Secção" },
-    ...sections
-  ];
-
   if (list.encrypted && !isUnlocked(list.id)) {
     return (
       <div className="h-full flex flex-col">
@@ -447,7 +442,7 @@ export const BoardView = ({ list }: { list: List }) => {
                   className="flex h-full gap-8 items-start"
                 >
                   {sections.map((col, sectionIndex) => {
-                    const { pending: colPending, done: colDone } = getTasksForSection(col.id);
+                    const { pending: colPending } = getTasksForSection(col.id);
                     return (
                       <Draggable key={col.id} draggableId={col.id} index={sectionIndex} isDragDisabled={sortBy !== "order"}>
                         {(provided, snapshot) => (

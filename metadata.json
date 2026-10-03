@@ -1,8 +1,0 @@
-{
-  "name": "Flow",
-  "description": "A versatile task management web application combining quick capture and lists with Kanban boards.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}

@@ -4,7 +4,7 @@ import { subscribeToAreas, subscribeToContacts, subscribeToLists, subscribeToTas
 import { TaskModal } from "@/src/components/TaskModal";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
-import { dueState, formatDue } from "@/src/lib/dates";
+import { formatDue } from "@/src/lib/dates";
 import { cn } from "@/src/lib/utils";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { Cell, TaskWheel, dotState } from "@/src/components/TaskWheel";

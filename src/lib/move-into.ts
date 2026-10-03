@@ -1,6 +1,7 @@
 import { Task } from "@/src/types";
 import { updateTask } from "@/src/lib/api";
 import { encryptTaskFields } from "@/src/lib/task-crypto";
+import { moveCommentsToSpace } from "@/src/lib/move-space";
 
 /**
  * Pôr uma tarefa dentro de outra, como subtarefa.
@@ -25,7 +26,14 @@ export const moveInto = async (
     return key ? encryptTaskFields(plain, key) : plain;
   };
 
+  // Os comentários também são cifrados com a chave do espaço. Uma chave que
+  // existe quer dizer espaço cifrado e aberto; a pesquisa de onde isto se
+  // chama não oferece espaços bloqueados.
+  const between = (from: string, to: string) =>
+    moveCommentsToSpace(task.id, { from: getKey(from), to: getKey(to), toEncrypted: !!getKey(to) });
+
   const before = { listId: task.listId, sectionId: task.sectionId, order: task.order };
+  if (task.listId !== parent.listId) await between(task.listId, parent.listId);
   await updateTask(task.id, {
     ...(await sealFor(parent.listId)),
     parentId: parent.id,
@@ -40,6 +48,7 @@ export const moveInto = async (
   // sê-lo — o servidor mantém-na "com subtarefas" se entretanto ganhou outras.
   const parentWasSimple = (parent.kind ?? "mono") === "mono";
   return async () => {
+    if (task.listId !== parent.listId) await between(parent.listId, before.listId);
     await updateTask(task.id, { ...(await sealFor(before.listId)), parentId: null, movedIn: false, ...before });
     if (parentWasSimple) await updateTask(parent.id, { kind: "mono" });
   };
@@ -59,6 +68,7 @@ export const detachToInbox = async (
   parent: Task,
   getKey: (listId: string) => CryptoKey | undefined,
 ): Promise<() => Promise<unknown>> => {
+  await moveCommentsToSpace(sub.id, { from: getKey(sub.listId), toEncrypted: false });
   await updateTask(sub.id, {
     title: sub.title,
     description: sub.description ?? "",

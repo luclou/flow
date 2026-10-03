@@ -5,7 +5,6 @@ import sqlite3 from "sqlite3";
 import { open } from "sqlite";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
-import fs from "fs";
 
 const JWT_SECRET = process.env.JWT_SECRET || "super_secret_key_123";
 
@@ -368,6 +367,23 @@ async function setupDatabase() {
     console.log("migração: coluna tasks.movedIn adicionada");
   }
 
+  // Subtarefas deixadas noutro espaço quando a mãe mudou de sítio — mudar de
+  // espaço não as levava. O ecrã procura-as no espaço da mãe, por isso
+  // deixavam de aparecer. Só se reparam entre espaços sem cifra: as cifradas
+  // teriam de ser re-cifradas, e o servidor não tem as chaves (não há nenhuma
+  // destas em produção). Idempotente: depois de reparadas, não há o que mudar.
+  const strayed = await db.run(`
+    UPDATE tasks SET
+      listId = (SELECT p.listId FROM tasks p WHERE p.id = tasks.parentId),
+      sectionId = (SELECT p.sectionId FROM tasks p WHERE p.id = tasks.parentId)
+    WHERE parentId IS NOT NULL
+      AND listId IS NOT (SELECT p.listId FROM tasks p WHERE p.id = tasks.parentId)
+      AND EXISTS (SELECT 1 FROM tasks p WHERE p.id = tasks.parentId)
+      AND listId NOT IN (SELECT id FROM lists WHERE encrypted = 1)
+      AND (SELECT p.listId FROM tasks p WHERE p.id = tasks.parentId) NOT IN (SELECT id FROM lists WHERE encrypted = 1)
+  `);
+  if (strayed.changes) console.log(`migração: ${strayed.changes} subtarefas devolvidas ao espaço da mãe`);
+
   await db.exec(`
     CREATE TABLE IF NOT EXISTS areas (
       id TEXT PRIMARY KEY,
@@ -677,7 +693,21 @@ async function startServer() {
       res.status(400).json({ error: "Este espaço faz parte da aplicação e não pode ser eliminado." });
       return;
     }
-    await db.run("DELETE FROM lists WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    // Leva tudo o que só existe dentro do espaço. Era o cliente que o fazia,
+    // tarefa a tarefa: dezenas de pedidos ao Pi, e um que falhasse a meio
+    // deixava o espaço meio apagado. Quem quer guardar as tarefas muda-as
+    // primeiro para a Entrada (ver src/lib/move-space.ts) — o servidor não as
+    // pode mover ele próprio, porque não sabe decifrá-las.
+    const uid = req.user.uid;
+    const inList = "SELECT id FROM tasks WHERE listId = ? AND ownerId = ?";
+    await db.run(`DELETE FROM comments WHERE ownerId = ? AND taskId IN (${inList})`, [uid, req.params.id, uid]);
+    await db.run(
+      `DELETE FROM links WHERE ownerId = ? AND (taskId IN (${inList}) OR linkedTaskId IN (${inList}))`,
+      [uid, req.params.id, uid, req.params.id, uid],
+    );
+    await db.run("DELETE FROM tasks WHERE listId = ? AND ownerId = ?", [req.params.id, uid]);
+    await db.run("DELETE FROM sections WHERE listId = ? AND ownerId = ?", [req.params.id, uid]);
+    await db.run("DELETE FROM lists WHERE id = ? AND ownerId = ?", [req.params.id, uid]);
     res.json({ success: true });
   }));
 
@@ -887,23 +917,24 @@ async function startServer() {
   }));
 
   app.delete("/api/tasks/:id", authMiddleware, ah(async (req, res) => {
-    // Subtasks are rows of their own, so deleting only the parent would leave
-    // them orphaned: invisible everywhere (they are filtered out of the task
-    // lists) but still counted in the database forever.
-    await db.run("DELETE FROM tasks WHERE parentId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
-    // Os comentários da tarefa e os das suas subtarefas: pela mesma razão que
-    // as subtarefas acima, ficariam invisíveis mas eternos.
-    await db.run(
-      "DELETE FROM comments WHERE ownerId = ? AND (taskId = ? OR taskId IN (SELECT id FROM tasks WHERE parentId = ? AND ownerId = ?))",
-      [req.user.uid, req.params.id, req.params.id, req.user.uid],
-    );
+    const uid = req.user.uid, id = req.params.id;
+    // A tarefa e as suas subtarefas. A ORDEM importa: comentários e ligações
+    // são encontrados através das subtarefas, por isso saem antes delas. Ao
+    // contrário — como esteve — a subconsulta já não achava nenhuma subtarefa
+    // e os comentários delas ficavam invisíveis mas eternos.
+    const family = "SELECT id FROM tasks WHERE (id = ? OR parentId = ?) AND ownerId = ?";
+    await db.run(`DELETE FROM comments WHERE ownerId = ? AND taskId IN (${family})`, [uid, id, id, uid]);
     // As ligações de ambos os lados: uma ligação sem uma das pontas não é
     // meia ligação, é lixo que nenhum ecrã consegue mostrar.
     await db.run(
-      "DELETE FROM links WHERE ownerId = ? AND (taskId = ? OR linkedTaskId = ?)",
-      [req.user.uid, req.params.id, req.params.id],
+      `DELETE FROM links WHERE ownerId = ? AND (taskId IN (${family}) OR linkedTaskId IN (${family}))`,
+      [uid, id, id, uid, id, id, uid],
     );
-    await db.run("DELETE FROM tasks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    // Subtasks are rows of their own, so deleting only the parent would leave
+    // them orphaned: invisible everywhere (they are filtered out of the task
+    // lists) but still counted in the database forever.
+    await db.run("DELETE FROM tasks WHERE parentId = ? AND ownerId = ?", [id, uid]);
+    await db.run("DELETE FROM tasks WHERE id = ? AND ownerId = ?", [id, uid]);
     res.json({ success: true });
   }));
 
@@ -920,6 +951,13 @@ async function startServer() {
   }));
 
   app.delete("/api/labels/:id", authMiddleware, ah(async (req, res) => {
+    // Tirar a etiqueta das tarefas que a tinham. O id ficava no array para
+    // sempre — nenhum ecrã o mostra, mas contava em todas as filtragens.
+    await db.run(
+      `UPDATE tasks SET labels = (SELECT json_group_array(value) FROM json_each(tasks.labels) WHERE value <> ?)
+       WHERE ownerId = ? AND json_valid(labels) AND labels LIKE '%"' || ? || '"%'`,
+      [req.params.id, req.user.uid, req.params.id],
+    );
     await db.run("DELETE FROM labels WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
@@ -993,7 +1031,10 @@ async function startServer() {
     if (!existing) return res.status(404).json({ error: "Comentário não encontrado" });
     const body = req.body.body;
     if (!body?.trim()) return res.status(400).json({ error: "O comentário não pode ficar vazio." });
-    await db.run("UPDATE comments SET body = ?, updatedAt = ? WHERE id = ? AND ownerId = ?", [body, Date.now(), req.params.id, req.user.uid]);
+    // `reseal`: o mesmo texto, cifrado para outro espaço porque a tarefa mudou
+    // de sítio. Não é uma edição, e não deve aparecer como "editado".
+    const updatedAt = req.body.reseal ? existing.updatedAt : Date.now();
+    await db.run("UPDATE comments SET body = ?, updatedAt = ? WHERE id = ? AND ownerId = ?", [body, updatedAt, req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
 
@@ -1228,6 +1269,14 @@ async function startServer() {
   }));
 
   app.delete("/api/contacts/:id", authMiddleware, ah(async (req, res) => {
+    // Como nas áreas: quem fazia ou pediu a tarefa deixa de estar indicado, e
+    // a tarefa fica. Um id de um contacto que já não existe não se vê em lado
+    // nenhum, mas continuava a contar nos filtros e no relatório por pessoa.
+    const uid = req.user.uid, id = req.params.id;
+    await db.run("UPDATE tasks SET assigneeId = NULL WHERE assigneeId = ? AND ownerId = ?", [id, uid]);
+    await db.run("UPDATE tasks SET requesterId = NULL WHERE requesterId = ? AND ownerId = ?", [id, uid]);
+    await db.run("UPDATE goals SET requesterId = NULL WHERE requesterId = ? AND ownerId = ?", [id, uid]);
+    await db.run("UPDATE goals SET waitingOnId = NULL WHERE waitingOnId = ? AND ownerId = ?", [id, uid]);
     await db.run("DELETE FROM contacts WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));

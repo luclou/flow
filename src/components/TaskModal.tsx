@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TaskDetails } from "@/src/components/TaskDetails";
 import { Button } from "@/src/components/ui/button";
 import { useEncryption } from "@/src/lib/encryption-provider";
-import { encryptTaskFields } from "@/src/lib/task-crypto";
+import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
 import { stepsOf } from "@/src/lib/task-steps";
 import { cn } from "@/src/lib/utils";
@@ -31,8 +31,19 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
   const [areas, setAreas] = useState<Area[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
+  // As subtarefas chegam como estão guardadas — num espaço cifrado, cifradas.
+  // Eram passadas assim ao ecrã, e o detalhe mostrava "enc1:…" em vez dos
+  // passos. Decifram-se aqui, como no modo foco.
+  const [rawSubtasks, setRawSubtasks] = useState<Task[] | null>(null);
   const isEditingTitle = useRef(false);
   const { getKey } = useEncryption();
+
+  useEffect(() => {
+    if (!rawSubtasks) return;
+    let cancelled = false;
+    decryptTasksForDisplay(rawSubtasks, lists, getKey).then((r) => { if (!cancelled) setSubtasks(r); });
+    return () => { cancelled = true; };
+  }, [rawSubtasks, lists, getKey]);
 
   /**
    * O que já se mudou nesta abertura do modal, por cima do que a vista passa.
@@ -71,7 +82,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
     const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "aberto" || g.status === "espera")));
     // Scoped to the task's current space, and only while the modal is open.
     const unsubSubtasks = subscribeToSubtasks(shown.listId, (all) =>
-      setSubtasks(all.filter((s) => s.parentId === task.id)));
+      setRawSubtasks(all.filter((s) => s.parentId === task.id)));
     return () => {
       unsubSubtasks();
       unsubLists();

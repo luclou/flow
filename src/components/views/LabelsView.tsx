@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Plus, Tag, Trash2, Edit2, CheckCircle2, X } from "lucide-react";
+import { Plus, Tag, Trash2, Edit2, CheckCircle2 } from "lucide-react";
 import { Label } from "@/src/types";
 import { subscribeToLabels, createLabel, updateLabel, deleteLabel, subscribeToTasks } from "@/src/lib/api";
 import { Task } from "@/src/types";

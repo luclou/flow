@@ -1,9 +1,9 @@
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { pt } from "date-fns/locale";
 import { ArrowLeft, Sparkles, Wand2, Bug, Server } from "lucide-react";
-import { RELEASES, ALL_ENTRIES, KIND_META, KIND_ORDER, type ChangeEntry, type ChangeKind } from "@/src/lib/changelog";
+import { RELEASES, ALL_ENTRIES, KIND_META, KIND_ORDER, type ChangeKind } from "@/src/lib/changelog";
 import { Logo } from "./ui/logo";
 
 const KIND_ICON: Record<ChangeKind, typeof Sparkles> = {
