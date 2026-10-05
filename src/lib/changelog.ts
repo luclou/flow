@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.44.2",
+    date: "2026-10-05",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Página de entrada atualizada",
+        body: "A página que se vê antes de entrar ainda descrevia a Flow de agosto. Agora mostra o que ela é hoje: o dia em blocos, o modo «Uma coisa só», os passos um de cada vez, as colunas de espera com follow-up, os objetivos, a roda de responsabilidades e os espaços cifrados.",
+      },
+    ],
+  },
+  {
     version: "1.44.1",
     date: "2026-10-03",
     entries: [

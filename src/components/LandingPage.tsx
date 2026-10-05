@@ -1,28 +1,51 @@
 import React from "react";
-import { Columns, Sun, Search, Mail, ShieldCheck, Smartphone } from "lucide-react";
+import { Columns, Search, ShieldCheck, Smartphone, Lock, Clock, Focus, ListChecks, Target, PieChart, Hourglass } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Logo } from "./ui/logo";
 
+// Pela ordem de um dia: planear, fazer, olhar para cima, e o resto. Duas filas
+// de quatro no ecrã largo — um número que não seja múltiplo de quatro deixa
+// um buraco na segunda fila.
 const features = [
+  {
+    icon: Clock,
+    title: "O dia em blocos",
+    body: "Escolhe de véspera o que entra de manhã e à tarde. A Flow diz quando um bloco já vai cheio — sem vermelhos nem culpa.",
+  },
+  {
+    icon: Focus,
+    title: "Uma coisa só",
+    body: "Um modo de foco com a tarefa, o passo de agora e um relógio. O resto do ecrã desaparece até acabares.",
+  },
+  {
+    icon: ListChecks,
+    title: "Um passo de cada vez",
+    body: "Uma tarefa grande parte-se em passos e só o próximo fica à vista. Quando acabam, a Flow pergunta «E agora?».",
+  },
+  {
+    icon: Hourglass,
+    title: "À espera de alguém",
+    body: "O que depende de outros vive numa coluna própria, com data de follow‑up. Não se perde e não pesa no dia.",
+  },
+  {
+    icon: Target,
+    title: "Objetivos",
+    body: "Liga as tarefas ao que queres atingir e vê o próximo passo de cada objetivo, sem planear tudo à cabeça.",
+  },
+  {
+    icon: PieChart,
+    title: "Roda de responsabilidades",
+    body: "Cada tarefa numa área e num grau — executo, decido, delego, acompanho. Vês de relance onde está o teu peso.",
+  },
   {
     icon: Columns,
     title: "Lista ou quadro",
-    body: "O mesmo espaço de trabalho nas duas vistas. Muda com um clique, sem duplicar nada.",
-  },
-  {
-    icon: Sun,
-    title: "Hoje",
-    body: "O que tem data para hoje, separado de tudo o resto. Abre a app e sabes por onde começar.",
+    body: "O mesmo espaço nas duas vistas, com filtros por área, pessoa, etiqueta ou data. Muda com um clique.",
   },
   {
     icon: Search,
-    title: "Encontra num instante",
-    body: "⌘K procura em todas as tarefas — pelo título ou pela descrição, com ou sem acentos.",
-  },
-  {
-    icon: Mail,
-    title: "De email a tarefa",
-    body: "Arrasta um email para a janela. Fica tarefa, com assunto, corpo e remetente no sítio certo.",
+    title: "Encontra e captura",
+    body: "⌘K procura em todas as tarefas. Um email arrastado para a janela fica tarefa, com assunto e remetente.",
   },
 ];
 
@@ -70,14 +93,16 @@ export const LandingPage = ({ children }: { children: React.ReactNode }) => {
                 <span className="text-slate-400 dark:text-slate-500">sem ruído.</span>
               </h1>
               <p className="mt-6 max-w-lg text-base leading-relaxed text-slate-600 dark:text-slate-400">
-                Listas, quadros, etiquetas e datas num sítio só. A Flow corre num
-                servidor teu — sem anúncios, sem seguimento, sem mais uma conta em
-                mãos alheias.
+                Listas, quadros, o plano do dia e os objetivos num sítio só, feito
+                para cabeças que se dispersam: uma coisa de cada vez, sem alarmes
+                nem juízos. A Flow corre num servidor teu — sem anúncios, sem
+                seguimento, sem mais uma conta em mãos alheias.
               </p>
 
               <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2">
                 {[
                   { icon: ShieldCheck, label: "Só para quem convidares" },
+                  { icon: Lock, label: "Espaços cifrados no browser" },
                   { icon: Smartphone, label: "Instala no telemóvel" },
                 ].map(({ icon: Icon, label }) => (
                   <li key={label} className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
@@ -112,8 +137,8 @@ export const LandingPage = ({ children }: { children: React.ReactNode }) => {
               as uncategorised. */}
           <p className="border-t border-slate-200/70 pt-8 text-xs leading-relaxed text-slate-400 dark:border-slate-800 dark:text-slate-500">
             Flow — gestor privado de tarefas e projetos: listas, quadros kanban,
-            etiquetas, contactos e datas de entrega. Acesso restrito a
-            utilizadores autorizados.
+            plano do dia por blocos, modo foco, objetivos, etiquetas, contactos e
+            datas de entrega. Acesso restrito a utilizadores autorizados.
           </p>
         </footer>
       </div>
