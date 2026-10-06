@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { Check, ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
-import { Block, Contact, Task } from "@/src/types";
+import { Block, Contact, Label, Task } from "@/src/types";
+import { TaskLabels, hasLabels } from "@/src/components/TaskLabels";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad } from "@/src/lib/blocks";
 import { nextPendingSubtask } from "@/src/components/SubtaskList";
 import { countsForPlan, stepTakenOn, todayStart } from "@/src/lib/planning";
@@ -37,6 +38,7 @@ export interface DayBlocksProps {
   /** Todas as subtarefas do dia, para a rede de graça saber o que fechou agora. */
   subtasks: Task[];
   contacts: Contact[];
+  labels: Label[];
   /** Fecha (ou reabre) o que o clique no círculo deve fechar. */
   onToggle: (task: Task) => void;
   onEdit: (task: Task) => void;
@@ -78,7 +80,7 @@ const writeOpenState = (value: Record<string, boolean>) => {
 };
 
 export const DayBlocks: React.FC<DayBlocksProps> = ({
-  blocks, tasks, subtasksByParent, subtasks, contacts, onToggle, onEdit, onReorder, onReorderBlock,
+  blocks, tasks, subtasksByParent, subtasks, contacts, labels, onToggle, onEdit, onReorder, onReorderBlock,
 }) => {
   // Só o que o utilizador abriu ou fechou à mão fica guardado; o resto segue a
   // regra — o primeiro bloco por despachar aberto, os outros fechados.
@@ -387,6 +389,7 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
                               subs={subtasksByParent.get(task.id) ?? []}
                               stepDone={rankOf(task) === 1}
                               assignee={contacts.find((c) => c.id === task.assigneeId)}
+                              labels={labels}
                               onToggle={onToggle}
                               onEdit={onEdit}
                               dragProvided={dragProvided}
@@ -443,11 +446,12 @@ const DayTaskRow: React.FC<{
   /** O passo que o plano pedia hoje está dado — a tarefa em si continua aberta. */
   stepDone: boolean;
   assignee?: Contact;
+  labels: Label[];
   onToggle: (task: Task) => void;
   onEdit: (task: Task) => void;
   dragProvided: any;
   isDragging: boolean;
-}> = ({ task, target, subs, stepDone, assignee, onToggle, onEdit, dragProvided, isDragging }) => {
+}> = ({ task, target, subs, stepDone, assignee, labels, onToggle, onEdit, dragProvided, isDragging }) => {
   const onSubtask = target.id !== task.id;
   const finished = target.status === "done";
   const doneSubs = subs.filter((s) => s.status === "done").length;
@@ -521,8 +525,9 @@ const DayTaskRow: React.FC<{
         )}
 
         {/* O que é sobre a tarefa numa linha só, como nos quadros: o passo do
-            dia dado, a referência, e o responsável a fechar a linha. */}
-        {(task.reference || stepDone || assignee) && (
+            dia dado, as etiquetas, a referência, e o responsável a fechar a
+            linha. */}
+        {(task.reference || stepDone || assignee || hasLabels(task.labels, labels)) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
             {/* Sem juízo e sem verde de "parabéns": diz o que ficou feito, não
                 avalia. E a palavra vem sempre, porque a cor sozinha não pode
@@ -532,6 +537,7 @@ const DayTaskRow: React.FC<{
                 <Check size={12} aria-hidden /> Feito por hoje
               </span>
             )}
+            <TaskLabels ids={task.labels} labels={labels} />
             <TaskReference reference={task.reference} revealOnHover={false} />
             <AssigneeBadge person={assignee} className="ml-auto" />
           </div>

@@ -12,6 +12,7 @@ import { classifyDue } from "@/src/lib/planning";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
+import { TaskLabels, hasLabels } from "../TaskLabels";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { stepsOf } from "@/src/lib/task-steps";
@@ -891,6 +892,18 @@ const BoardDoneDrawer = ({
   );
 };
 
+/**
+ * A referência só se vê com o rato por cima, mas ocupava o seu espaço sempre,
+ * e empurrava as etiquetas até ficarem cortadas ou só com o ponto.
+ *
+ * Base zero e a crescer: fica só com o que SOBRA na linha, por isso nunca
+ * obriga os outros a encolher. Dar-lhe só um factor de encolhimento maior não
+ * chega — o flex reparte o aperto por todos, e uma fração de pixel tirada à
+ * etiqueta já punha reticências no nome. `overflow-hidden` deixa-a ir até zero
+ * sem o ícone transbordar; o `max-w` dela continua a pôr-lhe um tecto.
+ */
+const REF_SHRINKS_FIRST = "min-w-0 basis-0 grow overflow-hidden";
+
 const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = [], draggable = true, onOpen, link, waiting = false }: { task: Task, index: number, contacts: Contact[], isDragDisabled: boolean, labels: Label[], subtasks?: Task[], draggable?: boolean, onOpen: (taskId: string) => void, link: LinkApi, waiting?: boolean }) => {
   const assignee = contacts?.find(c => c.id === task.assigneeId);
   const linkCount = link.countOf(task.id);
@@ -916,18 +929,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
 
   // As etiquetas também passam à linha dos metadados: ponto de cor e nome, em
   // vez de caixas em maiúsculas por cima do título. Duas no máximo, e "+n".
-  const cardLabels = (task.labels ?? []).map((id) => labels?.find((l) => l.id === id)).filter((l): l is Label => !!l);
-  const labelsChip = cardLabels.length > 0 && (
-    <span className="ui-meta min-w-0 shrink text-slate-500 dark:text-slate-400">
-      {cardLabels.slice(0, 2).map((l) => (
-        <span key={l.id} className="flex min-w-0 items-center gap-1">
-          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: l.color }} />
-          <span className="truncate">{l.name}</span>
-        </span>
-      ))}
-      {cardLabels.length > 2 && <span>+{cardLabels.length - 2}</span>}
-    </span>
-  );
+  const withLabels = hasLabels(task.labels, labels ?? []);
 
   // As ligações, na linha dos metadados. Só aparecem quando existem; ligar a
   // primeira faz-se pelo menu "⋯". A ligar, clicar aqui fecha a ligação.
@@ -1032,8 +1034,9 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                     <BellRing size={12} aria-hidden /> {chase.text}
                   </span>
                 )}
-                <TaskReference reference={task.reference} />
+                <TaskLabels ids={task.labels} labels={labels ?? []} />
                 {linksChip}
+                <TaskReference reference={task.reference} className={REF_SHRINKS_FIRST} />
               </div>
             )}
 
@@ -1045,16 +1048,19 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 Sem stopPropagation geral: um já viveu aqui e engolia os
                 cliques destinados a abrir a tarefa. Os filhos interactivos
                 travam a propagação por sua conta. */}
-            {!asWaiting && (task.dueDate || parseReference(task.reference) || linkCount > 0 || assignee || cardLabels.length > 0) && (
+            {!asWaiting && (task.dueDate || parseReference(task.reference) || linkCount > 0 || assignee || withLabels) && (
               <div className="mt-2 ml-[30px] flex min-w-0 items-center gap-3">
                 {task.dueDate && (
                   <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
                     <CalendarIcon size={12} /> {formatDue(task.dueDate)}
                   </span>
                 )}
-                <TaskReference reference={task.reference} />
+                <TaskLabels ids={task.labels} labels={labels ?? []} />
                 {linksChip}
-                {labelsChip}
+                {/* A referência por último, e a primeira a encolher: só se vê
+                    com o rato por cima, mas o espaço ocupa-o sempre. À frente
+                    das etiquetas, empurrava-as e espremia-as até ao ponto. */}
+                <TaskReference reference={task.reference} className={REF_SHRINKS_FIRST} />
                 <AssigneeBadge person={assignee} className="ml-auto" />
               </div>
             )}

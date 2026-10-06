@@ -21,6 +21,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { TaskDetails } from "../TaskDetails";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
+import { TaskLabels, hasLabels } from "../TaskLabels";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { DayStepToast, DayStepCelebration } from "../DayStepToast";
 import { TaskCheckbox } from "../TaskCheckbox";
@@ -627,6 +628,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
                       subtasksByParent={subtasksByParent}
                       subtasks={displaySubtasks}
                       contacts={contacts}
+                      labels={labels}
                       onReorder={(taskId, p2) => { applyLocal(taskId, p2); updateTask(taskId, p2).catch(console.error); }}
                       onReorderBlock={(blockId, order) => {
                         setBlocks(prev => prev.map(b => (b.id === blockId ? { ...b, order } : b)));
@@ -868,7 +870,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
     task.assigneeId ||
     parseReference(task.reference) ||
     task.dueDate ||
-    (task.labels && task.labels.length > 0)
+    hasLabels(task.labels, labels)
   );
 
   // Update the local list immediately, then persist to the server.
@@ -1050,26 +1052,8 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
           // couber, passa à linha seguinte em vez de encolher.
           <div className="flex flex-wrap items-center gap-2 pl-8 sm:flex-nowrap sm:pl-0 sm:shrink-0">
             <AssigneeBadge person={contacts.find(c => c.id === task.assigneeId)} />
+            <TaskLabels ids={task.labels} labels={labels} />
             <TaskReference reference={task.reference} />
-            {task.labels && task.labels.length > 0 && (
-              <span className="flex items-center gap-1">
-                {task.labels.slice(0, 3).map(labelId => {
-                  const label = labels.find(l => l.id === labelId);
-                  if (!label) return null;
-                  return (
-                    <span key={label.id} className="ui-chip hidden sm:flex items-center gap-1" style={{ backgroundColor: `${label.color}20`, color: label.color }}>
-                      <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: label.color }} />
-                      {label.name}
-                    </span>
-                  );
-                })}
-                {task.labels.length > 3 && (
-                   <span className="ui-chip bg-slate-100 text-slate-500 hidden sm:flex items-center gap-1 dark:bg-slate-800 dark:text-slate-400">
-                     +{task.labels.length - 3}
-                   </span>
-                )}
-              </span>
-            )}
             {task.dueDate && (
                <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
                  <CalendarIcon size={12} /> {formatDue(task.dueDate)}

@@ -6,8 +6,9 @@ import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, u
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/src/components/ui/dropdown-menu";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
-import { Area, Block, Contact, List, RESPONSIBILITY_RINGS, Section, Task } from "@/src/types";
-import { createTask, subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToSubtasks, updateTask } from "@/src/lib/api";
+import { Area, Block, Contact, Label, List, RESPONSIBILITY_RINGS, Section, Task } from "@/src/types";
+import { TaskLabels, hasLabels } from "@/src/components/TaskLabels";
+import { createTask, subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToLabels, subscribeToSubtasks, updateTask } from "@/src/lib/api";
 import { classifyDue, dayBucket, todayStart, tomorrowStart } from "@/src/lib/planning";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
@@ -82,6 +83,7 @@ export const PlanDayView: React.FC = () => {
   const [sections, setSections] = useState<Section[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [labels, setLabels] = useState<Label[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [openState, setOpenState] = useState<Record<string, boolean>>({});
   const [justAdded, setJustAdded] = useState<Set<string>>(() => new Set());
@@ -106,6 +108,7 @@ export const PlanDayView: React.FC = () => {
       subscribeToAllSections(setSections),
       subscribeToAreas(setAreas),
       subscribeToContacts(setContacts),
+      subscribeToLabels(setLabels),
       subscribeToBlocks(setBlocks),
     ];
     return () => unsubs.forEach((u) => u());
@@ -396,7 +399,7 @@ export const PlanDayView: React.FC = () => {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="ui-column-title">Candidatas</span>
               <div className="flex items-center gap-2">
-              <FilterButton filters={filters} onChange={setFilters} sources={{ areas, contacts }} />
+              <FilterButton filters={filters} onChange={setFilters} sources={{ areas, contacts, labels }} />
               {/* Dois critérios para olhar para a mesma lista: por secção, que
                   é onde o trabalho vive, ou pelo grau de responsabilidade, que
                   é quanto dele é mesmo meu. A ordem dentro de cada grupo é
@@ -421,7 +424,7 @@ export const PlanDayView: React.FC = () => {
               </div>
               </div>
             </div>
-            <ActiveFilters filters={filters} onChange={setFilters} sources={{ areas, contacts }} className="mb-3" />
+            <ActiveFilters filters={filters} onChange={setFilters} sources={{ areas, contacts, labels }} className="mb-3" />
 
             {/* Fora de qualquer zona de largar, e do lado das candidatas: o
                 que se escreve aqui é uma tarefa como as outras, por escolher.
@@ -509,7 +512,7 @@ export const PlanDayView: React.FC = () => {
                                     {/* Tudo o que é sobre a tarefa numa linha só, com o
                                         responsável a fechá-la à direita — o mesmo
                                         arranjo dos cartões dos quadros. */}
-                                    {(task.dueDate || area || assignee) && (
+                                    {(task.dueDate || area || assignee || hasLabels(task.labels, labels)) && (
                                       <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                                         {task.dueDate && (
                                           <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
@@ -522,6 +525,7 @@ export const PlanDayView: React.FC = () => {
                                             <span className="truncate">{area.name}</span>
                                           </span>
                                         )}
+                                        <TaskLabels ids={task.labels} labels={labels} />
                                         <AssigneeBadge person={assignee} className="ml-auto" />
                                       </span>
                                     )}

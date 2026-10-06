@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.44.3",
+    date: "2026-10-06",
+    entries: [
+      {
+        kind: "correção",
+        title: "Etiquetas iguais em todo o lado",
+        body: "Nos cartões com referência, a etiqueta aparecia encostada à direita, cortada a meio («C…») ou só com o ponto: a referência, que só se vê com o rato por cima, ocupava espaço mesmo escondida e empurrava-a. Agora a referência vai para o fim da linha e é ela a encolher. E as etiquetas passam a ter a mesma cara em todos os ecrãs — o ponto da cor e o nome —: a lista deixa as pílulas coloridas (que no telemóvel nem apareciam), e o Hoje e o planeamento, que não as mostravam, passam a mostrá-las. O planeamento ganha também o filtro por etiqueta.",
+      },
+    ],
+  },
+  {
     version: "1.44.2",
     date: "2026-10-05",
     entries: [
