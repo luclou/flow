@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.44.4",
+    date: "2026-10-06",
+    entries: [
+      {
+        kind: "correção",
+        title: "Apagar uma coluna já não faz aparecer «Sem secção» vazia",
+        body: "Ao eliminar uma coluna, as tarefas dela passam para «Sem secção» — incluindo as já concluídas. A coluna aparecia então no quadro com um 0 no título, só para guardar tarefas fechadas. Agora só aparece quando tem alguma coisa por fazer; as concluídas continuam na gaveta «Concluídas», em baixo.",
+      },
+    ],
+  },
+  {
     version: "1.44.3",
     date: "2026-10-06",
     entries: [

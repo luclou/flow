@@ -385,8 +385,12 @@ export const BoardView = ({ list }: { list: List }) => {
         >
           <div className="flex h-full gap-8 items-start">
             {(() => {
-              const { pending: unsectionedPending, done: unsectionedDone } = getTasksForSection(null);
-              const showUnsectioned = unsectionedPending.length > 0 || unsectionedDone.length > 0 || sections.length === 0;
+              const { pending: unsectionedPending } = getTasksForSection(null);
+              // Só com trabalho por fazer (ou num quadro ainda sem secções). As
+              // concluídas não chegam: apagar uma coluna manda para aqui as
+              // tarefas dela, as fechadas também, e a coluna aparecia com um 0
+              // no título. Essas continuam na gaveta das concluídas, em baixo.
+              const showUnsectioned = unsectionedPending.length > 0 || sections.length === 0;
 
               if (!showUnsectioned) return null;
 
