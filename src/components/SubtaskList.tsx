@@ -58,30 +58,36 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
    * obrigava a reescrevê-lo. Agora fica.
    */
   const creating = useRef(false);
-  const add = async (refocus: boolean) => {
-    const title = newTitle.trim();
+  const add = (refocus: boolean) => addMany([newTitle], refocus);
+
+  /** Uma subtarefa por título, pela ordem dada, no fim da lista. */
+  const addMany = async (raw: string[], refocus: boolean) => {
+    const titles = raw.map((t) => t.trim()).filter(Boolean);
     // A guarda é uma ref e não o estado: `setNewTitle("")` só se vê no render
     // seguinte, e duas chamadas encavalitadas liam ambas o texto antigo.
-    if (!title || creating.current) return;
+    if (titles.length === 0 || creating.current) return;
     creating.current = true;
     setNewTitle("");
     if (refocus) inputRef.current?.focus();
 
-    const order = ordered.length ? ordered[ordered.length - 1].order + 1000 : Date.now();
+    const last = ordered.length ? ordered[ordered.length - 1].order : Date.now();
+    const made: Task[] = [];
     try {
-      const payload = await encrypt({ title });
-      const created = await createTask({
-        ...payload,
-        parentId: parent.id,
-        // Same space as the parent, so a workspace move or delete takes its
-        // subtasks with it.
-        listId: parent.listId,
-        sectionId: parent.sectionId,
-        order,
-      });
-      applyLocal([
-        ...ordered,
-        {
+      // Uma de cada vez e não em paralelo: a ordem das linhas é a ordem dos
+      // passos, e pedidos em paralelo ao Pi chegavam baralhados.
+      for (const [i, title] of titles.entries()) {
+        const order = last + (i + 1) * 1000;
+        const payload = await encrypt({ title });
+        const created = await createTask({
+          ...payload,
+          parentId: parent.id,
+          // Same space as the parent, so a workspace move or delete takes its
+          // subtasks with it.
+          listId: parent.listId,
+          sectionId: parent.sectionId,
+          order,
+        });
+        made.push({
           ...(created as Task),
           id: created.id,
           title,
@@ -92,18 +98,37 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
           listId: parent.listId,
           sectionId: parent.sectionId,
           order,
-        } as Task,
-      ]);
+        } as Task);
+      }
     } catch (err) {
-      // Se a escrita falhou, o texto volta ao campo em vez de se perder —
-      // é a mesma promessa que esta alteração veio fazer.
+      // Se a escrita falhou, o que ficou por criar volta ao campo em vez de se
+      // perder. Separado por " · " e não por quebras de linha: o campo é de
+      // uma linha só, e o browser colava as linhas umas às outras.
       console.error(err);
-      setNewTitle(title);
+      setNewTitle(titles.slice(made.length).join(" · "));
     } finally {
+      if (made.length) applyLocal([...ordered, ...made]);
       // No `finally`: sem isto, uma falha deixava a guarda levantada e a
       // caixa deixava de criar seja o que for, para o resto da sessão.
       creating.current = false;
     }
+  };
+
+  /**
+   * Colar várias linhas cria uma subtarefa por linha — uma lista copiada de um
+   * email ou de notas passa a passos de uma vez. O que já estava escrito no
+   * campo junta-se à colagem no sítio do cursor, como numa colagem normal.
+   * Uma só linha cola como sempre.
+   */
+  const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData("text/plain");
+    if (!/\r?\n/.test(text.trim())) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const start = el.selectionStart ?? newTitle.length;
+    const end = el.selectionEnd ?? newTitle.length;
+    const whole = newTitle.slice(0, start) + text + newTitle.slice(end);
+    addMany(whole.split(/\r?\n/).map(stripListMarker), true);
   };
 
   const toggle = (sub: Task) => {
@@ -296,6 +321,7 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
           // deitar fora. Escape limpa primeiro, e por isso continua a ser a
           // maneira de desistir do que se escreveu.
           onBlur={() => add(false)}
+          onPaste={onPaste}
           onKeyDown={(e) => { if (e.key === "Escape") setNewTitle(""); }}
           placeholder="Adicionar subtarefa"
           aria-label="Adicionar subtarefa"
@@ -305,6 +331,14 @@ export const SubtaskList: React.FC<SubtaskListProps> = ({ parent, subtasks, appl
     </div>
   );
 };
+
+/**
+ * Tira o marcador de lista do início de uma linha colada: "- ", "* ", "• ",
+ * "1. ", "2) ", e as caixas "[ ]"/"[x]" do Markdown. Copiada de notas, uma
+ * lista traz quase sempre um destes, e como título de passo é só ruído.
+ */
+const stripListMarker = (line: string) =>
+  line.trim().replace(/^(?:[-*•–]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s+)?/, "");
 
 /** The first subtask still to do — what a card shows under its title. */
 export const nextPendingSubtask = (subtasks: Task[]): Task | undefined =>

@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.45.0",
+    date: "2026-10-07",
+    entries: [
+      {
+        kind: "novo",
+        title: "Colar uma lista cria uma subtarefa por linha",
+        body: "Colar no campo «Adicionar subtarefa» um texto com várias linhas — uma lista copiada de um email, de notas, do Obsidian — cria uma subtarefa por linha, pela mesma ordem. Os marcadores de lista do início («- », «• », «1. », «[ ]») saem, e as linhas em branco são ignoradas. Uma linha só cola como sempre.",
+      },
+    ],
+  },
+  {
     version: "1.44.5",
     date: "2026-10-07",
     entries: [
