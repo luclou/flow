@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.44.5",
+    date: "2026-10-07",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "No Hoje, o que já está feito sai do caminho",
+        body: "Nos blocos do dia, as tarefas com o trabalho de hoje feito — «Feito por hoje», ou concluídas — ficavam com o mesmo destaque das que ainda estão por fazer, e era preciso ler cada linha para saber onde havia trabalho. Agora aparecem esbatidas, sem a linha da descrição e com o círculo em cinzento em vez da cor da prioridade, como já acontecia no planeamento. Passar-lhes o rato por cima devolve-as inteiras.",
+      },
+    ],
+  },
+  {
     version: "1.44.4",
     date: "2026-10-06",
     entries: [

@@ -174,7 +174,8 @@ export const TaskCheckbox: React.FC<{
         "relative grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-2 transition-colors",
         "outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1",
         done
-          ? cn(tone.fill, "border-transparent")
+          // Apagado, o feito perde a cor da prioridade: já não pede atenção.
+          ? cn(muted ? "bg-slate-300 dark:bg-slate-600" : tone.fill, "border-transparent")
           : segmented
             // O rebordo dá lugar ao anel desenhado; o tom de fundo fica.
             ? cn("border-transparent", muted ? "hover:bg-slate-100 dark:hover:bg-slate-800" : cn(tone.tint, tone.hover))

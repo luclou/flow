@@ -456,6 +456,11 @@ const DayTaskRow: React.FC<{
   const finished = target.status === "done";
   const doneSubs = subs.filter((s) => s.status === "done").length;
   const description = (task.description ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  // O que o dia pedia desta tarefa já está feito: sai do caminho. Ao lado das
+  // por fazer parecia tudo igual, e os olhos tinham de ler cada linha para
+  // saber onde ainda há trabalho. Apagada e não escondida — continua a contar
+  // como feita no bloco, e passar-lhe o rato por cima devolve-a inteira.
+  const quiet = stepDone || task.status === "done";
 
   return (
     <li
@@ -470,6 +475,7 @@ const DayTaskRow: React.FC<{
         "group flex cursor-pointer items-start gap-2 bg-white px-2 py-3 transition-colors dark:bg-slate-900",
         "hover:bg-slate-50 dark:hover:bg-slate-800/40",
         isDragging && "rounded-lg shadow-lg ring-1 ring-slate-200 dark:ring-slate-700",
+        quiet && !isDragging && "opacity-60 hover:opacity-100 focus-visible:opacity-100",
       )}
     >
       <span
@@ -483,7 +489,7 @@ const DayTaskRow: React.FC<{
 
       {/* Sem subtarefa activa o círculo fica na linha do título, como sempre. */}
       {!onSubtask && (
-        <TaskCheckbox status={task.status} priority={task.priority} onToggle={() => onToggle(task)} steps={stepsOf(task, subs)} className="mt-0.5" />
+        <TaskCheckbox status={task.status} priority={task.priority} onToggle={() => onToggle(task)} muted={quiet} steps={stepsOf(task, subs)} className="mt-0.5" />
       )}
 
       <div className="min-w-0 flex-1">
@@ -500,7 +506,7 @@ const DayTaskRow: React.FC<{
           {task.title}
         </div>
         {/* A primeira linha da descrição, como nos quadros e nas listas. */}
-        {description && task.status !== "done" && (
+        {description && !quiet && (
           <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400" title={description}>{description}</p>
         )}
 
@@ -510,6 +516,7 @@ const DayTaskRow: React.FC<{
               status={target.status}
               priority={task.priority}
               onToggle={() => onToggle(target)}
+              muted={quiet}
               className="mt-px"
             />
             <span className={cn(
