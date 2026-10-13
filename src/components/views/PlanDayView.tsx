@@ -236,6 +236,9 @@ export const PlanDayView: React.FC = () => {
       ...lists.filter((l) => l.slug === "principal"),
       ...lists.filter((l) => l.slug === "backlog"),
       ...lists.filter((l) => !l.slug && l.id !== "inbox"),
+      // Por último e fechado: o que lá está não é para agora, mas um dia pode
+      // ser — escondê-lo de vez obrigava a ir buscá-lo antes de o planear.
+      ...lists.filter((l) => l.slug === "um-dia"),
     ];
 
     for (const list of ordered) {

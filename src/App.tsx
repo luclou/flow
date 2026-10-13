@@ -143,6 +143,14 @@ export default function App() {
           </AppLayout>
         }
       />
+      <Route
+        path="/um-dia"
+        element={
+          <AppLayout>
+            <WorkspaceRouter slug="um-dia" />
+          </AppLayout>
+        }
+      />
     </Routes>
   );
 }

@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.47.0",
+    date: "2026-10-13",
+    entries: [
+      {
+        kind: "novo",
+        title: "«Um dia/Talvez» passa a fazer parte da aplicação",
+        body: "Como o Principal e o Backlog, o «Um dia/Talvez» sai dos projetos e passa para o grupo de cima da barra lateral, com endereço próprio (/um-dia), e já não pode ser eliminado por engano. A lista que já tinhas foi adoptada tal como estava, com as mesmas tarefas. No planeamento do dia aparece em último lugar e fechada: o que lá está não é para agora, mas está à mão se um dia for.",
+      },
+    ],
+  },
+  {
     version: "1.46.0",
     date: "2026-10-13",
     entries: [

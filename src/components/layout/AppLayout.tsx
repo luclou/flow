@@ -159,10 +159,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   // Definições e Administração ficam só no menu do avatar: estavam nos dois
   // sítios, e a barra lateral é para onde se trabalha, não para a configuração.
-  // Principal e Backlog vêm da base de dados mas comportam-se como elementos
-  // da aplicação: entram no grupo de topo, entre "Hoje" e "Roda", e não no
-  // grupo dos projetos.
-  const systemLists = lists.filter(l => !!l.slug);
+  // Principal, Backlog e Um dia/Talvez vêm da base de dados mas comportam-se
+  // como elementos da aplicação: entram no grupo de topo, entre "Hoje" e
+  // "Roda", e não no grupo dos projetos.
+  // Ordem fixa, e não a de criação: um espaço adoptado pelo nome pode ter
+  // sido criado antes do Principal, e saltava-lhe à frente.
+  const SYSTEM_ORDER = ["principal", "backlog", "um-dia"];
+  const systemLists = lists
+    .filter(l => !!l.slug)
+    .sort((a, b) => SYSTEM_ORDER.indexOf(a.slug!) - SYSTEM_ORDER.indexOf(b.slug!));
   const projectLists = lists.filter(l => l.id !== "inbox" && !l.slug);
 
   // Superfícies de trabalho diário primeiro, referência depois. Principal e

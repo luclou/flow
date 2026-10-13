@@ -433,9 +433,12 @@ async function setupDatabase() {
 }
 
 /** Os espaços que são parte da aplicação, com as colunas de origem. */
-const SYSTEM_LISTS = [
-  { slug: "principal", name: "Principal", sections: ["Backlog da semana", "Despachar", "Focar", "À Espera"] },
-  { slug: "backlog", name: "Backlog", sections: ["Por começar", "Despachar", "Focar"] },
+const SYSTEM_LISTS: { slug: string; name: string; viewType: "list" | "kanban"; sections: string[] }[] = [
+  { slug: "principal", name: "Principal", viewType: "kanban", sections: ["Backlog da semana", "Despachar", "Focar", "À Espera"] },
+  { slug: "backlog", name: "Backlog", viewType: "kanban", sections: ["Por começar", "Despachar", "Focar"] },
+  // O que não é para agora mas não se quer perder. Uma lista simples e sem
+  // colunas: é um sítio para pousar, não para gerir.
+  { slug: "um-dia", name: "Um dia/Talvez", viewType: "list", sections: [] },
 ];
 
 /**
@@ -472,7 +475,7 @@ async function ensureSystemLists(db: any, ownerId: string) {
     try {
       await db.run(
         "INSERT INTO lists (id, name, ownerId, viewType, createdAt, slug) VALUES (?, ?, ?, ?, ?, ?)",
-        [id, spec.name, ownerId, "kanban", Date.now(), spec.slug],
+        [id, spec.name, ownerId, spec.viewType, Date.now(), spec.slug],
       );
     } catch (err: any) {
       // O índice único recusou: outro pedido criou-o entretanto. Nada a fazer,
