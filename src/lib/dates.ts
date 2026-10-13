@@ -32,6 +32,53 @@ export const dueChipClass: Record<DueState, string> = {
   upcoming: "text-slate-500 dark:text-slate-400",
 };
 
+export type DeadlineTone = "calm" | "near" | "past";
+
+/**
+ * Como um PRAZO se lê hoje — o de um objetivo ou o de uma tarefa. Nunca o
+ * `horizon` de um objetivo, que não tem atraso nenhum, nem a data planeada de
+ * uma tarefa, que é uma intenção minha e não uma data de fora.
+ *
+ * O tom nunca é vermelho e a cor nunca vai sozinha: vem sempre a palavra ao
+ * lado, como no resto da app. Um prazo que passou informa, não repreende — a
+ * data foi de outra pessoa, e estar atrasado é diferente de ter falhado.
+ */
+export const describeDeadline = (deadline: number): { text: string; tone: DeadlineTone } => {
+  const dias = differenceInCalendarDays(deadline, Date.now());
+  if (dias < 0) {
+    return {
+      text: dias === -1 ? "o prazo era ontem" : `o prazo passou há ${-dias} dias`,
+      tone: "past",
+    };
+  }
+  if (dias === 0) return { text: "o prazo é hoje", tone: "near" };
+  if (dias === 1) return { text: "o prazo é amanhã", tone: "near" };
+  if (dias <= 7) return { text: `prazo daqui a ${dias} dias`, tone: "near" };
+  return { text: `prazo ${formatDue(deadline)}`, tone: "calm" };
+};
+
+/**
+ * O mesmo prazo, curto, para a linha de metadados de um cartão — onde "o
+ * prazo passou há 3 dias" não cabe ao lado da data e das etiquetas.
+ */
+export const shortDeadline = (deadline: number): { text: string; tone: DeadlineTone } => {
+  const dias = differenceInCalendarDays(deadline, Date.now());
+  if (dias < -1) return { text: `prazo há ${-dias} dias`, tone: "past" };
+  if (dias === -1) return { text: "prazo ontem", tone: "past" };
+  if (dias === 0) return { text: "prazo hoje", tone: "near" };
+  if (dias === 1) return { text: "prazo amanhã", tone: "near" };
+  if (dias <= 7) return { text: `prazo em ${dias} dias`, tone: "near" };
+  return { text: `prazo ${format(deadline, "d MMM", { locale: pt })}`, tone: "calm" };
+};
+
+/** A cor do prazo: cinzento longe, âmbar perto ou passado. Nunca vermelho —
+ *  e a palavra "prazo" vai sempre ao lado. */
+export const deadlineToneClass: Record<DeadlineTone, string> = {
+  calm: "text-slate-500 dark:text-slate-400",
+  near: "font-medium text-amber-700 dark:text-amber-500",
+  past: "font-medium text-amber-700 dark:text-amber-500",
+};
+
 /**
  * A data de uma tarefa à espera de outra pessoa, lida como "quando fazer follow-up".
  *

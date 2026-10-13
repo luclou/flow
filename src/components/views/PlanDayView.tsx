@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
 import { Area, Block, Contact, Label, List, RESPONSIBILITY_RINGS, Section, Task } from "@/src/types";
 import { TaskLabels, hasLabels } from "@/src/components/TaskLabels";
+import { DeadlineChip, hasDeadline } from "@/src/components/DeadlineChip";
 import { createTask, subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToLabels, subscribeToSubtasks, updateTask } from "@/src/lib/api";
 import { classifyDue, dayBucket, todayStart, tomorrowStart } from "@/src/lib/planning";
 import { useOpenTask } from "@/src/lib/use-open-task";
@@ -512,13 +513,14 @@ export const PlanDayView: React.FC = () => {
                                     {/* Tudo o que é sobre a tarefa numa linha só, com o
                                         responsável a fechá-la à direita — o mesmo
                                         arranjo dos cartões dos quadros. */}
-                                    {(task.dueDate || area || assignee || hasLabels(task.labels, labels)) && (
+                                    {(task.dueDate || hasDeadline(task) || area || assignee || hasLabels(task.labels, labels)) && (
                                       <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                                         {task.dueDate && (
                                           <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
                                             <CalendarIcon size={12} /> {formatDue(task.dueDate)}
                                           </span>
                                         )}
+                                        <DeadlineChip task={task} />
                                         {area && (
                                           <span className="ui-meta min-w-0 text-slate-500 dark:text-slate-400">
                                             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: area.color }} />

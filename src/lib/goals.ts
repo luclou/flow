@@ -1,6 +1,5 @@
 import { differenceInCalendarDays } from "date-fns";
 import { Goal, GoalHorizon, Task } from "@/src/types";
-import { formatDue } from "@/src/lib/dates";
 import { effectivePlanning, todayStart } from "@/src/lib/planning";
 
 /**
@@ -202,30 +201,6 @@ export const countSituations = (goals: Goal[], tasks: Task[]): Record<GoalSituat
   };
   for (const m of goals) if (!isClosed(m)) n[situationOf(m, tasks)]++;
   return n;
-};
-
-export type DeadlineTone = "calm" | "near" | "past";
-
-/**
- * Como um PRAZO se lê hoje. Só para `dueDate` — o `horizon` nunca passa por
- * aqui, porque um horizonte não tem atraso nenhum.
- *
- * O tom nunca é vermelho e a cor nunca vai sozinha: vem sempre a palavra ao
- * lado, como no resto da app. Um prazo que passou informa, não repreende — a
- * data foi de outra pessoa, e estar atrasado é diferente de ter falhado.
- */
-export const describeDeadline = (dueDate: number): { text: string; tone: DeadlineTone } => {
-  const dias = differenceInCalendarDays(dueDate, Date.now());
-  if (dias < 0) {
-    return {
-      text: dias === -1 ? "o prazo era ontem" : `o prazo passou há ${-dias} dias`,
-      tone: "past",
-    };
-  }
-  if (dias === 0) return { text: "o prazo é hoje", tone: "near" };
-  if (dias === 1) return { text: "o prazo é amanhã", tone: "near" };
-  if (dias <= 7) return { text: `prazo daqui a ${dias} dias`, tone: "near" };
-  return { text: `prazo ${formatDue(dueDate)}`, tone: "calm" };
 };
 
 /**

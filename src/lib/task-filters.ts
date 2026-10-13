@@ -15,6 +15,8 @@ import { todayStart } from "@/src/lib/planning";
  */
 
 export type DueFilter = "overdue" | "today" | "week" | "none";
+/** O prazo: já passou, nos próximos 7 dias (hoje incluído), ou nenhum. */
+export type DeadlineFilter = "past" | "week" | "none";
 export const NONE = "none";
 
 export interface TaskFilters {
@@ -23,6 +25,7 @@ export interface TaskFilters {
   rings: string[];
   priorities: number[];
   due: DueFilter[];
+  deadlines: DeadlineFilter[];
   assignees: string[];
   labels: string[];
   goals: string[];
@@ -31,7 +34,7 @@ export interface TaskFilters {
 }
 
 export const EMPTY_FILTERS: TaskFilters = {
-  areas: [], rings: [], priorities: [], due: [], assignees: [], labels: [], goals: [], kinds: [], sections: [],
+  areas: [], rings: [], priorities: [], due: [], deadlines: [], assignees: [], labels: [], goals: [], kinds: [], sections: [],
 };
 
 export type FilterKey = keyof TaskFilters;
@@ -55,6 +58,14 @@ const matchesDue = (t: Task, d: DueFilter): boolean => {
   return dueState(t.dueDate, t.status) === d;
 };
 
+const matchesDeadline = (t: Task, d: DeadlineFilter): boolean => {
+  if (d === "none") return t.deadline == null;
+  if (t.deadline == null || t.status === "done") return false;
+  const start = todayStart();
+  if (d === "past") return t.deadline < start;
+  return t.deadline >= start && t.deadline < start + 7 * 86_400_000;
+};
+
 const anyOf = <T,>(chosen: T[], test: (v: T) => boolean) => chosen.length === 0 || chosen.some(test);
 
 export const matchesFilters = (t: Task, f: TaskFilters): boolean =>
@@ -62,6 +73,7 @@ export const matchesFilters = (t: Task, f: TaskFilters): boolean =>
   anyOf(f.rings, (r) => (r === NONE ? t.responsibility == null : String(t.responsibility) === r)) &&
   anyOf(f.priorities, (p) => (t.priority ?? 4) === p) &&
   anyOf(f.due, (d) => matchesDue(t, d)) &&
+  anyOf(f.deadlines, (d) => matchesDeadline(t, d)) &&
   anyOf(f.assignees, (a) => (a === NONE ? !t.assigneeId : t.assigneeId === a)) &&
   anyOf(f.labels, (l) => (l === NONE ? (t.labels ?? []).length === 0 : (t.labels ?? []).includes(l))) &&
   anyOf(f.goals, (g) => (g === NONE ? !t.goalId : t.goalId === g)) &&

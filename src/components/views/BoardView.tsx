@@ -13,6 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
 import { TaskLabels, hasLabels } from "../TaskLabels";
+import { DeadlineChip, hasDeadline } from "../DeadlineChip";
+import { SORT_OPTIONS, TaskSort, compareTasks } from "@/src/lib/task-sort";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { stepsOf } from "@/src/lib/task-steps";
@@ -65,7 +67,7 @@ export const BoardView = ({ list }: { list: List }) => {
   useEffect(() => setFilters(EMPTY_FILTERS), [list.id]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
-  const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
+  const [sortBy, setSortBy] = useState<TaskSort>("order");
 
   const { isUnlocked, getKey, lock } = useEncryption();
   const encryptKey = list.encrypted ? getKey(list.id) : undefined;
@@ -293,17 +295,7 @@ export const BoardView = ({ list }: { list: List }) => {
     // animação, em vez de saltar para a gaveta no mesmo fotograma — ver
     // useCompletionGrace.
     const pending = result.filter(t => t.status !== "done" || heldDone.has(t.id));
-    pending.sort((a, b) => {
-      if (sortBy === "dueDate") {
-        if (!a.dueDate) return 1;
-        if (!b.dueDate) return -1;
-        return a.dueDate - b.dueDate;
-      } else if (sortBy === "alphabetic") {
-        return a.title.localeCompare(b.title);
-      } else {
-        return a.order - b.order;
-      }
-    });
+    pending.sort(compareTasks(sortBy));
 
     const done = result.filter(t => t.status === "done" && !heldDone.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt);
 
@@ -352,24 +344,14 @@ export const BoardView = ({ list }: { list: List }) => {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={() => setSortBy("order")} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Manual (Arrastar)</span>
-                  {sortBy === "order" && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setSortBy("dueDate")} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Data de Vencimento</span>
-                  {sortBy === "dueDate" && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setSortBy("alphabetic")} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Alfabética</span>
-                  {sortBy === "alphabetic" && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
+              {SORT_OPTIONS.map((o) => (
+                <DropdownMenuItem key={o.value} onClick={() => setSortBy(o.value)} className="text-sm">
+                  <div className="flex w-full items-center justify-between">
+                    <span>{o.label}</span>
+                    {sortBy === o.value && <CheckCircle2 size={14} className="text-blue-500" />}
+                  </div>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -1038,6 +1020,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                     <BellRing size={12} aria-hidden /> {chase.text}
                   </span>
                 )}
+                <DeadlineChip task={task} />
                 <TaskLabels ids={task.labels} labels={labels ?? []} />
                 {linksChip}
                 <TaskReference reference={task.reference} className={REF_SHRINKS_FIRST} />
@@ -1052,13 +1035,16 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 Sem stopPropagation geral: um já viveu aqui e engolia os
                 cliques destinados a abrir a tarefa. Os filhos interactivos
                 travam a propagação por sua conta. */}
-            {!asWaiting && (task.dueDate || parseReference(task.reference) || linkCount > 0 || assignee || withLabels) && (
-              <div className="mt-2 ml-[30px] flex min-w-0 items-center gap-3">
+            {!asWaiting && (task.dueDate || hasDeadline(task) || parseReference(task.reference) || linkCount > 0 || assignee || withLabels) && (
+              // Pode quebrar: com a data planeada e o prazo, uma linha de
+              // 256px deixou de chegar para tudo, e encolher apagava nomes.
+              <div className="mt-2 ml-[30px] flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 {task.dueDate && (
                   <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
                     <CalendarIcon size={12} /> {formatDue(task.dueDate)}
                   </span>
                 )}
+                <DeadlineChip task={task} />
                 <TaskLabels ids={task.labels} labels={labels ?? []} />
                 {linksChip}
                 {/* A referência por último, e a primeira a encolher: só se vê

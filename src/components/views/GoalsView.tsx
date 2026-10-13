@@ -11,7 +11,7 @@ import {
 } from "@/src/lib/api";
 import {
   HORIZON_LABEL, HORIZONS, GoalSituation, SITUATION_LABEL, byClosedAt,
-  byDeadlineThenOrder, countSituations, describeDeadline, describeWaiting,
+  byDeadlineThenOrder, countSituations, describeWaiting,
   doneStepsOf, isClosed, openStepsOf, reorderSteps, situationOf, tallyOf,
 } from "@/src/lib/goals";
 import { useEncryption } from "@/src/lib/encryption-provider";
@@ -23,7 +23,7 @@ import { groupByParent } from "@/src/components/SubtaskHint";
 import { stepsOf } from "@/src/lib/task-steps";
 import { TaskModal } from "@/src/components/TaskModal";
 import { useOpenTask } from "@/src/lib/use-open-task";
-import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
+import { deadlineToneClass, describeDeadline, dueChipClass, dueState, formatDue } from "@/src/lib/dates";
 import { dayBucket } from "@/src/lib/planning";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -563,12 +563,7 @@ const GoalCard: React.FC<{
               decidida por quem está a ler, e misturá-la com as etiquetas
               perdia-a no meio delas. */}
           {prazo && (
-            <p className={cn(
-              "mt-2 flex items-center gap-1.5 text-xs font-medium",
-              prazo.tone === "calm"
-                ? "text-slate-500 dark:text-slate-400"
-                : "text-amber-700 dark:text-amber-500",
-            )}>
+            <p className={cn("mt-2 flex items-center gap-1.5 text-xs font-medium", deadlineToneClass[prazo.tone])}>
               <CalendarClock size={13} className="shrink-0" />
               {prazo.text}
             </p>

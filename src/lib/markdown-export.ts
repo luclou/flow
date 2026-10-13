@@ -65,7 +65,9 @@ const metaTail = (task: Task, ctx: RenderContext): string => {
   const bits: string[] = [];
 
   if (task.priority && task.priority !== 4) bits.push(`\`${PRIORITY_NAMES[task.priority]}\``);
-  if (task.dueDate) bits.push(format(task.dueDate, "d MMM yyyy", { locale: pt }));
+  // Com a palavra à frente: duas datas soltas na mesma linha não se distinguiam.
+  if (task.dueDate) bits.push(`planeada ${format(task.dueDate, "d MMM yyyy", { locale: pt })}`);
+  if (task.deadline) bits.push(`prazo ${format(task.deadline, "d MMM yyyy", { locale: pt })}`);
 
   const area = task.areaId ? ctx.areas.find((a) => a.id === task.areaId) : undefined;
   const ring = task.responsibility != null ? RESPONSIBILITY_RINGS[task.responsibility] : undefined;

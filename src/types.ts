@@ -79,7 +79,18 @@ export interface Task {
   listId: string;
   sectionId: string | null; // null means inbox or unsectioned
   ownerId: string;
+  /**
+   * A data PLANEADA: o dia em que conto fazer a tarefa. É dela que vivem o
+   * plano do dia, o Hoje e as "atrasadas". O nome do campo é de antes de
+   * haver prazo, e ficou para não reescrever a base de dados.
+   */
   dueDate: number | null;
+  /**
+   * O prazo: até quando TEM de estar feita — quase sempre uma data de fora.
+   * Não planeia nada; informa. Passado lê-se "o prazo passou", nunca a
+   * vermelho (ver `describeDeadline`).
+   */
+  deadline?: number | null;
   order: number;
   createdAt: number;
   updatedAt: number;

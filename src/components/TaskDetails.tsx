@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { MoveIntoField } from "@/src/components/MoveIntoField";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { moveTaskToSpace } from "@/src/lib/move-space";
-import { CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, Inbox, Link2, Copy, Check, Target, Plus } from "lucide-react";
+import { CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, CalendarClock, Inbox, Link2, Copy, Check, Target, Plus } from "lucide-react";
 import { Task, TaskKind, Contact, List, Section, Label, Area, Goal, RESPONSIBILITY_RINGS } from "@/src/types";
 import {
   DropdownMenu,
@@ -11,7 +11,8 @@ import {
   DropdownMenuTrigger,
 } from "@/src/components/ui/dropdown-menu";
 import { DatePicker } from "@/src/components/ui/date-picker";
-import { dueState, formatDue } from "@/src/lib/dates";
+import { deadlineToneClass, describeDeadline, dueState, formatDue } from "@/src/lib/dates";
+import { startOfDay } from "date-fns";
 import { classifyDue } from "@/src/lib/planning";
 import { SubtaskList } from "@/src/components/SubtaskList";
 import { TaskComments } from "@/src/components/TaskComments";
@@ -201,6 +202,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   const requester = contacts?.find((c) => c.id === task.requesterId);
   const spaces = [INBOX_SPACE, ...(lists ?? []).filter((l) => l.id !== "inbox")];
   const { getKey } = useEncryption();
+  const plannedAfterDeadline = task.status !== "done" && task.deadline != null && task.dueDate != null &&
+    startOfDay(task.dueDate).getTime() > startOfDay(task.deadline).getTime();
   const isLocked = (l: { id: string; encrypted?: boolean }) => !!l.encrypted && !getKey(l.id);
 
   // Outro espaço não é só outro `listId`: as subtarefas e os comentários vão
@@ -607,7 +610,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             data no detalhe de uma tarefa é uma decisão do momento; o plano do
             dia faz-se no ecrã de planeamento, e só lá. */}
         <DatePicker value={task.dueDate} onChange={(dueDate) => onPatch(classifyDue(dueDate, "execution"))}>
-            <PropRow label="Data">
+            <PropRow label="Planeada">
               {task.dueDate ? (
                 <>
                   <CalendarIcon
@@ -622,7 +625,32 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                   </span>
                 </>
               ) : (
-                <EmptyValue label="Adicionar data" />
+                <EmptyValue label="Planear para um dia" />
+              )}
+            </PropRow>
+          </DatePicker>
+
+        {/* O prazo não mexe no plano — é só uma data, sem classificação. Por
+            isso grava-se sozinho, ao contrário da data planeada acima. */}
+        <DatePicker value={task.deadline ?? null} onChange={(deadline) => onPatch({ deadline })}>
+            <PropRow label="Prazo" className={plannedAfterDeadline ? "items-start" : undefined}>
+              {task.deadline ? (
+                <span className="flex min-w-0 flex-col items-end">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <CalendarClock size={13} className={cn("shrink-0", task.status === "done" ? "text-slate-400 dark:text-slate-500" : deadlineToneClass[describeDeadline(task.deadline).tone])} />
+                    <span className={cn("truncate", task.status !== "done" && deadlineToneClass[describeDeadline(task.deadline).tone])}>
+                      {formatDue(task.deadline, "d MMM yyyy")}
+                    </span>
+                  </span>
+                  {/* Planeada para depois do prazo: diz-se, sem bloquear. Pode
+                      ser de propósito, mas raramente é. Na própria linha do
+                      prazo, para se ler como uma nota sobre ele. */}
+                  {plannedAfterDeadline && (
+                    <span className="mt-0.5 text-xs text-amber-700 dark:text-amber-500">planeada para depois do prazo</span>
+                  )}
+                </span>
+              ) : (
+                <EmptyValue label="Adicionar prazo" />
               )}
             </PropRow>
           </DatePicker>

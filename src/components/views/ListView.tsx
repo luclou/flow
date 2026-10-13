@@ -22,6 +22,8 @@ import { TaskDetails } from "../TaskDetails";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
 import { TaskLabels, hasLabels } from "../TaskLabels";
+import { DeadlineChip, hasDeadline } from "../DeadlineChip";
+import { SORT_OPTIONS, TaskSort, compareTasks } from "@/src/lib/task-sort";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { DayStepToast, DayStepCelebration } from "../DayStepToast";
 import { TaskCheckbox } from "../TaskCheckbox";
@@ -126,7 +128,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   }, [displayTasks, areas, filter]);
 
   // Sort and Filter state
-  const [sortBy, setSortBy] = useState<"order" | "dueDate" | "alphabetic">("order");
+  const [sortBy, setSortBy] = useState<TaskSort>("order");
   const [filters, setFilters] = useState<TaskFilters>(EMPTY_FILTERS);
   // Um filtro é sobre o ecrã que se está a ver: mudar de espaço começa limpo,
   // em vez de levar para o seguinte um critério que já ninguém lembra.
@@ -257,17 +259,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     // Sort pending tasks. Uma tarefa acabada de concluir conta ainda como
     // pendente durante o tempo da animação — ver useCompletionGrace.
     const pending = result.filter(t => t.status !== "done" || heldDone.has(t.id));
-    pending.sort((a, b) => {
-      if (sortBy === "dueDate") {
-        if (!a.dueDate) return 1;
-        if (!b.dueDate) return -1;
-        return a.dueDate - b.dueDate;
-      } else if (sortBy === "alphabetic") {
-        return a.title.localeCompare(b.title);
-      } else {
-        return a.order - b.order;
-      }
-    });
+    pending.sort(compareTasks(sortBy));
 
     // Done tasks always sorted by updated/created
     const done = result.filter(t => t.status === "done" && !heldDone.has(t.id)).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -518,24 +510,14 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={() => setSortBy("order")} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Manual (Arrastar)</span>
-                  {sortBy === "order" && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setSortBy("dueDate")} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Data de Vencimento</span>
-                  {sortBy === "dueDate" && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setSortBy("alphabetic")} className="text-sm">
-                <div className="flex w-full items-center justify-between">
-                  <span>Alfabética</span>
-                  {sortBy === "alphabetic" && <CheckCircle2 size={14} className="text-blue-500" />}
-                </div>
-              </DropdownMenuItem>
+              {SORT_OPTIONS.map((o) => (
+                <DropdownMenuItem key={o.value} onClick={() => setSortBy(o.value)} className="text-sm">
+                  <div className="flex w-full items-center justify-between">
+                    <span>{o.label}</span>
+                    {sortBy === o.value && <CheckCircle2 size={14} className="text-blue-500" />}
+                  </div>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -739,7 +721,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
           <div className="flex flex-wrap items-center gap-2 mt-3 ml-7">
             <DatePicker value={newTaskDue} onChange={setNewTaskDue}>
               <button type="button" className="ui-chip border border-slate-200 text-slate-500 flex items-center gap-1 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800">
-                <CalendarIcon size={10} /> {newTaskDue ? format(newTaskDue, "dd MMM") : "Data"}
+                <CalendarIcon size={10} /> {newTaskDue ? format(newTaskDue, "dd MMM") : "Planear"}
               </button>
             </DatePicker>
             {/* Always open, never behind a chip: the reference is what links a
@@ -870,6 +852,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
     task.assigneeId ||
     parseReference(task.reference) ||
     task.dueDate ||
+    hasDeadline(task) ||
     hasLabels(task.labels, labels)
   );
 
@@ -1059,6 +1042,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                  <CalendarIcon size={12} /> {formatDue(task.dueDate)}
                </span>
             )}
+            <DeadlineChip task={task} />
           </div>
         )}
       </div>

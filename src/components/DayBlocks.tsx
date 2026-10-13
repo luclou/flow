@@ -3,6 +3,7 @@ import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, u
 import { Check, ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
 import { Block, Contact, Label, Task } from "@/src/types";
 import { TaskLabels, hasLabels } from "@/src/components/TaskLabels";
+import { DeadlineChip, hasDeadline } from "@/src/components/DeadlineChip";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad } from "@/src/lib/blocks";
 import { nextPendingSubtask } from "@/src/components/SubtaskList";
 import { countsForPlan, stepTakenOn, todayStart } from "@/src/lib/planning";
@@ -534,7 +535,7 @@ const DayTaskRow: React.FC<{
         {/* O que é sobre a tarefa numa linha só, como nos quadros: o passo do
             dia dado, as etiquetas, a referência, e o responsável a fechar a
             linha. */}
-        {(task.reference || stepDone || assignee || hasLabels(task.labels, labels)) && (
+        {(task.reference || stepDone || assignee || hasDeadline(task) || hasLabels(task.labels, labels)) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
             {/* Sem juízo e sem verde de "parabéns": diz o que ficou feito, não
                 avalia. E a palavra vem sempre, porque a cor sozinha não pode
@@ -544,6 +545,7 @@ const DayTaskRow: React.FC<{
                 <Check size={12} aria-hidden /> Feito por hoje
               </span>
             )}
+            <DeadlineChip task={task} />
             <TaskLabels ids={task.labels} labels={labels} />
             <TaskReference reference={task.reference} revealOnHover={false} />
             <AssigneeBadge person={assignee} className="ml-auto" />

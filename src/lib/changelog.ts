@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.46.0",
+    date: "2026-10-13",
+    entries: [
+      {
+        kind: "novo",
+        title: "Data planeada e prazo",
+        body: "Uma tarefa passa a ter duas datas. A que já existia chama-se agora «Planeada» — o dia em que contas fazê-la — e continua a mandar no plano do dia, no Hoje e nas atrasadas. A nova, «Prazo», é até quando tem de estar feita, quase sempre uma data que vem de fora. O prazo não planeia nada: aparece nos cartões do quadro, da lista, do Hoje e do planeamento como «prazo amanhã», «prazo em 3 dias», «prazo há 2 dias» — em âmbar quando está perto ou já passou, nunca a vermelho e sempre com a palavra. No detalhe, uma tarefa planeada para depois do prazo tem um aviso. Os filtros ganham o grupo «Prazo» (já passou, próximos 7 dias, sem prazo), o «Ordenar» ganha «Prazo», e a exportação em Markdown escreve as duas datas.",
+      },
+    ],
+  },
+  {
     version: "1.45.0",
     date: "2026-10-07",
     entries: [

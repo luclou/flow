@@ -367,6 +367,15 @@ async function setupDatabase() {
     console.log("migração: coluna tasks.movedIn adicionada");
   }
 
+  // O prazo: até quando a tarefa TEM de estar feita, quase sempre porque
+  // alguém de fora o disse. Fica ao lado do `dueDate`, que passa a ler-se como
+  // "quando a planeio fazer" — o plano do dia continua a viver só desse. Nulo
+  // na maioria: nem toda a tarefa tem um prazo, e inventar um era mentir.
+  if (!taskColumns.some((c: any) => c.name === "deadline")) {
+    await db.exec(`ALTER TABLE tasks ADD COLUMN deadline INTEGER`);
+    console.log("migração: coluna tasks.deadline adicionada");
+  }
+
   // Subtarefas deixadas noutro espaço quando a mãe mudou de sítio — mudar de
   // espaço não as levava. O ecrã procura-as no espaço da mãe, por isso
   // deixavam de aparecer. Só se reparam entre espaços sem cifra: as cifradas
@@ -815,10 +824,10 @@ async function startServer() {
     const task = req.body;
     const id = generateId();
     await db.run(
-      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, completedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId, goalId, goalOrder, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, title, description, status, priority, listId, sectionId, ownerId, dueDate, \"order\", createdAt, updatedAt, completedAt, labels, parentId, assigneeId, requesterId, reference, areaId, responsibility, planned, plannedFor, plannedAt, blockId, goalId, goalOrder, kind, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       // areaId/responsibility use `?? null`, not `|| null`: responsibility 0
       // ("Executo") is a legitimate value that `||` would turn into null.
-      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), task.status === "done" ? Date.now() : null, JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null, task.goalId ?? null, task.goalOrder ?? null, task.kind === "multi" ? "multi" : "mono"]
+      [id, task.title || "", task.description || "", task.status || "pending", task.priority || 4, task.listId || "inbox", task.sectionId || null, req.user.uid, task.dueDate || null, task.order || Date.now(), Date.now(), Date.now(), task.status === "done" ? Date.now() : null, JSON.stringify(task.labels || []), task.parentId || null, task.assigneeId || null, task.requesterId || null, task.reference || null, task.areaId ?? null, task.responsibility ?? null, task.planned === undefined ? null : (task.planned ? 1 : 0), task.plannedFor ?? null, task.plannedAt ?? null, task.blockId ?? null, task.goalId ?? null, task.goalOrder ?? null, task.kind === "multi" ? "multi" : "mono", task.deadline ?? null]
     );
     // Uma tarefa com subtarefas é sempre `multi`. O ecrã já não deixa criar
     // subtarefas numa `mono`, mas um separador aberto antes desta versão ainda
@@ -874,7 +883,7 @@ async function startServer() {
     }
 
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ?, kind = ?, movedIn = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ?, kind = ?, movedIn = ?, deadline = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -903,6 +912,7 @@ async function startServer() {
         updates.goalOrder !== undefined ? updates.goalOrder : t.goalOrder,
         kind,
         updates.movedIn !== undefined ? (updates.movedIn ? 1 : null) : t.movedIn,
+        updates.deadline !== undefined ? updates.deadline : t.deadline,
         req.params.id,
         req.user.uid
       ]

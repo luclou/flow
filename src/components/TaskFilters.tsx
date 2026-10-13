@@ -67,12 +67,23 @@ const buildGroups = ({ areas = [], contacts = [], labels = [], goals = [], secti
     },
     {
       key: "due",
-      title: "Data",
+      title: "Planeada",
       options: [
         { value: "overdue", label: "Atrasadas" },
         { value: "today", label: "Hoje" },
         { value: "week", label: "Próximos 7 dias" },
         { value: NONE, label: "Sem data" },
+      ],
+    },
+    {
+      key: "deadlines",
+      title: "Prazo",
+      options: [
+        // "Já passou" e não "Atrasadas": o prazo é de fora, e passá-lo é um
+        // facto, não uma falta (ver describeDeadline).
+        { value: "past", label: "Já passou" },
+        { value: "week", label: "Próximos 7 dias" },
+        { value: NONE, label: "Sem prazo" },
       ],
     },
     { key: "priorities", title: "Prioridade", options: PRIORITIES },
