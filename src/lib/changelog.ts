@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.49.2",
+    date: "2026-10-14",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "O que é para hoje fica à cabeça das candidatas, e não em «Sem bloco»",
+        body: "Decidir «Hoje» (ou «Amanhã», «Próxima semana») na pilha do que ficou para trás marca a data, mas já não põe a tarefa no plano: ela fica à esquerda, para ser arrumada num bloco por ti. As candidatas passam a ter dois grupos, cada um com a ordenação de sempre — primeiro «Para hoje» (prazo vencido ou de hoje, ou planeadas para hoje), depois «As restantes».",
+      },
+    ],
+  },
+  {
     version: "1.49.1",
     date: "2026-10-14",
     entries: [

@@ -10,7 +10,7 @@ import { Area, Block, Contact, Label, List, Section, Task } from "@/src/types";
 import { TaskLabels } from "@/src/components/TaskLabels";
 import { DeadlineChip } from "@/src/components/DeadlineChip";
 import { createTask, subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToLabels, subscribeToSubtasks, updateTask } from "@/src/lib/api";
-import { candidateOrder, classifyDue, dayBucket, needsTriage, nextMondayStart, todayStart, tomorrowStart } from "@/src/lib/planning";
+import { candidateOrder, candidateTier, classifyDue, dayBucket, needsTriage, nextMondayStart, todayStart, tomorrowStart } from "@/src/lib/planning";
 import { AnchorSlot } from "@/src/components/AnchorSlot";
 import { TriagePile, TriageDecision } from "@/src/components/TriagePile";
 import { showUndo } from "@/src/components/UndoToast";
@@ -267,10 +267,12 @@ export const PlanDayView: React.FC = () => {
           : d.when === "tomorrow" ? noonOf(tomorrowStart())
           : d.when === "monday" ? noonOf(nextMondayStart())
           : null;
-      // "planning" e não "execution": isto é planear, e é o que faz uma
-      // tarefa posta em "hoje" entrar no plano — sem bloco, à espera da
-      // atribuição que vem a seguir.
-      patch(task.id, { ...classifyDue(target, "planning"), blockId: null });
+      // Só a data, e não o plano: "execution" deixa a tarefa como candidata
+      // desse dia, à cabeça da lista da esquerda (é "para hoje"), e quem a
+      // arruma num bloco é a pessoa. Com "planning" ia direita para "Sem
+      // bloco", e o plano enchia-se de coisas que ninguém tinha escolhido
+      // para lá.
+      patch(task.id, { ...classifyDue(target, "execution"), blockId: null });
       const label = d.kind === "today" ? "hoje"
         : d.when === "tomorrow" ? "amanhã"
         : d.when === "monday" ? "a próxima segunda"
@@ -329,6 +331,26 @@ export const PlanDayView: React.FC = () => {
     const fresh = (t: Task) => (createdHere.has(t.id) ? 0 : 1);
     return open.sort((a, b) => fresh(a) - fresh(b) || someday(a) - someday(b) || order(a, b));
   }, [tasks, plan, filters, dayStart, somedayList, createdHere]);
+
+  /**
+   * As candidatas em dois grupos, cada um pela ordem acima: primeiro o que é
+   * para este dia — prazo vencido ou do dia, ou planeada para ele —, depois o
+   * resto. O que é para hoje não vai sozinho para o plano: fica aqui à
+   * cabeça, e é a pessoa que o arruma num bloco.
+   *
+   * O "Um dia/Talvez" fica sempre no segundo grupo, mesmo com prazo: foi
+   * largado de propósito, e não deve voltar a gritar.
+   */
+  const candidateGroups = useMemo(() => {
+    const forDay = (t: Task) => candidateTier(t, dayStart) < 2 && !(somedayList && t.listId === somedayList.id);
+    const today = candidates.filter(forDay);
+    const rest = candidates.filter((t) => !forDay(t));
+    const dayWord = day === "today" ? "hoje" : "amanhã";
+    return [
+      { id: "dia", label: `Para ${dayWord}`, hint: `prazo vencido ou de ${dayWord}, ou planeadas para ${dayWord}`, tasks: today },
+      { id: "resto", label: today.length ? "As restantes" : "Candidatas", hint: undefined as string | undefined, tasks: rest },
+    ].filter((g) => g.tasks.length > 0);
+  }, [candidates, dayStart, somedayList, day]);
 
   /**
    * A âncora: "o que tem mesmo de acontecer" no dia. Uma só, e escolhida antes
@@ -549,12 +571,23 @@ export const PlanDayView: React.FC = () => {
                 Não há mais nada por fazer. Está tudo no plano.
               </p>
             ) : (
-                        // Uma coluna só: em grelha os olhos andavam em ziguezague,
-                        // e a ordem — que agora é o que importa — perdia-se.
-                        <Droppable droppableId="cand:all" type="task" direction="vertical">
+              // Uma coluna só: em grelha os olhos andavam em ziguezague, e a
+              // ordem — que é o que importa — perdia-se. Dois grupos, cada um
+              // pela mesma ordem: o que é para este dia, e o resto.
+              <div className="space-y-5">
+                {candidateGroups.map((group) => (
+                  <div key={group.id} data-candidate-group={group.id}>
+                    <div className="mb-2 flex items-baseline gap-2 px-1">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-50">{group.label}</span>
+                      {group.hint && <span className="truncate text-xs text-slate-400 dark:text-slate-500">{group.hint}</span>}
+                      <span className="ml-auto shrink-0 rounded-full bg-slate-200/70 px-2 py-0.5 text-2xs font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                        {group.tasks.length}
+                      </span>
+                    </div>
+                        <Droppable droppableId={`cand:${group.id}`} type="task" direction="vertical">
                           {(dropProvided) => (
                         <div ref={dropProvided.innerRef} {...dropProvided.droppableProps} className="flex flex-col gap-2">
-                          {candidates.map((task, index) => {
+                          {group.tasks.map((task, index) => {
                             const area = areaOf(task);
                             const assignee = assigneeOf(task);
                             const subs = subtasksByParent.get(task.id) ?? [];
@@ -648,6 +681,9 @@ export const PlanDayView: React.FC = () => {
                         </div>
                           )}
                         </Droppable>
+                  </div>
+                ))}
+              </div>
             )}
           </section>
 

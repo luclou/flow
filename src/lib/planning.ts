@@ -230,12 +230,19 @@ export const nextMondayStart = (today: number = todayStart()): number => {
  * `day` é o dia que se está a planear: no separador "Amanhã", "hoje" é amanhã.
  * É também a ordem de onde sai a âncora proposta — a primeira desta lista.
  */
+/**
+ * Os dois primeiros critérios de `candidateOrder`, à parte: 0 para prazo
+ * vencido ou do dia, 1 para planeada para o dia, 2 para o resto. Os 0 e 1
+ * formam o primeiro grupo das candidatas — o que é para este dia.
+ */
+export const candidateTier = (t: Task, day: number): 0 | 1 | 2 => {
+  if (t.deadline != null && startOfDay(t.deadline) <= day) return 0;
+  if (t.dueDate != null && startOfDay(t.dueDate) === day) return 1;
+  return 2;
+};
+
 export const candidateOrder = (day: number) => {
-  const tier = (t: Task) => {
-    if (t.deadline != null && startOfDay(t.deadline) <= day) return 0;
-    if (t.dueDate != null && startOfDay(t.dueDate) === day) return 1;
-    return 2;
-  };
+  const tier = (t: Task) => candidateTier(t, day);
   const nullsLast = (v: number | null | undefined) => (v == null ? Infinity : v);
   return (a: Task, b: Task): number =>
     tier(a) - tier(b) ||
