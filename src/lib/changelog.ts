@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.49.1",
+    date: "2026-10-14",
+    entries: [
+      {
+        kind: "correção",
+        title: "Os blocos do plano voltam a ver-se todos",
+        body: "No planeamento, a coluna do plano ficava presa ao topo do ecrã e, com a âncora por cima, passou a ser mais alta do que ele: os blocos de baixo nunca chegavam a aparecer. Agora, no computador, as candidatas e o plano rolam cada um por si — e arrastar de uma coluna para a outra continua a funcionar.",
+      },
+    ],
+  },
+  {
     version: "1.49.0",
     date: "2026-10-14",
     entries: [

@@ -497,7 +497,11 @@ export const PlanDayView: React.FC = () => {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto scroll-quiet">
+      {/* No computador, durante a atribuição, as duas colunas têm scroll
+          cada uma e a página não tem nenhum. A do plano esteve `sticky`, e
+          quando ficou mais alta do que o ecrã (com a âncora por cima) a parte
+          de baixo — os blocos — nunca chegava a aparecer. */}
+      <div className={cn("min-h-0 flex-1 overflow-y-auto scroll-quiet", ready && pile.length === 0 && "md:overflow-hidden")}>
         {/* Primeiro a pilha do que ficou para trás; só com ela vazia é que
             aparece a atribuição aos blocos. Antes de tudo ter chegado não se
             mostra nada — nem uma coisa nem a outra. */}
@@ -521,8 +525,8 @@ export const PlanDayView: React.FC = () => {
           enableDefaultSensors={false}
           sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
         >
-        <div className="mx-auto flex w-full max-w-[86rem] flex-col gap-6 p-4 md:flex-row md:gap-8 md:p-8">
-          <section className={cn("min-w-0 flex-1", pane === "plano" && "hidden md:block")} aria-label="Candidatas">
+        <div className="mx-auto flex w-full max-w-[86rem] flex-col gap-6 p-4 md:h-full md:flex-row md:gap-8 md:px-8 md:pb-0 md:pt-8">
+          <section className={cn("min-w-0 flex-1 scroll-quiet md:h-full md:overflow-y-auto md:pb-8 md:pr-1", pane === "plano" && "hidden md:block")} aria-label="Candidatas">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="ui-column-title">Candidatas</span>
               <div className="flex items-center gap-2">
@@ -647,8 +651,8 @@ export const PlanDayView: React.FC = () => {
             )}
           </section>
 
-          <section className={cn("min-w-0 md:w-[27rem] md:shrink-0", pane === "candidatas" && "hidden md:block")} aria-label="O plano">
-            <div className="flex flex-col gap-3 md:sticky md:top-0">
+          <section className={cn("min-w-0 scroll-quiet md:h-full md:w-[27rem] md:shrink-0 md:overflow-y-auto md:pb-8", pane === "candidatas" && "hidden md:block")} aria-label="O plano">
+            <div className="flex flex-col gap-3">
               {/* A âncora antes de tudo: escolhida primeiro, por cima do
                   plano, para nada do que vem depois a tapar. */}
               <AnchorSlot
