@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.49.3",
+    date: "2026-10-14",
+    entries: [
+      {
+        kind: "correção",
+        title: "Tirar do plano já não apaga a data",
+        body: "Uma tarefa que já vinha no plano (de antes de abrires o planeamento) e era tirada dele perdia a data, e em vez de ir para «Para hoje» ia parar às restantes, sem nada que dissesse que era para hoje. Agora volta às candidatas com a data que tinha — só fora do plano —, no grupo «Para hoje».",
+      },
+    ],
+  },
+  {
     version: "1.49.2",
     date: "2026-10-14",
     entries: [

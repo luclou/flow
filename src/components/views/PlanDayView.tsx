@@ -195,9 +195,12 @@ export const PlanDayView: React.FC = () => {
     setCreatedHere((prev) => new Set(prev).add(created.id));
   };
 
-  // Tirar desfaz exactamente o que pôr fez. Para uma tarefa que já estava
-  // planeada de antes desta sessão não há nada a repor, e limpar a data é o
-  // que significa "não é para este dia".
+  // Tirar desfaz exactamente o que pôr fez, quando foi posta nesta sessão.
+  // Quando não foi (veio de antes, ou da pilha de uma versão anterior), a
+  // tarefa volta às candidatas COM a data que tinha, só fora do plano — e por
+  // isso para o grupo "Para hoje". Chegou a limpar a data, e uma tarefa
+  // tirada do plano para ser arrumada à mão ia parar às restantes, sem nada
+  // que dissesse que era para hoje.
   const removeFromPlan = (task: Task) => {
     const previous = beforeAdd.current.get(task.id);
     beforeAdd.current.delete(task.id);
@@ -207,7 +210,7 @@ export const PlanDayView: React.FC = () => {
     if (task.anchorFor === dayStart) {
       try { localStorage.setItem(anchorSkipKey(dayStart), "1"); } catch { /* modo privado */ }
     }
-    patch(task.id, { ...(previous ?? { ...classifyDue(null, "planning"), blockId: null }), ...unanchor });
+    patch(task.id, { ...(previous ?? { ...classifyDue(task.dueDate ?? null, "execution"), blockId: null }), ...unanchor });
   };
 
   const plan = useMemo(
