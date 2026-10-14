@@ -376,6 +376,14 @@ async function setupDatabase() {
     console.log("migração: coluna tasks.deadline adicionada");
   }
 
+  // A âncora do dia: a única tarefa que TEM de acontecer, escolhida no
+  // planeamento. Guarda o dia (meia-noite) e não um sim/não, para a âncora de
+  // ontem não continuar a sê-lo hoje sem ninguém a escolher de novo.
+  if (!taskColumns.some((c: any) => c.name === "anchorFor")) {
+    await db.exec(`ALTER TABLE tasks ADD COLUMN anchorFor INTEGER`);
+    console.log("migração: coluna tasks.anchorFor adicionada");
+  }
+
   // Subtarefas deixadas noutro espaço quando a mãe mudou de sítio — mudar de
   // espaço não as levava. O ecrã procura-as no espaço da mãe, por isso
   // deixavam de aparecer. Só se reparam entre espaços sem cifra: as cifradas
@@ -886,7 +894,7 @@ async function startServer() {
     }
 
     await db.run(
-      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ?, kind = ?, movedIn = ?, deadline = ? WHERE id = ? AND ownerId = ?",
+      "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, listId = ?, sectionId = ?, dueDate = ?, \"order\" = ?, updatedAt = ?, completedAt = ?, labels = ?, parentId = ?, assigneeId = ?, requesterId = ?, reference = ?, areaId = ?, responsibility = ?, planned = ?, plannedFor = ?, plannedAt = ?, blockId = ?, goalId = ?, goalOrder = ?, kind = ?, movedIn = ?, deadline = ?, anchorFor = ? WHERE id = ? AND ownerId = ?",
       [
         updates.title !== undefined ? updates.title : t.title,
         updates.description !== undefined ? updates.description : t.description,
@@ -916,10 +924,21 @@ async function startServer() {
         kind,
         updates.movedIn !== undefined ? (updates.movedIn ? 1 : null) : t.movedIn,
         updates.deadline !== undefined ? updates.deadline : t.deadline,
+        updates.anchorFor !== undefined ? updates.anchorFor : t.anchorFor,
         req.params.id,
         req.user.uid
       ]
     );
+
+    // Uma âncora por dia: escolher outra tira-a à anterior. A regra vive aqui
+    // para não depender de o ecrã se lembrar de limpar a velha — e de dois
+    // separadores abertos não acabarem com duas.
+    if (updates.anchorFor != null) {
+      await db.run(
+        "UPDATE tasks SET anchorFor = NULL WHERE anchorFor = ? AND ownerId = ? AND id <> ?",
+        [updates.anchorFor, req.user.uid, req.params.id],
+      );
+    }
 
     // A nova mãe passa a ser feita de passos, como quando se lhe cria um.
     if (newParent) {

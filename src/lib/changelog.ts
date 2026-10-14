@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.49.0",
+    date: "2026-10-14",
+    entries: [
+      {
+        kind: "novo",
+        title: "A âncora do dia",
+        body: "No topo do plano há agora um só lugar: «O que tem mesmo de acontecer hoje?». Vem já preenchido com a primeira tarefa da lista — a mais urgente — e entra no plano; troca-se com «Trocar», que abre a mesma lista para escolher outra. Se o dia correr mal, essa foi pelo menos protegida. A âncora aparece também em destaque no topo do Hoje, e marcada com ⚓ no seu bloco.",
+      },
+      {
+        kind: "melhoria",
+        title: "Candidatas numa lista só, pela ordem do que pesa",
+        body: "No planeamento, as candidatas deixam de estar em grupos e em duas colunas: são uma lista única, por esta ordem — prazo vencido ou de hoje; planeadas para hoje; prazo mais próximo; prioridade mais alta; o que é mais teu (Executo, depois Decido com outros, Delego, Acompanho); e a mais antiga. Cada cartão diz agora o espaço e a secção de onde vem. O que está no Um dia/Talvez fica no fim, e uma tarefa criada a meio do planeamento aparece no topo.",
+      },
+    ],
+  },
+  {
     version: "1.48.0",
     date: "2026-10-14",
     entries: [

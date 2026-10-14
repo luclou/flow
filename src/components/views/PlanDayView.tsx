@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronDown, ChevronRight, Clock, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2 } from "lucide-react";
+import { Anchor, Check, Clock, Inbox, LayoutGrid, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/src/components/ui/dropdown-menu";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
-import { Area, Block, Contact, Label, List, RESPONSIBILITY_RINGS, Section, Task } from "@/src/types";
-import { TaskLabels, hasLabels } from "@/src/components/TaskLabels";
-import { DeadlineChip, hasDeadline } from "@/src/components/DeadlineChip";
+import { Area, Block, Contact, Label, List, Section, Task } from "@/src/types";
+import { TaskLabels } from "@/src/components/TaskLabels";
+import { DeadlineChip } from "@/src/components/DeadlineChip";
 import { createTask, subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToLabels, subscribeToSubtasks, updateTask } from "@/src/lib/api";
-import { classifyDue, dayBucket, needsTriage, nextMondayStart, todayStart, tomorrowStart } from "@/src/lib/planning";
+import { candidateOrder, classifyDue, dayBucket, needsTriage, nextMondayStart, todayStart, tomorrowStart } from "@/src/lib/planning";
+import { AnchorSlot } from "@/src/components/AnchorSlot";
 import { TriagePile, TriageDecision } from "@/src/components/TriagePile";
 import { showUndo } from "@/src/components/UndoToast";
 import { moveTaskToSpace } from "@/src/lib/move-space";
@@ -50,22 +51,14 @@ import { cn } from "@/src/lib/utils";
 
 type DayChoice = "today" | "tomorrow";
 type Pane = "candidatas" | "plano";
-/** Por que critério as candidatas se arrumam. */
-type GroupBy = "seccao" | "responsabilidade";
-
-interface Group {
-  id: string;
-  label: string;
-  /** O espaço a que a secção pertence, quando o nome dela não chega. */
-  hint?: string;
-  tasks: Task[];
-  openByDefault: boolean;
-}
 
 /** Os campos de data que este ecrã escreve, para os poder repor tal e qual. */
 type DateFields = Pick<Task, "dueDate" | "planned" | "plannedFor" | "plannedAt" | "blockId">;
 
 const noonOf = (dayStart: number): number => dayStart + 12 * 60 * 60 * 1000;
+
+/** Onde fica lembrado que a âncora de um dia foi tirada de propósito. */
+const anchorSkipKey = (dayStart: number) => `flow-anchor-skip:${dayStart}`;
 
 /** A primeira linha não vazia da descrição: o contexto que vai por baixo do título. */
 const firstLine = (text?: string | null): string => (text ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
@@ -77,7 +70,6 @@ export const PlanDayView: React.FC = () => {
   const navigate = useNavigate();
   const [day, setDay] = useState<DayChoice>("today");
   const [pane, setPane] = useState<Pane>("candidatas");
-  const [groupBy, setGroupBy] = useState<GroupBy>("seccao");
   // Os mesmos filtros das listas e dos quadros, mas só sobre as candidatas: o
   // plano à direita é o que já se escolheu, e escondê-lo enganava a conta.
   const [filters, setFilters] = useState<TaskFilters>(EMPTY_FILTERS);
@@ -89,7 +81,7 @@ export const PlanDayView: React.FC = () => {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [labels, setLabels] = useState<Label[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
-  const [openState, setOpenState] = useState<Record<string, boolean>>({});
+  const [createdHere, setCreatedHere] = useState<Set<string>>(() => new Set());
   const [justAdded, setJustAdded] = useState<Set<string>>(() => new Set());
   // Guarda o id e não a tarefa: com o objecto congelado em estado, o modal
   // deixava de ver o que o poll de 5s traz — ou o que o próprio modal grava.
@@ -152,7 +144,7 @@ export const PlanDayView: React.FC = () => {
     updateTask(id, p).catch((err) => console.error("Falhou o planeamento", err));
   };
 
-  const addToPlan = (task: Task, blockId: string | null = null) => {
+  const addToPlan = (task: Task, blockId: string | null = null, extra: Partial<Task> = {}) => {
     beforeAdd.current.set(task.id, {
       dueDate: task.dueDate ?? null,
       planned: task.planned ?? null,
@@ -165,7 +157,7 @@ export const PlanDayView: React.FC = () => {
     const due = task.dueDate != null && Math.floor((task.dueDate - dayStart) / 86_400_000) === 0
       ? task.dueDate
       : noonOf(dayStart);
-    patch(task.id, { ...classifyDue(due, "planning"), blockId });
+    patch(task.id, { ...classifyDue(due, "planning"), blockId, ...extra });
 
     setJustAdded((prev) => new Set(prev).add(task.id));
     window.setTimeout(() => setJustAdded((prev) => {
@@ -190,16 +182,17 @@ export const PlanDayView: React.FC = () => {
    *
    * O acrescento local é feito à mão porque o poll só a traria daqui a cinco
    * segundos, e a meio de um planeamento isso é uma eternidade a olhar para um
-   * sítio onde não apareceu nada. E o grupo da Entrada abre-se, senão a tarefa
-   * nasce dentro de um grupo fechado e parece que não aconteceu nada.
+   * sítio onde não apareceu nada. E fica no topo da lista enquanto se planeia:
+   * pela ordem normal ia para o fim (sem prazo, sem prioridade, a mais
+   * recente), e parecia que não tinha acontecido nada.
    */
   const createCandidate = async (title: string) => {
     const created = await createTask({ title, listId: "inbox", order: Date.now() });
     setRawTasks((prev) => [
       ...prev,
-      { ...(created as Task), id: created.id, title, status: "pending", priority: 4 } as Task,
+      { ...(created as Task), id: created.id, title, status: "pending", priority: 4, createdAt: Date.now() } as Task,
     ]);
-    setOpenState((prev) => ({ ...prev, inbox: true }));
+    setCreatedHere((prev) => new Set(prev).add(created.id));
   };
 
   // Tirar desfaz exactamente o que pôr fez. Para uma tarefa que já estava
@@ -208,7 +201,13 @@ export const PlanDayView: React.FC = () => {
   const removeFromPlan = (task: Task) => {
     const previous = beforeAdd.current.get(task.id);
     beforeAdd.current.delete(task.id);
-    patch(task.id, previous ?? { ...classifyDue(null, "planning"), blockId: null });
+    // Tirar do plano a âncora tira-lhe também a âncora: fora do plano não há
+    // nada a proteger. O lugar fica vazio, à espera de outra escolha.
+    const unanchor = task.anchorFor === dayStart ? { anchorFor: null } : {};
+    if (task.anchorFor === dayStart) {
+      try { localStorage.setItem(anchorSkipKey(dayStart), "1"); } catch { /* modo privado */ }
+    }
+    patch(task.id, { ...(previous ?? { ...classifyDue(null, "planning"), blockId: null }), ...unanchor });
   };
 
   const plan = useMemo(
@@ -314,65 +313,63 @@ export const PlanDayView: React.FC = () => {
   };
 
   /**
-   * Candidatas por secção, para todos os espaços — e não só para o Principal.
-   * Houve um grupo "Por terminar" à cabeça, com o que estava atrasado; saiu
-   * porque partia a arrumação: a mesma secção aparecia em dois sítios conforme
-   * a data de cada tarefa. Uma tarefa atrasada continua bem visível pela
-   * etiqueta vermelha da data, no sítio onde ela vive.
+   * As candidatas: uma lista só, sem grupos, pela ordem de `candidateOrder`.
+   * Os grupos por secção ou por grau saíram: obrigavam a procurar o mais
+   * urgente em vários sítios, e a ordem já põe à cabeça o que pesa. O espaço e
+   * a secção de cada uma continuam escritos no cartão.
+   *
+   * O "Um dia/Talvez" vai sempre para o fim, seja qual for a sua ordem: o que
+   * lá está foi largado de propósito, e não deve competir com o resto.
    */
-  const groups = useMemo<Group[]>(() => {
+  const candidates = useMemo(() => {
     const inPlan = new Set(plan.map((t) => t.id));
     const open = applyFilters(tasks.filter((t) => t.status !== "done" && !inPlan.has(t.id)), filters);
+    const order = candidateOrder(dayStart);
+    const someday = (t: Task) => (somedayList && t.listId === somedayList.id ? 1 : 0);
+    const fresh = (t: Task) => (createdHere.has(t.id) ? 0 : 1);
+    return open.sort((a, b) => fresh(a) - fresh(b) || someday(a) - someday(b) || order(a, b));
+  }, [tasks, plan, filters, dayStart, somedayList, createdHere]);
 
-    // Pelo grau de responsabilidade: os anéis da roda, do centro para fora, e
-    // no fim o que ainda não foi classificado. A ordem dos anéis é a da roda e
-    // não a alfabética — "Executo" vem primeiro porque é o trabalho que é mesmo
-    // meu, e é por aí que se começa a olhar para o dia.
-    if (groupBy === "responsabilidade") {
-      const out: Group[] = [];
-      for (const ring of RESPONSIBILITY_RINGS) {
-        const inRing = open.filter((t) => t.responsibility === ring.value);
-        if (inRing.length > 0) {
-          out.push({ id: `ring:${ring.value}`, label: ring.name, tasks: inRing.sort(byPriority), openByDefault: true });
-        }
-      }
-      const unclassified = open.filter((t) => t.responsibility == null);
-      if (unclassified.length > 0) {
-        out.push({ id: "ring:none", label: "Por definir", hint: "sem grau de responsabilidade", tasks: unclassified.sort(byPriority), openByDefault: false });
-      }
-      return out;
-    }
+  /**
+   * A âncora: "o que tem mesmo de acontecer" no dia. Uma só, e escolhida antes
+   * de tudo — se o dia correr mal, essa foi pelo menos protegida.
+   *
+   * Por omissão é a primeira da ordem das candidatas, contando também o que já
+   * está no plano (o que a pilha mandou para "hoje" está lá, e pode ser
+   * exactamente isso). Sem os filtros: um filtro escolhe o que se vê, não o
+   * que importa. E sem o "Um dia/Talvez", que foi largado de propósito.
+   */
+  const anchor = tasks.find((t) => t.anchorFor === dayStart) ?? null;
+  const anchorChoices = useMemo(
+    () => tasks
+      .filter((t) => t.status !== "done" && !(somedayList && t.listId === somedayList.id))
+      .sort(candidateOrder(dayStart)),
+    [tasks, somedayList, dayStart],
+  );
 
-    const out: Group[] = [];
-    const ordered = [
-      ...lists.filter((l) => l.slug === "principal"),
-      ...lists.filter((l) => l.slug === "backlog"),
-      ...lists.filter((l) => !l.slug && l.id !== "inbox"),
-      // Por último e fechado: o que lá está não é para agora, mas um dia pode
-      // ser — escondê-lo de vez obrigava a ir buscá-lo antes de o planear.
-      ...lists.filter((l) => l.slug === "um-dia"),
-    ];
+  const setAnchor = (task: Task) => {
+    try { localStorage.removeItem(anchorSkipKey(dayStart)); } catch { /* modo privado */ }
+    // A anterior deixa de o ser já no ecrã; no servidor é o PUT da nova que a
+    // limpa (ver a regra em server.ts).
+    setRawTasks((prev) => prev.map((t) => (t.anchorFor === dayStart && t.id !== task.id ? { ...t, anchorFor: null } : t)));
+    if (dayBucket(task, dayStart) === "plan") patch(task.id, { anchorFor: dayStart });
+    else addToPlan(task, null, { anchorFor: dayStart });
+  };
 
-    for (const list of ordered) {
-      const isPrincipal = list.slug === "principal";
-      const cols = sections.filter((s2) => s2.listId === list.id).sort((a, b) => a.order - b.order);
-      for (const col of cols) {
-        const inCol = open.filter((t) => t.listId === list.id && t.sectionId === col.id);
-        if (inCol.length > 0) {
-          out.push({ id: `sec:${col.id}`, label: col.name, hint: list.name, tasks: inCol.sort(byPriority), openByDefault: isPrincipal });
-        }
-      }
-      const loose = open.filter((t) => t.listId === list.id && !cols.some((c) => c.id === t.sectionId));
-      if (loose.length > 0) {
-        out.push({ id: `list:${list.id}`, label: list.name, hint: cols.length > 0 ? "sem secção" : undefined, tasks: loose.sort(byPriority), openByDefault: isPrincipal });
-      }
-    }
-
-    const inbox = open.filter((t) => t.listId === "inbox");
-    if (inbox.length > 0) out.push({ id: "inbox", label: "Entrada", tasks: inbox.sort(byPriority), openByDefault: false });
-
-    return out;
-  }, [tasks, lists, sections, plan, groupBy, filters]);
+  // Proposta uma vez por dia planeado, depois da pilha: com ela por esvaziar,
+  // a primeira da lista ainda pode mudar. Se a pessoa a tirar, não se volta a
+  // propor — o lugar vazio foi uma escolha, e fica lembrada no browser para
+  // sobreviver a sair e voltar ao planeamento (a ref só durava o ecrã).
+  const proposedAnchor = useRef(new Set<number>());
+  useEffect(() => {
+    if (!ready || pile.length > 0 || anchor || proposedAnchor.current.has(dayStart)) return;
+    let skipped = false;
+    try { skipped = localStorage.getItem(anchorSkipKey(dayStart)) === "1"; } catch { /* modo privado */ }
+    if (skipped) return;
+    proposedAnchor.current.add(dayStart);
+    if (anchorChoices[0]) setAnchor(anchorChoices[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pile.length, anchor, dayStart, anchorChoices]);
 
   /**
    * O plano arrumado pelos blocos da agenda. Os blocos existem todos, mesmo
@@ -428,8 +425,6 @@ export const PlanDayView: React.FC = () => {
     }
   };
 
-  const isOpen = (g: Group) => openState[g.id] ?? g.openByDefault;
-  const toggleGroup = (g: Group) => setOpenState((prev) => ({ ...prev, [g.id]: !isOpen(g) }));
 
   const pending = plan.filter((t) => t.status !== "done");
   const areaOf = (task: Task) => areas.find((a) => a.id === task.areaId);
@@ -532,28 +527,6 @@ export const PlanDayView: React.FC = () => {
               <span className="ui-column-title">Candidatas</span>
               <div className="flex items-center gap-2">
               <FilterButton filters={filters} onChange={setFilters} sources={{ areas, contacts, labels }} />
-              {/* Dois critérios para olhar para a mesma lista: por secção, que
-                  é onde o trabalho vive, ou pelo grau de responsabilidade, que
-                  é quanto dele é mesmo meu. A ordem dentro de cada grupo é
-                  sempre por prioridade. */}
-              <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-                {([["seccao", "Secção"], ["responsabilidade", "Responsabilidade"]] as const).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setGroupBy(value)}
-                    aria-pressed={groupBy === value}
-                    className={cn(
-                      "rounded-md px-2.5 py-1 text-2xs font-semibold transition-colors",
-                      groupBy === value
-                        ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50"
-                        : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
               </div>
             </div>
             <ActiveFilters filters={filters} onChange={setFilters} sources={{ areas, contacts, labels }} className="mb-3" />
@@ -567,34 +540,17 @@ export const PlanDayView: React.FC = () => {
               <NewCandidate onCreate={createCandidate} />
             </div>
 
-            {groups.length === 0 ? (
+            {candidates.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
                 Não há mais nada por fazer. Está tudo no plano.
               </p>
             ) : (
-              <div className="space-y-3">
-                {groups.map((group) => {
-                  const open = isOpen(group);
-                  return (
-                    <div key={group.id}>
-                      <button
-                        type="button"
-                        onClick={() => toggleGroup(group)}
-                        aria-expanded={open}
-                        className="mb-2 flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left transition-colors hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
-                      >
-                        {open ? <ChevronDown size={14} className="shrink-0 text-slate-400" /> : <ChevronRight size={14} className="shrink-0 text-slate-400" />}
-                        <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">{group.label}</span>
-                        {group.hint && <span className="truncate text-xs text-slate-400 dark:text-slate-500">{group.hint}</span>}
-                        <span className="ml-auto shrink-0 rounded-full bg-slate-200/70 px-2 py-0.5 text-2xs font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                          {group.tasks.length}
-                        </span>
-                      </button>
-                      {open && (
-                        <Droppable droppableId={`cand:${group.id}`} type="task" direction="vertical">
+                        // Uma coluna só: em grelha os olhos andavam em ziguezague,
+                        // e a ordem — que agora é o que importa — perdia-se.
+                        <Droppable droppableId="cand:all" type="task" direction="vertical">
                           {(dropProvided) => (
-                        <div ref={dropProvided.innerRef} {...dropProvided.droppableProps} className="grid grid-cols-1 gap-2 xl:grid-cols-2">
-                          {group.tasks.map((task, index) => {
+                        <div ref={dropProvided.innerRef} {...dropProvided.droppableProps} className="flex flex-col gap-2">
+                          {candidates.map((task, index) => {
                             const area = areaOf(task);
                             const assignee = assigneeOf(task);
                             const subs = subtasksByParent.get(task.id) ?? [];
@@ -644,8 +600,14 @@ export const PlanDayView: React.FC = () => {
                                     {/* Tudo o que é sobre a tarefa numa linha só, com o
                                         responsável a fechá-la à direita — o mesmo
                                         arranjo dos cartões dos quadros. */}
-                                    {(task.dueDate || hasDeadline(task) || area || assignee || hasLabels(task.labels, labels)) && (
+                                    {/* O espaço e a secção sempre: sem os grupos,
+                                        é aqui que se lê de onde a tarefa vem. */}
+                                    {(
                                       <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                        <span className="ui-meta text-slate-500 dark:text-slate-400">
+                                          {task.listId === "inbox" ? <Inbox size={12} aria-hidden /> : <LayoutGrid size={12} aria-hidden />}
+                                          {placeOf(task)}
+                                        </span>
                                         {task.dueDate && (
                                           <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
                                             <CalendarIcon size={12} /> {formatDue(task.dueDate)}
@@ -682,16 +644,21 @@ export const PlanDayView: React.FC = () => {
                         </div>
                           )}
                         </Droppable>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
             )}
           </section>
 
           <section className={cn("min-w-0 md:w-[27rem] md:shrink-0", pane === "candidatas" && "hidden md:block")} aria-label="O plano">
-            <div className="md:sticky md:top-0">
+            <div className="flex flex-col gap-3 md:sticky md:top-0">
+              {/* A âncora antes de tudo: escolhida primeiro, por cima do
+                  plano, para nada do que vem depois a tapar. */}
+              <AnchorSlot
+                anchor={anchor}
+                dayLabel={day === "today" ? "hoje" : "amanhã"}
+                placeOf={placeOf}
+                choices={anchorChoices}
+                onChoose={setAnchor}
+                onOpen={(t) => setEditingId(t.id)}
+              />
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-end justify-between">
                   <span className="ui-column-title">O plano · {day === "today" ? "hoje" : "amanhã"}</span>
@@ -751,6 +718,7 @@ export const PlanDayView: React.FC = () => {
                       justAdded={justAdded}
                       onRemove={removeFromPlan}
                       onOpen={(t) => setEditingId(t.id)}
+                      anchorId={anchor?.id}
                     />
                   ))}
 
@@ -768,6 +736,7 @@ export const PlanDayView: React.FC = () => {
                       justAdded={justAdded}
                       onRemove={removeFromPlan}
                       onOpen={(t) => setEditingId(t.id)}
+                      anchorId={anchor?.id}
                     />
                   )}
 
@@ -812,7 +781,9 @@ const BlockZone: React.FC<{
   justAdded: Set<string>;
   onRemove: (task: Task) => void;
   onOpen: (task: Task) => void;
-}> = ({ droppableId, title, load, tasks, subtasksByParent, justAdded, onRemove, onOpen }) => {
+  /** A âncora do dia, para a marcar onde quer que esteja arrumada. */
+  anchorId?: string;
+}> = ({ droppableId, title, load, tasks, subtasksByParent, justAdded, onRemove, onOpen, anchorId }) => {
   const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
 
   return (
@@ -877,6 +848,9 @@ const BlockZone: React.FC<{
                       className="min-w-0 flex-1 cursor-pointer"
                     >
                       <span className={cn("block break-words text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
+                        {task.id === anchorId && (
+                          <Anchor size={13} aria-label="Âncora do dia" className="mr-1 inline -translate-y-px text-amber-600 dark:text-amber-400" />
+                        )}
                         <ExecutoBadge task={task} />
                         {task.title}
                       </span>

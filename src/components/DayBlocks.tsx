@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
-import { Check, ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
+import { Anchor, Check, ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
 import { Block, Contact, Label, Task } from "@/src/types";
 import { TaskLabels, hasLabels } from "@/src/components/TaskLabels";
 import { DeadlineChip, hasDeadline } from "@/src/components/DeadlineChip";
@@ -94,6 +94,8 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
   // concluída na lista antes de ela sair.
   const heldSubtasks = useCompletionGrace(subtasks);
   const heldDone = useCompletionGrace(tasks);
+
+  const anchor = tasks.find((t) => t.anchorFor === todayStart());
 
   /**
    * Uma tarefa fechada vai para o fim do bloco.
@@ -241,6 +243,32 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
       sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
     >
       <div className="mb-5">
+        {/* A âncora do dia, escolhida no planeamento, à cabeça de tudo: é a
+            que tem mesmo de acontecer, e se o dia correr mal foi esta que se
+            protegeu. Continua também no seu bloco, marcada. */}
+        {anchor && (
+          <div
+            className={cn(
+              "mb-4 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-500/40 dark:bg-amber-500/10",
+              anchor.status === "done" && "opacity-70",
+            )}
+            data-anchor-banner=""
+          >
+            <TaskCheckbox status={anchor.status} priority={anchor.priority} onToggle={() => onToggle(anchor)} steps={stepsOf(anchor, subtasksByParent.get(anchor.id) ?? [])} className="mt-1" />
+            <button type="button" onClick={() => onEdit(anchor)} className="min-w-0 flex-1 text-left">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                <Anchor size={13} aria-hidden /> {anchor.status === "done" ? "A âncora de hoje — feita" : "A âncora de hoje"}
+              </span>
+              <span className={cn(
+                "mt-0.5 block break-words text-base font-semibold text-slate-900 dark:text-slate-50",
+                anchor.status === "done" && "text-slate-400 line-through dark:text-slate-500",
+              )}>
+                <ExecutoBadge task={anchor} />
+                {anchor.title}
+              </span>
+            </button>
+          </div>
+        )}
         {(() => {
           const renderZone = (zone: (typeof zones)[number], dragProvided?: any, isDragging = false) => {
           const { block, tasks: inBlock, done, settled } = zone;
@@ -389,6 +417,7 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
                               target={targetOf(task)}
                               subs={subtasksByParent.get(task.id) ?? []}
                               stepDone={rankOf(task) === 1}
+                              isAnchor={task.id === anchor?.id}
                               assignee={contacts.find((c) => c.id === task.assigneeId)}
                               labels={labels}
                               onToggle={onToggle}
@@ -448,11 +477,12 @@ const DayTaskRow: React.FC<{
   stepDone: boolean;
   assignee?: Contact;
   labels: Label[];
+  isAnchor?: boolean;
   onToggle: (task: Task) => void;
   onEdit: (task: Task) => void;
   dragProvided: any;
   isDragging: boolean;
-}> = ({ task, target, subs, stepDone, assignee, labels, onToggle, onEdit, dragProvided, isDragging }) => {
+}> = ({ task, target, subs, stepDone, assignee, labels, isAnchor, onToggle, onEdit, dragProvided, isDragging }) => {
   const onSubtask = target.id !== task.id;
   const finished = target.status === "done";
   const doneSubs = subs.filter((s) => s.status === "done").length;
@@ -503,6 +533,7 @@ const DayTaskRow: React.FC<{
           // com uma subtarefa ainda em aberto.
           task.status === "done" && "text-slate-400 line-through dark:text-slate-500",
         )}>
+          {isAnchor && <Anchor size={13} aria-label="Âncora do dia" className="mr-1 inline -translate-y-px text-amber-600 dark:text-amber-400" />}
           <ExecutoBadge task={task} />
           {task.title}
         </div>

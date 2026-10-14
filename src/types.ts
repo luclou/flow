@@ -92,6 +92,9 @@ export interface Task {
    * vermelho (ver `describeDeadline`).
    */
   deadline?: number | null;
+  /** Âncora do dia: a meia-noite do dia em que esta é a tarefa que tem MESMO
+   *  de acontecer. Uma por dia — o servidor tira-a à anterior. */
+  anchorFor?: number | null;
   order: number;
   createdAt: number;
   updatedAt: number;

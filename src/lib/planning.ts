@@ -214,3 +214,33 @@ export const nextMondayStart = (today: number = todayStart()): number => {
   d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7));
   return d.setHours(0, 0, 0, 0);
 };
+
+/**
+ * A ordem das candidatas no planeamento — uma lista só, sem grupos, por esta
+ * ordem de critérios:
+ *
+ *   1. prazo vencido ou no próprio dia;
+ *   2. planeada para o dia (sem estar ainda no plano);
+ *   3. prazo mais próximo;
+ *   4. prioridade mais alta;
+ *   5. responsabilidade mais tua (Executo › Decido com outros › Delego ›
+ *      Acompanho, e por classificar no fim);
+ *   6. a mais antiga.
+ *
+ * `day` é o dia que se está a planear: no separador "Amanhã", "hoje" é amanhã.
+ * É também a ordem de onde sai a âncora proposta — a primeira desta lista.
+ */
+export const candidateOrder = (day: number) => {
+  const tier = (t: Task) => {
+    if (t.deadline != null && startOfDay(t.deadline) <= day) return 0;
+    if (t.dueDate != null && startOfDay(t.dueDate) === day) return 1;
+    return 2;
+  };
+  const nullsLast = (v: number | null | undefined) => (v == null ? Infinity : v);
+  return (a: Task, b: Task): number =>
+    tier(a) - tier(b) ||
+    nullsLast(a.deadline) - nullsLast(b.deadline) ||
+    (a.priority ?? 4) - (b.priority ?? 4) ||
+    nullsLast(a.responsibility) - nullsLast(b.responsibility) ||
+    a.createdAt - b.createdAt;
+};
