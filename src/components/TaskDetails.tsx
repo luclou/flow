@@ -202,7 +202,13 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   const requester = contacts?.find((c) => c.id === task.requesterId);
   const spaces = [INBOX_SPACE, ...(lists ?? []).filter((l) => l.id !== "inbox")];
   const { getKey } = useEncryption();
+  // Só enquanto o prazo ainda está para vir: é aí que o aviso serve, para se
+  // poder mudar o plano a tempo. Com o prazo já passado, qualquer dia planeado
+  // é "depois do prazo", e o aviso só repetia — para sempre — o que a data a
+  // âmbar já diz. Planear depois de um prazo vencido é a decisão consciente
+  // que o primeiro passo do planeamento pede.
   const plannedAfterDeadline = task.status !== "done" && task.deadline != null && task.dueDate != null &&
+    startOfDay(task.deadline).getTime() >= startOfDay(Date.now()).getTime() &&
     startOfDay(task.dueDate).getTime() > startOfDay(task.deadline).getTime();
   const isLocked = (l: { id: string; encrypted?: boolean }) => !!l.encrypted && !getKey(l.id);
 

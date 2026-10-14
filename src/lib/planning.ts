@@ -186,3 +186,31 @@ export const dayProgress = (
   }
   return p;
 };
+
+/**
+ * Uma tarefa que ficou para trás e tem de ser decidida antes de se planear o
+ * dia — a pilha do primeiro passo do planeamento.
+ *
+ * Entra quem está por fazer e tem a data PLANEADA já passada, ou o PRAZO já
+ * passado sem estar planeada para hoje ou mais tarde. A segunda metade importa:
+ * decidir "amanhã" sobre uma tarefa de prazo vencido não muda o prazo, e sem
+ * ela a tarefa voltava à pilha no dia seguinte, decidida ou não.
+ *
+ * Nunca entra o que está no "Um dia/Talvez": é para lá que vai o que se larga,
+ * e lá não há datas a perseguir.
+ */
+export const needsTriage = (task: Task, somedayListId: string | null | undefined, today: number = todayStart()): boolean => {
+  if (task.status === "done" || task.parentId) return false;
+  if (somedayListId && task.listId === somedayListId) return false;
+  const plannedPast = task.dueDate != null && startOfDay(task.dueDate) < today;
+  const plannedAhead = task.dueDate != null && startOfDay(task.dueDate) >= today;
+  const deadlinePast = task.deadline != null && startOfDay(task.deadline) < today;
+  return plannedPast || (deadlinePast && !plannedAhead);
+};
+
+/** A próxima segunda-feira, sempre depois de hoje — numa segunda, a seguinte. */
+export const nextMondayStart = (today: number = todayStart()): number => {
+  const d = new Date(today);
+  d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7));
+  return d.setHours(0, 0, 0, 0);
+};

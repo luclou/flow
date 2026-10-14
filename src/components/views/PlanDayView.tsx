@@ -10,7 +10,10 @@ import { Area, Block, Contact, Label, List, RESPONSIBILITY_RINGS, Section, Task 
 import { TaskLabels, hasLabels } from "@/src/components/TaskLabels";
 import { DeadlineChip, hasDeadline } from "@/src/components/DeadlineChip";
 import { createTask, subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToLabels, subscribeToSubtasks, updateTask } from "@/src/lib/api";
-import { classifyDue, dayBucket, todayStart, tomorrowStart } from "@/src/lib/planning";
+import { classifyDue, dayBucket, needsTriage, nextMondayStart, todayStart, tomorrowStart } from "@/src/lib/planning";
+import { TriagePile, TriageDecision } from "@/src/components/TriagePile";
+import { showUndo } from "@/src/components/UndoToast";
+import { moveTaskToSpace } from "@/src/lib/move-space";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { dueChipClass, dueState, formatDue } from "@/src/lib/dates";
 import { useEncryption } from "@/src/lib/encryption-provider";
@@ -101,11 +104,19 @@ export const PlanDayView: React.FC = () => {
   // Seis subscrições, que é muito para um Pi 2 — mas este ecrã abre-se uma vez
   // por dia e fecha-se a seguir, e sem contactos e áreas os cartões não podem
   // dizer quem é o responsável nem de que área é a tarefa.
+  // O primeiro passo (a pilha do que ficou para trás) só pode decidir se
+  // aparece depois de as tarefas E os espaços terem chegado: sem espaços não
+  // se sabe qual é o "Um dia/Talvez" nem se decifra nada, e sem esta espera o
+  // ecrã de atribuição piscava antes de a pilha aparecer.
+  const tasksArrived = useRef(false);
+  const listsArrived = useRef(false);
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
     const unsubs = [
-      subscribeToTasks(null, setRawTasks),
+      subscribeToTasks(null, (t) => { tasksArrived.current = true; setRawTasks(t); }),
       subscribeToSubtasks(null, setRawSubtasks),
-      subscribeToLists(setLists),
+      subscribeToLists((l) => { listsArrived.current = true; setLists(l); }),
       subscribeToAllSections(setSections),
       subscribeToAreas(setAreas),
       subscribeToContacts(setContacts),
@@ -118,7 +129,11 @@ export const PlanDayView: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   useEffect(() => {
     let cancelled = false;
-    decryptTasksForDisplay(rawTasks, lists, getKey).then((r) => { if (!cancelled) setTasks(r); });
+    decryptTasksForDisplay(rawTasks, lists, getKey).then((r) => {
+      if (cancelled) return;
+      setTasks(r);
+      if (tasksArrived.current && listsArrived.current) setReady(true);
+    });
     return () => { cancelled = true; };
   }, [rawTasks, lists, getKey]);
 
@@ -200,6 +215,103 @@ export const PlanDayView: React.FC = () => {
     () => tasks.filter((t) => dayBucket(t, dayStart) === "plan"),
     [tasks, dayStart],
   );
+
+  /**
+   * A pilha do primeiro passo: o que ficou para trás (ver `needsTriage`), do
+   * mais antigo para o mais recente. Enquanto tiver cartões, a atribuição aos
+   * blocos não aparece — é um passo de passagem obrigatória. Vazia, nem se vê.
+   */
+  const somedayList = lists.find((l) => l.slug === "um-dia");
+  const pile = useMemo(() => {
+    const when = (t: Task) => Math.min(t.dueDate ?? Infinity, t.deadline ?? Infinity);
+    return tasks.filter((t) => needsTriage(t, somedayList?.id)).sort((a, b) => when(a) - when(b) || a.order - b.order);
+  }, [tasks, somedayList?.id]);
+  // O total do contador ("3 de 7") conta tudo o que passou pela pilha nesta
+  // visita, e não só o que lá está: senão o "de 7" ia encolhendo a cada
+  // decisão e o contador nunca saía do 1.
+  const seenInPile = useRef(new Set<string>());
+  for (const t of pile) seenInPile.current.add(t.id);
+  const pileTotal = seenInPile.current.size;
+  const pilePosition = pileTotal - pile.length + 1;
+
+  const placeOf = (task: Task) => {
+    if (task.listId === "inbox") return "Entrada";
+    const list = lists.find((l) => l.id === task.listId)?.name ?? "";
+    const section = sections.find((s2) => s2.id === task.sectionId)?.name;
+    return section ? `${list} / ${section}` : list;
+  };
+  const dropBlockedFor = (task: Task) => {
+    const list = lists.find((l) => l.id === task.listId);
+    if (!somedayList) return "Não há um espaço «Um dia/Talvez»";
+    if (list?.encrypted && !getKey(list.id)) return "O espaço desta tarefa está trancado: abre-o para a poderes largar";
+    return undefined;
+  };
+
+  /**
+   * Uma decisão sobre o cartão da pilha. Todas se desfazem pelo aviso do
+   * fundo: largar, sobretudo, não pode parecer arriscado — não apaga nada e
+   * volta atrás com um clique.
+   */
+  const decide = async (task: Task, d: TriageDecision) => {
+    const before = {
+      dueDate: task.dueDate ?? null,
+      planned: task.planned ?? null,
+      plannedFor: task.plannedFor ?? null,
+      plannedAt: task.plannedAt ?? null,
+      blockId: task.blockId ?? null,
+    };
+    const name = task.title.length > 40 ? `${task.title.slice(0, 40)}…` : task.title;
+
+    if (d.kind === "today" || d.kind === "later") {
+      const target =
+        d.kind === "today" ? noonOf(todayStart())
+          : d.when === "tomorrow" ? noonOf(tomorrowStart())
+          : d.when === "monday" ? noonOf(nextMondayStart())
+          : null;
+      // "planning" e não "execution": isto é planear, e é o que faz uma
+      // tarefa posta em "hoje" entrar no plano — sem bloco, à espera da
+      // atribuição que vem a seguir.
+      patch(task.id, { ...classifyDue(target, "planning"), blockId: null });
+      const label = d.kind === "today" ? "hoje"
+        : d.when === "tomorrow" ? "amanhã"
+        : d.when === "monday" ? "a próxima segunda"
+        : "sem data";
+      showUndo({ message: `«${name}» — ${label}`, undo: () => patch(task.id, before) });
+      return;
+    }
+
+    if (d.kind === "done") {
+      patch(task.id, { status: "done" });
+      showUndo({ message: `«${name}» dada por feita`, undo: () => patch(task.id, { status: task.status }) });
+      return;
+    }
+
+    // Largar: para o "Um dia/Talvez", sem data — lá não há datas a perseguir.
+    // A mudança de espaço vai pelo caminho que re-cifra o texto e leva as
+    // subtarefas e os comentários (ver move-space.ts); por isso o estado local
+    // muda já e o servidor vem a seguir, e não o contrário.
+    if (!somedayList || dropBlockedFor(task)) return;
+    const from = { listId: task.listId, sectionId: task.sectionId };
+    const fromList = lists.find((l) => l.id === from.listId);
+    const cleared = { ...classifyDue(null, "planning"), blockId: null };
+    setRawTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, ...cleared, listId: somedayList.id, sectionId: null } : t)));
+    try {
+      await moveTaskToSpace(task.id, from.listId, { listId: somedayList.id, sectionId: null }, { from: getKey(from.listId), toEncrypted: false });
+      await updateTask(task.id, cleared);
+    } catch (err) {
+      console.error("Falhou largar a tarefa", err);
+      setRawTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, ...before, ...from } : t)));
+      return;
+    }
+    showUndo({
+      message: `«${name}» foi para Um dia/Talvez`,
+      undo: async () => {
+        setRawTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, ...before, ...from } : t)));
+        await moveTaskToSpace(task.id, somedayList.id, from, { to: getKey(from.listId), toEncrypted: !!fromList?.encrypted });
+        await updateTask(task.id, before);
+      },
+    });
+  };
 
   /**
    * Candidatas por secção, para todos os espaços — e não só para o Principal.
@@ -370,7 +482,7 @@ export const PlanDayView: React.FC = () => {
         {/* Em telemóvel as duas colunas não cabem lado a lado, e empilhá-las
             punha o plano a centenas de píxeis de scroll das candidatas — longe
             demais para se ver o que se está a construir. */}
-        <div className="mx-auto flex w-full max-w-[86rem] gap-1 px-4 pb-2 md:hidden">
+        <div className={cn("mx-auto flex w-full max-w-[86rem] gap-1 px-4 pb-2 md:hidden", ready && pile.length > 0 && "hidden")}>
           {([["candidatas", "Candidatas"], ["plano", `O plano · ${pending.length}`]] as const).map(([value, label]) => (
             <button
               key={value}
@@ -391,8 +503,24 @@ export const PlanDayView: React.FC = () => {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto scroll-quiet">
-        {/* Sensor próprio: 12px de tolerância em vez dos 5px da biblioteca, ou
-            um clique com a mão menos firme vira arrasto — ver dnd-mouse-sensor. */}
+        {/* Primeiro a pilha do que ficou para trás; só com ela vazia é que
+            aparece a atribuição aos blocos. Antes de tudo ter chegado não se
+            mostra nada — nem uma coisa nem a outra. */}
+        {!ready ? null : pile.length > 0 ? (
+          <TriagePile
+            task={pile[0]}
+            position={pilePosition}
+            total={pileTotal}
+            subtasks={subtasksByParent.get(pile[0].id) ?? []}
+            place={placeOf(pile[0])}
+            labels={labels}
+            dropBlocked={dropBlockedFor(pile[0])}
+            onDecide={(d) => decide(pile[0], d)}
+            onOpen={() => setEditingId(pile[0].id)}
+          />
+        ) : (
+        /* Sensor próprio: 12px de tolerância em vez dos 5px da biblioteca, ou
+            um clique com a mão menos firme vira arrasto — ver dnd-mouse-sensor. */
         <DragDropContext
           onDragEnd={handleDragEnd}
           enableDefaultSensors={false}
@@ -656,6 +784,7 @@ export const PlanDayView: React.FC = () => {
           </section>
         </div>
         </DragDropContext>
+        )}
       </div>
 
       {editingTask && (

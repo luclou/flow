@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.48.0",
+    date: "2026-10-14",
+    entries: [
+      {
+        kind: "novo",
+        title: "Planear começa pelo que ficou para trás",
+        body: "Antes de escolher o que entra nos blocos, o planeamento mostra primeiro as tarefas que ficaram para trás — com a data planeada já passada, ou com o prazo passado e sem dia marcado — uma de cada vez, com um contador («3 de 7»). Para cada uma, uma de quatro respostas: «Hoje» (entra no plano de hoje), «Outro dia» (amanhã, a próxima segunda-feira ou sem data — sem calendário, para não reabrir a decisão), «Largar» (vai para o Um dia/Talvez, sem data, e nada se apaga) e «Já está feita», que aparece em destaque quando os passos estão todos dados. Há atalhos de teclado (1 a 4) e, no telemóvel, deslizar o cartão: para a direita é hoje, para a esquerda é largar. Todas as decisões se desfazem pelo aviso do fundo. Só com a pilha vazia se passa à atribuição aos blocos; sem nada para trás, este passo nem aparece.",
+      },
+      {
+        kind: "melhoria",
+        title: "O aviso «planeada para depois do prazo» só antes do prazo",
+        body: "No detalhe, o aviso aparece enquanto o prazo ainda está para vir — que é quando ainda dá para mudar o plano. Com o prazo já passado, planear para outro dia é uma decisão consciente (é o que o primeiro passo do planeamento pede), e o aviso só repetia o que a data a âmbar já diz.",
+      },
+    ],
+  },
+  {
     version: "1.47.0",
     date: "2026-10-13",
     entries: [
