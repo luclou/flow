@@ -246,29 +246,56 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
         {/* A âncora do dia, escolhida no planeamento, à cabeça de tudo: é a
             que tem mesmo de acontecer, e se o dia correr mal foi esta que se
             protegeu. Continua também no seu bloco, marcada. */}
-        {anchor && (
-          <div
-            className={cn(
-              "mb-4 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-500/40 dark:bg-amber-500/10",
-              anchor.status === "done" && "opacity-70",
-            )}
-            data-anchor-banner=""
-          >
-            <TaskCheckbox status={anchor.status} priority={anchor.priority} onToggle={() => onToggle(anchor)} steps={stepsOf(anchor, subtasksByParent.get(anchor.id) ?? [])} className="mt-1" />
-            <button type="button" onClick={() => onEdit(anchor)} className="min-w-0 flex-1 text-left">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                <Anchor size={13} aria-hidden /> {anchor.status === "done" ? "A âncora de hoje — feita" : "A âncora de hoje"}
-              </span>
-              <span className={cn(
-                "mt-0.5 block break-words text-base font-semibold text-slate-900 dark:text-slate-50",
-                anchor.status === "done" && "text-slate-400 line-through dark:text-slate-500",
-              )}>
-                <ExecutoBadge task={anchor} />
-                {anchor.title}
-              </span>
-            </button>
-          </div>
-        )}
+        {anchor && (() => {
+          // A mesma regra das linhas dos blocos (ver `targetOf`): numa tarefa
+          // com passos, o que o dia pede é o passo — o de hoje se já foi dado,
+          // senão o próximo — e é esse que o círculo fecha.
+          const subs = subtasksByParent.get(anchor.id) ?? [];
+          const target = targetOf(anchor);
+          const onStep = target.id !== anchor.id;
+          const stepDone = onStep && target.status === "done";
+          return (
+            <div
+              className={cn(
+                "mb-4 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-500/40 dark:bg-amber-500/10",
+                (anchor.status === "done" || stepDone) && "opacity-70",
+              )}
+              data-anchor-banner=""
+            >
+              {!onStep && (
+                <TaskCheckbox status={anchor.status} priority={anchor.priority} onToggle={() => onToggle(anchor)} steps={stepsOf(anchor, subs)} className="mt-1" />
+              )}
+              <div className="min-w-0 flex-1">
+                <button type="button" onClick={() => onEdit(anchor)} className="block w-full text-left">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                    <Anchor size={13} aria-hidden /> {anchor.status === "done" || stepDone ? "A âncora de hoje — feita" : "A âncora de hoje"}
+                  </span>
+                  <span className={cn(
+                    "mt-0.5 block break-words text-base font-semibold text-slate-900 dark:text-slate-50",
+                    anchor.status === "done" && "text-slate-400 line-through dark:text-slate-500",
+                  )}>
+                    <ExecutoBadge task={anchor} />
+                    {anchor.title}
+                  </span>
+                </button>
+                {onStep && (
+                  <div className="mt-1.5 flex items-start gap-2" data-anchor-step="">
+                    <TaskCheckbox status={target.status} priority={anchor.priority} onToggle={() => onToggle(target)} label="Concluir o passo" className="mt-px" />
+                    <span className={cn(
+                      "min-w-0 flex-1 break-words text-sm",
+                      target.status === "done" ? "text-slate-400 line-through dark:text-slate-500" : "text-slate-700 dark:text-slate-200",
+                    )}>
+                      {target.title}
+                    </span>
+                    <span className="mt-0.5 shrink-0 font-mono text-2xs text-slate-400 dark:text-slate-500">
+                      {subs.filter((s) => s.status === "done").length}/{subs.length}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
         {(() => {
           const renderZone = (zone: (typeof zones)[number], dragProvided?: any, isDragging = false) => {
           const { block, tasks: inBlock, done, settled } = zone;

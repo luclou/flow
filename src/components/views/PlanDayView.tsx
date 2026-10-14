@@ -696,6 +696,7 @@ export const PlanDayView: React.FC = () => {
                   plano, para nada do que vem depois a tapar. */}
               <AnchorSlot
                 anchor={anchor}
+                subtasks={anchor ? subtasksByParent.get(anchor.id) ?? [] : []}
                 dayLabel={day === "today" ? "hoje" : "amanhã"}
                 placeOf={placeOf}
                 choices={anchorChoices}

@@ -5,6 +5,7 @@ import { cn } from "@/src/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import { ExecutoBadge } from "@/src/components/ExecutoBadge";
 import { DeadlineChip } from "@/src/components/DeadlineChip";
+import { SubtaskHint } from "@/src/components/SubtaskHint";
 
 /**
  * O lugar da âncora, no topo do plano: um só, para a tarefa que tem MESMO de
@@ -14,13 +15,15 @@ import { DeadlineChip } from "@/src/components/DeadlineChip";
  */
 export const AnchorSlot: React.FC<{
   anchor: Task | null;
+  /** As subtarefas da âncora, para mostrar o próximo passo. */
+  subtasks: Task[];
   /** "hoje" ou "amanhã" — o dia que se está a planear. */
   dayLabel: string;
   placeOf: (task: Task) => string;
   choices: Task[];
   onChoose: (task: Task) => void;
   onOpen: (task: Task) => void;
-}> = ({ anchor, dayLabel, placeOf, choices, onChoose, onOpen }) => {
+}> = ({ anchor, subtasks, dayLabel, placeOf, choices, onChoose, onOpen }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
@@ -82,10 +85,14 @@ export const AnchorSlot: React.FC<{
       </div>
 
       {anchor ? (
-        <button
-          type="button"
+        // Um div e não um <button>: o passo seguinte, por baixo, é desenhado
+        // pelo SubtaskHint, e um botão não pode conter outro.
+        <div
+          role="button"
+          tabIndex={0}
           onClick={() => onOpen(anchor)}
-          className="mt-2 block w-full text-left"
+          onKeyDown={(e) => { if (e.key === "Enter") onOpen(anchor); }}
+          className="mt-2 block w-full cursor-pointer text-left"
           title="Abrir a tarefa"
         >
           <span className={cn(
@@ -95,11 +102,14 @@ export const AnchorSlot: React.FC<{
             <ExecutoBadge task={anchor} />
             {anchor.title}
           </span>
+          {/* A mesma regra das candidatas e do plano: numa tarefa com passos,
+              o que se protege no dia é o próximo passo, e é ele que se vê. */}
+          <SubtaskHint subtasks={subtasks} wrap quiet className="mt-1" />
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="ui-meta text-slate-500 dark:text-slate-400">{placeOf(anchor)}</span>
             <DeadlineChip task={anchor} />
           </span>
-        </button>
+        </div>
       ) : (
         <p className="mt-2 text-sm text-amber-900/70 dark:text-amber-200/70">
           Ainda por escolher. Se o dia correr mal, que esta seja a que acontece.

@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.49.4",
+    date: "2026-10-14",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "A âncora mostra o próximo passo",
+        body: "Numa âncora com subtarefas vale a mesma regra das candidatas e do plano: o que se protege no dia é o próximo passo. No planeamento ele aparece por baixo do título; no topo do Hoje tem o seu próprio círculo, que fecha o passo e não a tarefa toda. Dado o passo, fica à vista riscado e a âncora diz «feita», como as linhas dos blocos.",
+      },
+    ],
+  },
+  {
     version: "1.49.3",
     date: "2026-10-14",
     entries: [
