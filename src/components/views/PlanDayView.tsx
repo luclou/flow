@@ -4,7 +4,6 @@ import { Anchor, Check, Clock, Inbox, LayoutGrid, Plus, X, Sun, Sunrise, Calenda
 import { Link } from "react-router-dom";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/src/components/ui/dropdown-menu";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
 import { Area, Block, Contact, Label, List, Section, Task } from "@/src/types";
 import { TaskLabels } from "@/src/components/TaskLabels";
@@ -372,7 +371,34 @@ export const PlanDayView: React.FC = () => {
     // limpa (ver a regra em server.ts).
     setRawTasks((prev) => prev.map((t) => (t.anchorFor === dayStart && t.id !== task.id ? { ...t, anchorFor: null } : t)));
     if (dayBucket(task, dayStart) === "plan") patch(task.id, { anchorFor: dayStart });
-    else addToPlan(task, null, { anchorFor: dayStart });
+    else addToPlan(task, blockFor(task)?.id ?? null, { anchorFor: dayStart });
+  };
+
+  /** "Principal / Focar" — a secção que um bloco recebe, para o cabeçalho. */
+  const blockSectionLabel = (block: Block): string | null => {
+    const s = sections.find((x) => x.id === block.sectionId);
+    if (!s) return null;
+    const l = lists.find((x) => x.id === s.listId);
+    return l ? `${l.name} / ${s.name}` : s.name;
+  };
+
+  /** O bloco que recebe a secção desta tarefa, se algum a recebe. */
+  const blockFor = (task: Task): Block | null =>
+    (task.sectionId && blocks.find((b) => b.sectionId === task.sectionId)) || null;
+
+  /**
+   * O "+": para o bloco da secção (ou "Sem bloco"), com um aviso a dizer para
+   * onde foi e "Desfazer" — que devolve a tarefa às candidatas tal como
+   * estava (é o mesmo caminho de tirar do plano, com a memória do que tinha).
+   */
+  const addDirect = (task: Task) => {
+    const target = blockFor(task);
+    addToPlan(task, target?.id ?? null);
+    const name = task.title.length > 40 ? `${task.title.slice(0, 40)}…` : task.title;
+    showUndo({
+      message: target ? `«${name}» foi para ${target.name}` : `«${name}» ficou sem bloco`,
+      undo: () => removeFromPlan(task),
+    });
   };
 
   // Proposta sempre que o dia não tem âncora, depois da pilha (com ela por
@@ -402,11 +428,6 @@ export const PlanDayView: React.FC = () => {
     const loose = plan.filter((t) => !t.blockId || !blocks.some((b) => b.id === t.blockId));
     return { blocks: out, loose: loose.sort(byPriority) };
   }, [plan, blocks]);
-
-  const tasksByBlock = useMemo(
-    () => new Map(planByBlock.blocks.map(({ block, tasks: inBlock }) => [block.id, inBlock])),
-    [planByBlock],
-  );
 
   /** Quantas do plano em cada área da roda. Sem área conta como um grupo. */
   const areaTally = useMemo(() => {
@@ -666,7 +687,7 @@ export const PlanDayView: React.FC = () => {
                                       telemóvel — onde as duas metades vivem em
                                       separadores e não há como arrastar entre
                                       elas — e para teclado. */}
-                                  <AddButton task={task} blocks={blocks} tasksByBlock={tasksByBlock} onAdd={addToPlan} />
+                                  <AddButton task={task} target={blockFor(task)} onAdd={addDirect} />
                                 </div>
                               </div>
                                 )}
@@ -749,6 +770,7 @@ export const PlanDayView: React.FC = () => {
                       key={block.id}
                       droppableId={`block:${block.id}`}
                       title={block.name}
+                      subtitle={blockSectionLabel(block)}
                       load={blockLoad(block, inBlock)}
                       tasks={inBlock}
                       subtasksByParent={subtasksByParent}
@@ -811,6 +833,8 @@ export const PlanDayView: React.FC = () => {
 const BlockZone: React.FC<{
   droppableId: string;
   title: string;
+  /** A secção que o bloco recebe ("Principal / Focar"), se tiver uma. */
+  subtitle?: string | null;
   /** Nulo na zona sem bloco, que não tem capacidade nenhuma para medir. */
   load: BlockLoad | null;
   tasks: Task[];
@@ -820,7 +844,7 @@ const BlockZone: React.FC<{
   onOpen: (task: Task) => void;
   /** A âncora do dia, para a marcar onde quer que esteja arrumada. */
   anchorId?: string;
-}> = ({ droppableId, title, load, tasks, subtasksByParent, justAdded, onRemove, onOpen, anchorId }) => {
+}> = ({ droppableId, title, subtitle, load, tasks, subtasksByParent, justAdded, onRemove, onOpen, anchorId }) => {
   const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
 
   return (
@@ -838,7 +862,10 @@ const BlockZone: React.FC<{
           )}
         >
           <div className="flex items-baseline justify-between gap-2">
-            <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">{title}</span>
+            <span className="min-w-0 truncate">
+              <span className="text-sm font-semibold text-slate-900 dark:text-slate-50">{title}</span>
+              {subtitle && <span className="ml-2 text-2xs text-slate-400 dark:text-slate-500">{subtitle}</span>}
+            </span>
             <span className={cn("shrink-0 text-2xs tabular-nums", tone.text)}>
               {load ? formatLoad(load) : `${tasks.length} ${tasks.length === 1 ? "tarefa" : "tarefas"}`}
             </span>
@@ -987,49 +1014,27 @@ const NewCandidate: React.FC<{ onCreate: (title: string) => Promise<void> }> = (
   );
 };
 
+/**
+ * O "+" de cada candidata: um clique, e a tarefa vai para o bloco que recebe
+ * a sua secção (configurado em Blocos), ou para "Sem bloco" se nenhum a
+ * recebe. Diz para onde no título, antes do clique. Já foi um menu para
+ * escolher o bloco à mão; com os blocos a saberem a sua secção, era um
+ * segundo clique para confirmar o que a app já sabia. Para outro bloco,
+ * arrasta-se — ou desfaz-se pelo aviso.
+ */
 const AddButton: React.FC<{
   task: Task;
-  blocks: Block[];
-  /** As tarefas já arrumadas em cada bloco, para o menu dizer quanto lá cabe. */
-  tasksByBlock: Map<string, Task[]>;
-  onAdd: (task: Task, blockId: string | null) => void;
-}> = ({ task, blocks, tasksByBlock, onAdd }) => {
-  const trigger = (
-    <button
-      type="button"
-      aria-label={`Acrescentar "${task.title}" ao plano`}
-      title={blocks.length > 0 ? "Acrescentar a um bloco" : "Acrescentar ao plano"}
-      className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-400 transition-colors group-hover:bg-blue-600 group-hover:text-white dark:bg-slate-800 dark:text-slate-500 dark:group-hover:bg-blue-500"
-    >
-      <Plus size={15} />
-    </button>
-  );
-
-  if (blocks.length === 0) {
-    return React.cloneElement(trigger, { onClick: () => onAdd(task, null) });
-  }
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        {blocks.map((block) => {
-          const load = blockLoad(block, tasksByBlock.get(block.id) ?? []);
-          return (
-            <DropdownMenuItem key={block.id} onClick={() => onAdd(task, block.id)}>
-              <div className="flex w-full items-center justify-between gap-3">
-                <span className="truncate">{block.name}</span>
-                <span className={cn("shrink-0 text-2xs tabular-nums", BLOCK_FILL_CLASS[load.fill].text)}>
-                  {load.count}/{load.capacity || "—"}
-                </span>
-              </div>
-            </DropdownMenuItem>
-          );
-        })}
-        <DropdownMenuItem onClick={() => onAdd(task, null)}>
-          <span className="text-slate-500 dark:text-slate-400">Sem bloco</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-};
+  /** O bloco para onde vai, ou nulo para "Sem bloco". */
+  target: Block | null;
+  onAdd: (task: Task) => void;
+}> = ({ task, target, onAdd }) => (
+  <button
+    type="button"
+    onClick={() => onAdd(task)}
+    aria-label={`Acrescentar "${task.title}" ao plano`}
+    title={target ? `Acrescentar a «${target.name}»` : "Acrescentar ao plano, sem bloco"}
+    className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-400 transition-colors group-hover:bg-blue-600 group-hover:text-white dark:bg-slate-800 dark:text-slate-500 dark:group-hover:bg-blue-500"
+  >
+    <Plus size={15} />
+  </button>
+);

@@ -228,6 +228,13 @@ async function setupDatabase() {
     await db.exec(`ALTER TABLE blocks ADD COLUMN instructions TEXT`);
     console.log("migração: coluna blocks.instructions adicionada");
   }
+  // A secção que um bloco recebe: no planeamento, acrescentar uma tarefa
+  // dessa secção põe-na logo neste bloco. Uma secção só pode estar num bloco
+  // (ver a regra no POST e no PUT), para o destino nunca ser ambíguo.
+  if (blockColumns.length > 0 && !blockColumns.some((c: any) => c.name === "sectionId")) {
+    await db.exec(`ALTER TABLE blocks ADD COLUMN sectionId TEXT`);
+    console.log("migração: coluna blocks.sectionId adicionada");
+  }
 
   if (!taskColumns.some((c: any) => c.name === "blockId")) {
     await db.exec(`ALTER TABLE tasks ADD COLUMN blockId TEXT`);
@@ -726,6 +733,10 @@ async function startServer() {
       [uid, req.params.id, uid, req.params.id, uid],
     );
     await db.run("DELETE FROM tasks WHERE listId = ? AND ownerId = ?", [req.params.id, uid]);
+    await db.run(
+      "UPDATE blocks SET sectionId = NULL WHERE ownerId = ? AND sectionId IN (SELECT id FROM sections WHERE listId = ? AND ownerId = ?)",
+      [uid, req.params.id, uid],
+    );
     await db.run("DELETE FROM sections WHERE listId = ? AND ownerId = ?", [req.params.id, uid]);
     await db.run("DELETE FROM lists WHERE id = ? AND ownerId = ?", [req.params.id, uid]);
     res.json({ success: true });
@@ -765,6 +776,9 @@ async function startServer() {
   }));
 
   app.delete("/api/sections/:id", authMiddleware, ah(async (req, res) => {
+    // O bloco que recebia esta secção fica sem nenhuma, e não a apontar para
+    // uma que já não existe.
+    await db.run("UPDATE blocks SET sectionId = NULL WHERE sectionId = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     await db.run("DELETE FROM sections WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     res.json({ success: true });
   }));
@@ -1229,31 +1243,49 @@ async function startServer() {
     res.json(blocks);
   }));
 
+  // Uma secção só pode alimentar um bloco: com duas, o "+" do planeamento não
+  // saberia para onde mandar a tarefa. A regra vive aqui e não só no ecrã.
+  const sectionTakenBy = async (sectionId: string | null | undefined, uid: string, exceptBlockId?: string) => {
+    if (!sectionId) return null;
+    return db.get(
+      "SELECT name FROM blocks WHERE sectionId = ? AND ownerId = ? AND id IS NOT ?",
+      [sectionId, uid, exceptBlockId ?? null],
+    );
+  };
+
   app.post("/api/blocks", authMiddleware, ah(async (req, res) => {
-    const { name, totalMinutes, perTaskMinutes, instructions } = req.body;
+    const { name, totalMinutes, perTaskMinutes, instructions, sectionId } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: "O bloco precisa de um nome." });
+    const taken = await sectionTakenBy(sectionId, req.user.uid);
+    if (taken) return res.status(400).json({ error: `Essa secção já está no bloco «${taken.name}».` });
     const id = generateId();
     const last = await db.get(`SELECT MAX("order") as m FROM blocks WHERE ownerId = ?`, [req.user.uid]);
     const order = (last?.m ?? 0) + 1;
     await db.run(
-      `INSERT INTO blocks (id, name, totalMinutes, perTaskMinutes, instructions, ownerId, "order", createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, name.trim(), Number(totalMinutes) || 0, Number(perTaskMinutes) || 0, instructions?.trim() || null, req.user.uid, order, Date.now()],
+      `INSERT INTO blocks (id, name, totalMinutes, perTaskMinutes, instructions, sectionId, ownerId, "order", createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, name.trim(), Number(totalMinutes) || 0, Number(perTaskMinutes) || 0, instructions?.trim() || null, sectionId || null, req.user.uid, order, Date.now()],
     );
-    res.json({ id, name: name.trim(), totalMinutes: Number(totalMinutes) || 0, perTaskMinutes: Number(perTaskMinutes) || 0, instructions: instructions?.trim() || null, ownerId: req.user.uid, order });
+    res.json({ id, name: name.trim(), totalMinutes: Number(totalMinutes) || 0, perTaskMinutes: Number(perTaskMinutes) || 0, instructions: instructions?.trim() || null, sectionId: sectionId || null, ownerId: req.user.uid, order });
   }));
 
   app.put("/api/blocks/:id", authMiddleware, ah(async (req, res) => {
     const existing = await db.get("SELECT * FROM blocks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
     if (!existing) return res.status(404).json({ error: "Bloco não encontrado" });
-    const { name, totalMinutes, perTaskMinutes, instructions, order } = req.body;
+    const { name, totalMinutes, perTaskMinutes, instructions, order, sectionId } = req.body;
+    // `undefined` é "não mexer"; `null` (ou vazio) tira a secção ao bloco.
+    if (sectionId !== undefined) {
+      const taken = await sectionTakenBy(sectionId, req.user.uid, req.params.id);
+      if (taken) return res.status(400).json({ error: `Essa secção já está no bloco «${taken.name}».` });
+    }
     await db.run(
-      `UPDATE blocks SET name = ?, totalMinutes = ?, perTaskMinutes = ?, instructions = ?, "order" = ? WHERE id = ? AND ownerId = ?`,
+      `UPDATE blocks SET name = ?, totalMinutes = ?, perTaskMinutes = ?, instructions = ?, "order" = ?, sectionId = ? WHERE id = ? AND ownerId = ?`,
       [
         name?.trim() || existing.name,
         totalMinutes === undefined ? existing.totalMinutes : Number(totalMinutes) || 0,
         perTaskMinutes === undefined ? existing.perTaskMinutes : Number(perTaskMinutes) || 0,
         instructions === undefined ? existing.instructions : (instructions?.trim() || null),
         order === undefined ? existing.order : order,
+        sectionId === undefined ? existing.sectionId : (sectionId || null),
         req.params.id,
         req.user.uid,
       ],

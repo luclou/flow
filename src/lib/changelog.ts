@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.50.0",
+    date: "2026-10-15",
+    entries: [
+      {
+        kind: "novo",
+        title: "Cada bloco sabe que secção recebe",
+        body: "Em Blocos, cada bloco pode ficar associado a uma secção de um espaço — por exemplo, «Trabalho Focado 1» recebe «Principal / Focar». Uma secção só pode estar num bloco. No planeamento, o «+» de cada candidata deixa de abrir um menu: um clique põe a tarefa logo no bloco da sua secção, ou em «Sem bloco» se nenhum a recebe, e um aviso diz para onde foi, com «Desfazer». A âncora proposta segue a mesma regra. Arrastar para outro bloco continua a funcionar como antes, e o cabeçalho de cada bloco diz que secção recebe.",
+      },
+    ],
+  },
+  {
     version: "1.49.5",
     date: "2026-10-15",
     entries: [

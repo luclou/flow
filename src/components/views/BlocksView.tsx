@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock, Compass, Info, Plus, Trash2, Pencil } from "lucide-react";
-import { Block, Task } from "@/src/types";
-import { subscribeToBlocks, createBlock, updateBlock, deleteBlock, subscribeToTasks } from "@/src/lib/api";
+import { Clock, Compass, Info, LayoutGrid, Plus, Trash2, Pencil } from "lucide-react";
+import { Block, List, Section, Task } from "@/src/types";
+import { subscribeToBlocks, createBlock, updateBlock, deleteBlock, subscribeToTasks, subscribeToLists, subscribeToAllSections } from "@/src/lib/api";
 import { blockCapacity, stillInBlock } from "@/src/lib/blocks";
 import { Button } from "../ui/button";
 import { cn } from "@/src/lib/utils";
@@ -32,9 +32,11 @@ interface Draft {
   totalMinutes: number;
   perTaskMinutes: number;
   instructions: string;
+  /** Vazio quer dizer "nenhuma". */
+  sectionId: string;
 }
 
-const EMPTY: Draft = { name: "", totalMinutes: 90, perTaskMinutes: 15, instructions: "" };
+const EMPTY: Draft = { name: "", totalMinutes: 90, perTaskMinutes: 15, instructions: "", sectionId: "" };
 
 export const BlocksView = () => {
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -42,12 +44,40 @@ export const BlocksView = () => {
   const [isAdding, setIsAdding] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [lists, setLists] = useState<List[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubBlocks = subscribeToBlocks(setBlocks);
-    const unsubTasks = subscribeToTasks(null, setTasks);
-    return () => { unsubBlocks(); unsubTasks(); };
+    const unsubs = [
+      subscribeToBlocks(setBlocks),
+      subscribeToTasks(null, setTasks),
+      subscribeToLists(setLists),
+      subscribeToAllSections(setSections),
+    ];
+    return () => unsubs.forEach((u) => u());
   }, []);
+
+  /** "Principal / Focar", para o seletor e para a lista de blocos. */
+  const sectionLabel = (sectionId: string | null | undefined) => {
+    const s = sections.find((x) => x.id === sectionId);
+    if (!s) return null;
+    const l = lists.find((x) => x.id === s.listId);
+    return l ? `${l.name} / ${s.name}` : s.name;
+  };
+  // As secções agrupadas por espaço, pela ordem da barra lateral. As que já
+  // estão noutro bloco aparecem, mas desligadas, com o nome desse bloco: uma
+  // secção só pode estar num bloco.
+  const sectionGroups = useMemo(() => {
+    return lists
+      .filter((l) => l.id !== "inbox")
+      .map((l) => ({
+        list: l,
+        sections: sections.filter((s) => s.listId === l.id).sort((a, b) => a.order - b.order),
+      }))
+      .filter((g) => g.sections.length > 0);
+  }, [lists, sections]);
+  const blockUsing = (sectionId: string) => blocks.find((b) => b.sectionId === sectionId && b.id !== editingId);
 
   const usage = useMemo(() => {
     // `stillInBlock` e não `task.blockId`: a coluna sobrevive ao dia, e contá-la
@@ -66,8 +96,17 @@ export const BlocksView = () => {
     e.preventDefault();
     const name = draft.name.trim();
     if (!name) return;
-    if (editingId) await updateBlock(editingId, { ...draft, name });
-    else await createBlock({ ...draft, name });
+    const payload = { ...draft, name, sectionId: draft.sectionId || null };
+    try {
+      if (editingId) await updateBlock(editingId, payload);
+      else await createBlock(payload);
+    } catch (err: any) {
+      // O servidor recusa uma secção que já está noutro bloco (dois separadores
+      // abertos podem chegar aqui à mesma).
+      setError(err?.message || "Não foi possível guardar o bloco.");
+      return;
+    }
+    setError(null);
     setDraft(EMPTY);
     setIsAdding(false);
     setEditingId(null);
@@ -75,11 +114,11 @@ export const BlocksView = () => {
 
   const startEdit = (block: Block) => {
     setEditingId(block.id);
-    setDraft({ name: block.name, totalMinutes: block.totalMinutes, perTaskMinutes: block.perTaskMinutes, instructions: block.instructions ?? "" });
+    setDraft({ name: block.name, totalMinutes: block.totalMinutes, perTaskMinutes: block.perTaskMinutes, instructions: block.instructions ?? "", sectionId: block.sectionId ?? "" });
     setIsAdding(true);
   };
 
-  const cancel = () => { setIsAdding(false); setEditingId(null); setDraft(EMPTY); };
+  const cancel = () => { setIsAdding(false); setEditingId(null); setDraft(EMPTY); setError(null); };
 
   const remove = async (block: Block) => {
     const count = usage.get(block.id) ?? 0;
@@ -121,6 +160,35 @@ export const BlocksView = () => {
         </div>
 
         <div>
+          <label htmlFor="bloco-seccao" className="ui-eyebrow mb-1.5 flex items-baseline gap-1.5">
+            Secção
+            <span className="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">
+              no planeamento, o «+» põe as tarefas desta secção neste bloco
+            </span>
+          </label>
+          <select
+            id="bloco-seccao"
+            value={draft.sectionId}
+            onChange={(e) => setDraft((d) => ({ ...d, sectionId: e.target.value }))}
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:focus:border-slate-500"
+          >
+            <option value="">Nenhuma</option>
+            {sectionGroups.map(({ list, sections: secs }) => (
+              <optgroup key={list.id} label={list.name}>
+                {secs.map((s) => {
+                  const other = blockUsing(s.id);
+                  return (
+                    <option key={s.id} value={s.id} disabled={!!other}>
+                      {s.name}{other ? ` — já em «${other.name}»` : ""}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+
+        <div>
           <label htmlFor="bloco-instr" className="ui-eyebrow mb-1.5 flex items-baseline gap-1.5">
             Instruções
             <span className="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">
@@ -144,6 +212,8 @@ export const BlocksView = () => {
             ? <>Cabem <strong className="text-slate-900 dark:text-slate-50">{Math.floor(draft.totalMinutes / draft.perTaskMinutes)}</strong> tarefas em {formatMinutes(draft.totalMinutes)}.</>
             : "Preenche as duas durações para saber quantas tarefas cabem."}
         </p>
+
+        {error && <p className="text-sm text-amber-700 dark:text-amber-500">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={cancel}>Cancelar</Button>
@@ -202,6 +272,12 @@ export const BlocksView = () => {
                       <>
                         <span className="text-slate-300 dark:text-slate-600">·</span>
                         <span>cabem {capacity}</span>
+                      </>
+                    )}
+                    {sectionLabel(block.sectionId) && (
+                      <>
+                        <span className="text-slate-300 dark:text-slate-600">·</span>
+                        <span className="flex items-center gap-1"><LayoutGrid size={11} /> {sectionLabel(block.sectionId)}</span>
                       </>
                     )}
                     {block.instructions?.trim() && (

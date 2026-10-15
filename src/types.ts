@@ -289,6 +289,9 @@ export interface Block {
   perTaskMinutes: number;
   /** Texto livre sobre como executar o bloco, à mão no plano do dia. */
   instructions?: string | null;
+  /** A secção que este bloco recebe: no planeamento, acrescentar uma tarefa
+   *  dessa secção põe-na logo aqui. Uma secção só pode estar num bloco. */
+  sectionId?: string | null;
   ownerId: string;
   order: number;
   createdAt: number;
