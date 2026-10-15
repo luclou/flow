@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.49.5",
+    date: "2026-10-15",
+    entries: [
+      {
+        kind: "correção",
+        title: "A âncora volta a ser proposta todos os dias",
+        body: "Tirar a âncora do plano ficava lembrado no browser como «não propor mais neste dia» — e uma limpeza feita na véspera, no separador «Amanhã», chegava para o dia seguinte começar sem âncora. Agora, sempre que o dia não tem âncora, o planeamento propõe a primeira da lista. Tirá-la deixa o lugar vazio enquanto se planeia; na visita seguinte é proposta outra vez.",
+      },
+    ],
+  },
+  {
     version: "1.49.4",
     date: "2026-10-14",
     entries: [

@@ -57,9 +57,6 @@ type DateFields = Pick<Task, "dueDate" | "planned" | "plannedFor" | "plannedAt" 
 
 const noonOf = (dayStart: number): number => dayStart + 12 * 60 * 60 * 1000;
 
-/** Onde fica lembrado que a âncora de um dia foi tirada de propósito. */
-const anchorSkipKey = (dayStart: number) => `flow-anchor-skip:${dayStart}`;
-
 /** A primeira linha não vazia da descrição: o contexto que vai por baixo do título. */
 const firstLine = (text?: string | null): string => (text ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 
@@ -205,11 +202,9 @@ export const PlanDayView: React.FC = () => {
     const previous = beforeAdd.current.get(task.id);
     beforeAdd.current.delete(task.id);
     // Tirar do plano a âncora tira-lhe também a âncora: fora do plano não há
-    // nada a proteger. O lugar fica vazio, à espera de outra escolha.
+    // nada a proteger. O lugar fica vazio até ao próximo planeamento, que
+    // volta a propor uma.
     const unanchor = task.anchorFor === dayStart ? { anchorFor: null } : {};
-    if (task.anchorFor === dayStart) {
-      try { localStorage.setItem(anchorSkipKey(dayStart), "1"); } catch { /* modo privado */ }
-    }
     patch(task.id, { ...(previous ?? { ...classifyDue(task.dueDate ?? null, "execution"), blockId: null }), ...unanchor });
   };
 
@@ -373,7 +368,6 @@ export const PlanDayView: React.FC = () => {
   );
 
   const setAnchor = (task: Task) => {
-    try { localStorage.removeItem(anchorSkipKey(dayStart)); } catch { /* modo privado */ }
     // A anterior deixa de o ser já no ecrã; no servidor é o PUT da nova que a
     // limpa (ver a regra em server.ts).
     setRawTasks((prev) => prev.map((t) => (t.anchorFor === dayStart && t.id !== task.id ? { ...t, anchorFor: null } : t)));
@@ -381,16 +375,15 @@ export const PlanDayView: React.FC = () => {
     else addToPlan(task, null, { anchorFor: dayStart });
   };
 
-  // Proposta uma vez por dia planeado, depois da pilha: com ela por esvaziar,
-  // a primeira da lista ainda pode mudar. Se a pessoa a tirar, não se volta a
-  // propor — o lugar vazio foi uma escolha, e fica lembrada no browser para
-  // sobreviver a sair e voltar ao planeamento (a ref só durava o ecrã).
+  // Proposta sempre que o dia não tem âncora, depois da pilha (com ela por
+  // esvaziar, a primeira da lista ainda pode mudar). Uma vez por visita ao
+  // ecrã: tirar a proposta deixa o lugar vazio enquanto se planeia, e a
+  // próxima visita volta a propor. Chegou a ficar lembrado no browser "não
+  // propor mais neste dia", e isso deixava dias inteiros sem âncora por causa
+  // de uma limpeza feita na véspera — que não foi o que se pediu.
   const proposedAnchor = useRef(new Set<number>());
   useEffect(() => {
     if (!ready || pile.length > 0 || anchor || proposedAnchor.current.has(dayStart)) return;
-    let skipped = false;
-    try { skipped = localStorage.getItem(anchorSkipKey(dayStart)) === "1"; } catch { /* modo privado */ }
-    if (skipped) return;
     proposedAnchor.current.add(dayStart);
     if (anchorChoices[0]) setAnchor(anchorChoices[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
