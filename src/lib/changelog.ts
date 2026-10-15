@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.50.1",
+    date: "2026-10-15",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "A âncora vive no seu bloco",
+        body: "A âncora deixa de ter um cartão à parte no topo — onde aparecia em duplicado, porque também estava no bloco. No planeamento e no Hoje, é a própria linha da tarefa, no seu bloco, que leva o destaque âmbar e a pergunta «O que tem mesmo de acontecer hoje?»; no planeamento o «Trocar» está nessa linha. A âncora fica à cabeça do seu bloco, e no Hoje o bloco dela abre-se sozinho, para nunca ficar escondida. Enquanto não há âncora escolhida, o lugar vazio com «Escolher» continua no topo do plano. Corrigido também: tirar do plano uma âncora que já vinha escolhida fazia o planeamento propor logo outra.",
+      },
+    ],
+  },
+  {
     version: "1.50.0",
     date: "2026-10-15",
     entries: [

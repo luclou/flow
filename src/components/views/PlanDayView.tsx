@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Anchor, Check, Clock, Inbox, LayoutGrid, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2 } from "lucide-react";
+import { Check, Clock, Inbox, LayoutGrid, Plus, X, Sun, Sunrise, Calendar as CalendarIcon, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
@@ -10,7 +10,7 @@ import { TaskLabels } from "@/src/components/TaskLabels";
 import { DeadlineChip } from "@/src/components/DeadlineChip";
 import { createTask, subscribeToTasks, subscribeToLists, subscribeToAllSections, subscribeToAreas, subscribeToBlocks, subscribeToContacts, subscribeToLabels, subscribeToSubtasks, updateTask } from "@/src/lib/api";
 import { candidateOrder, candidateTier, classifyDue, dayBucket, needsTriage, nextMondayStart, todayStart, tomorrowStart } from "@/src/lib/planning";
-import { AnchorSlot } from "@/src/components/AnchorSlot";
+import { ANCHOR_HIGHLIGHT, AnchorPicker, AnchorQuestion, AnchorSlot } from "@/src/components/AnchorSlot";
 import { TriagePile, TriageDecision } from "@/src/components/TriagePile";
 import { showUndo } from "@/src/components/UndoToast";
 import { moveTaskToSpace } from "@/src/lib/move-space";
@@ -374,6 +374,12 @@ export const PlanDayView: React.FC = () => {
     else addToPlan(task, blockFor(task)?.id ?? null, { anchorFor: dayStart });
   };
 
+  /** A pergunta e o "Trocar", para a linha da âncora dentro do seu bloco. */
+  const anchorTools = {
+    dayLabel: day === "today" ? "hoje" : "amanhã",
+    picker: <AnchorPicker anchor={anchor} placeOf={placeOf} choices={anchorChoices} onChoose={setAnchor} />,
+  };
+
   /** "Principal / Focar" — a secção que um bloco recebe, para o cabeçalho. */
   const blockSectionLabel = (block: Block): string | null => {
     const s = sections.find((x) => x.id === block.sectionId);
@@ -409,8 +415,11 @@ export const PlanDayView: React.FC = () => {
   // de uma limpeza feita na véspera — que não foi o que se pediu.
   const proposedAnchor = useRef(new Set<number>());
   useEffect(() => {
-    if (!ready || pile.length > 0 || anchor || proposedAnchor.current.has(dayStart)) return;
+    if (!ready || pile.length > 0 || proposedAnchor.current.has(dayStart)) return;
+    // Uma âncora que já vinha escolhida também conta como "tratado nesta
+    // visita": sem isto, tirá-la propunha logo outra, a meio do planeamento.
     proposedAnchor.current.add(dayStart);
+    if (anchor) return;
     if (anchorChoices[0]) setAnchor(anchorChoices[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, pile.length, anchor, dayStart, anchorChoices]);
@@ -421,13 +430,16 @@ export const PlanDayView: React.FC = () => {
    * conteúdo não serve para lá pôr o primeiro.
    */
   const planByBlock = useMemo(() => {
+    // A âncora à cabeça do seu bloco: é a que tem de acontecer.
+    const order = (a: Task, b: Task) =>
+      Number(b.anchorFor === dayStart) - Number(a.anchorFor === dayStart) || byPriority(a, b);
     const out = blocks.map((block) => ({
       block,
-      tasks: plan.filter((t) => t.blockId === block.id).sort(byPriority),
+      tasks: plan.filter((t) => t.blockId === block.id).sort(order),
     }));
     const loose = plan.filter((t) => !t.blockId || !blocks.some((b) => b.id === t.blockId));
-    return { blocks: out, loose: loose.sort(byPriority) };
-  }, [plan, blocks]);
+    return { blocks: out, loose: loose.sort(order) };
+  }, [plan, blocks, dayStart]);
 
   /** Quantas do plano em cada área da roda. Sem área conta como um grupo. */
   const areaTally = useMemo(() => {
@@ -708,15 +720,16 @@ export const PlanDayView: React.FC = () => {
             <div className="flex flex-col gap-3">
               {/* A âncora antes de tudo: escolhida primeiro, por cima do
                   plano, para nada do que vem depois a tapar. */}
-              <AnchorSlot
-                anchor={anchor}
-                subtasks={anchor ? subtasksByParent.get(anchor.id) ?? [] : []}
-                dayLabel={day === "today" ? "hoje" : "amanhã"}
-                placeOf={placeOf}
-                choices={anchorChoices}
-                onChoose={setAnchor}
-                onOpen={(t) => setEditingId(t.id)}
-              />
+              {/* Só enquanto não há âncora: escolhida, ela vive na linha do
+                  seu bloco, destacada, e não num cartão à parte. */}
+              {!anchor && (
+                <AnchorSlot
+                  dayLabel={day === "today" ? "hoje" : "amanhã"}
+                  placeOf={placeOf}
+                  choices={anchorChoices}
+                  onChoose={setAnchor}
+                />
+              )}
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-end justify-between">
                   <span className="ui-column-title">O plano · {day === "today" ? "hoje" : "amanhã"}</span>
@@ -778,6 +791,7 @@ export const PlanDayView: React.FC = () => {
                       onRemove={removeFromPlan}
                       onOpen={(t) => setEditingId(t.id)}
                       anchorId={anchor?.id}
+                      anchorTools={anchorTools}
                     />
                   ))}
 
@@ -796,6 +810,7 @@ export const PlanDayView: React.FC = () => {
                       onRemove={removeFromPlan}
                       onOpen={(t) => setEditingId(t.id)}
                       anchorId={anchor?.id}
+                      anchorTools={anchorTools}
                     />
                   )}
 
@@ -842,9 +857,10 @@ const BlockZone: React.FC<{
   justAdded: Set<string>;
   onRemove: (task: Task) => void;
   onOpen: (task: Task) => void;
-  /** A âncora do dia, para a marcar onde quer que esteja arrumada. */
+  /** A âncora do dia: a sua linha é a que leva o destaque, onde quer que esteja. */
   anchorId?: string;
-}> = ({ droppableId, title, subtitle, load, tasks, subtasksByParent, justAdded, onRemove, onOpen, anchorId }) => {
+  anchorTools?: { dayLabel: string; picker: React.ReactNode };
+}> = ({ droppableId, title, subtitle, load, tasks, subtasksByParent, justAdded, onRemove, onOpen, anchorId, anchorTools }) => {
   const tone = load ? BLOCK_FILL_CLASS[load.fill] : BLOCK_FILL_CLASS.vazio;
 
   return (
@@ -896,30 +912,46 @@ const BlockZone: React.FC<{
                     {...dragProvided.dragHandleProps}
                     style={dragProvided.draggableProps.style as React.CSSProperties}
                     className={cn(
-                      "group flex items-start gap-2.5 rounded-lg border border-slate-100 bg-white px-2.5 py-2 transition-shadow dark:border-slate-800 dark:bg-slate-900",
+                      "group flex items-start gap-2.5 rounded-lg border px-2.5 py-2 transition-shadow",
+                      task.id === anchorId
+                        ? cn(ANCHOR_HIGHLIGHT, "py-2.5")
+                        : "border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900",
                       task.status === "done" && "opacity-60",
                       justAdded.has(task.id) && "animate-plan-land",
                       dragSnapshot.isDragging && "rotate-1 shadow-lg",
                     )}
+                    data-anchor-row={task.id === anchorId ? "" : undefined}
                   >
-                    <span className={cn("mt-1 h-3 w-3 shrink-0 rounded-full border-2", priorityBorder(task.priority))} />
+                    <span className={cn("mt-1 h-3 w-3 shrink-0 rounded-full border-2", priorityBorder(task.priority), task.id === anchorId && anchorTools && "mt-6")} />
+                    <div className="min-w-0 flex-1">
+                    {/* A âncora no seu bloco: a pergunta por cima, e o título
+                        mais forte. O "Trocar" fica FORA da área que abre a
+                        tarefa — dentro dela era um botão dentro de outro. */}
+                    {task.id === anchorId && anchorTools && (
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <AnchorQuestion dayLabel={anchorTools.dayLabel} />
+                        {anchorTools.picker}
+                      </div>
+                    )}
                     <span
                       role="button"
                       tabIndex={0}
                       onClick={() => onOpen(task)}
                       onKeyDown={(e) => { if (e.key === "Enter") onOpen(task); }}
                       title="Abrir a tarefa"
-                      className="min-w-0 flex-1 cursor-pointer"
+                      className="block min-w-0 cursor-pointer"
                     >
-                      <span className={cn("block break-words text-sm text-slate-800 dark:text-slate-200", task.status === "done" && "line-through")}>
-                        {task.id === anchorId && (
-                          <Anchor size={13} aria-label="Âncora do dia" className="mr-1 inline -translate-y-px text-amber-600 dark:text-amber-400" />
-                        )}
+                      <span className={cn(
+                        "block break-words text-sm text-slate-800 dark:text-slate-200",
+                        task.id === anchorId && "font-semibold text-slate-900 dark:text-slate-50",
+                        task.status === "done" && "line-through",
+                      )}>
                         <ExecutoBadge task={task} />
                         {task.title}
                       </span>
                       <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap quiet className="mt-0.5" />
                     </span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => onRemove(task)}

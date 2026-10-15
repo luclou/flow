@@ -1,9 +1,10 @@
 import React, { useState } from "react";
 import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
-import { Anchor, Check, ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, GripVertical, Info } from "lucide-react";
 import { Block, Contact, Label, Task } from "@/src/types";
 import { TaskLabels, hasLabels } from "@/src/components/TaskLabels";
 import { DeadlineChip, hasDeadline } from "@/src/components/DeadlineChip";
+import { ANCHOR_HIGHLIGHT, AnchorQuestion } from "@/src/components/AnchorSlot";
 import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad } from "@/src/lib/blocks";
 import { nextPendingSubtask } from "@/src/components/SubtaskList";
 import { countsForPlan, stepTakenOn, todayStart } from "@/src/lib/planning";
@@ -130,7 +131,10 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
     return stepTakenOn(subs, dayStart) ? 1 : 0;
   };
 
-  const byPlanOrder = (a: Task, b: Task) => rankOf(a) - rankOf(b) || a.order - b.order;
+  // A âncora à cabeça do seu bloco enquanto está por fazer; feita, segue a
+  // regra das outras e desce com elas.
+  const anchorFirst = (t: Task) => (anchor && t.id === anchor.id && rankOf(t) === 0 ? 0 : 1);
+  const byPlanOrder = (a: Task, b: Task) => rankOf(a) - rankOf(b) || anchorFirst(a) - anchorFirst(b) || a.order - b.order;
 
   const zones = [
     ...[...blocks].sort((a, b) => a.order - b.order).map((block) => ({ block, tasks: tasks.filter((t) => t.blockId === block.id) })),
@@ -163,8 +167,10 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
   // bloco já despachado aberto à cabeça punha o que está feito à frente do que
   // falta. Os despachados ficam fechados, e abrem-se ao clique como os outros.
   const firstUnsettled = zonesInOrder.find((z) => !z.settled);
+  // O bloco da âncora abre-se por omissão, como o primeiro por despachar: a
+  // âncora vive na linha do seu bloco, e fechado ele escondia-a.
   const isOpen = (zone: (typeof zones)[number]) =>
-    openState[keyOf(zone.block)] ?? zone === firstUnsettled;
+    openState[keyOf(zone.block)] ?? (zone === firstUnsettled || (!!anchor && zone.tasks.some((t) => t.id === anchor.id)));
 
   /** O que o círculo desta tarefa fecha, e onde ele deve aparecer. */
   const targetOf = (task: Task) => {
@@ -243,59 +249,6 @@ export const DayBlocks: React.FC<DayBlocksProps> = ({
       sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
     >
       <div className="mb-5">
-        {/* A âncora do dia, escolhida no planeamento, à cabeça de tudo: é a
-            que tem mesmo de acontecer, e se o dia correr mal foi esta que se
-            protegeu. Continua também no seu bloco, marcada. */}
-        {anchor && (() => {
-          // A mesma regra das linhas dos blocos (ver `targetOf`): numa tarefa
-          // com passos, o que o dia pede é o passo — o de hoje se já foi dado,
-          // senão o próximo — e é esse que o círculo fecha.
-          const subs = subtasksByParent.get(anchor.id) ?? [];
-          const target = targetOf(anchor);
-          const onStep = target.id !== anchor.id;
-          const stepDone = onStep && target.status === "done";
-          return (
-            <div
-              className={cn(
-                "mb-4 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-500/40 dark:bg-amber-500/10",
-                (anchor.status === "done" || stepDone) && "opacity-70",
-              )}
-              data-anchor-banner=""
-            >
-              {!onStep && (
-                <TaskCheckbox status={anchor.status} priority={anchor.priority} onToggle={() => onToggle(anchor)} steps={stepsOf(anchor, subs)} className="mt-1" />
-              )}
-              <div className="min-w-0 flex-1">
-                <button type="button" onClick={() => onEdit(anchor)} className="block w-full text-left">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                    <Anchor size={13} aria-hidden /> {anchor.status === "done" || stepDone ? "A âncora de hoje — feita" : "A âncora de hoje"}
-                  </span>
-                  <span className={cn(
-                    "mt-0.5 block break-words text-base font-semibold text-slate-900 dark:text-slate-50",
-                    anchor.status === "done" && "text-slate-400 line-through dark:text-slate-500",
-                  )}>
-                    <ExecutoBadge task={anchor} />
-                    {anchor.title}
-                  </span>
-                </button>
-                {onStep && (
-                  <div className="mt-1.5 flex items-start gap-2" data-anchor-step="">
-                    <TaskCheckbox status={target.status} priority={anchor.priority} onToggle={() => onToggle(target)} label="Concluir o passo" className="mt-px" />
-                    <span className={cn(
-                      "min-w-0 flex-1 break-words text-sm",
-                      target.status === "done" ? "text-slate-400 line-through dark:text-slate-500" : "text-slate-700 dark:text-slate-200",
-                    )}>
-                      {target.title}
-                    </span>
-                    <span className="mt-0.5 shrink-0 font-mono text-2xs text-slate-400 dark:text-slate-500">
-                      {subs.filter((s) => s.status === "done").length}/{subs.length}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })()}
         {(() => {
           const renderZone = (zone: (typeof zones)[number], dragProvided?: any, isDragging = false) => {
           const { block, tasks: inBlock, done, settled } = zone;
@@ -530,11 +483,15 @@ const DayTaskRow: React.FC<{
       onClick={() => onEdit(task)}
       onKeyDown={(e) => { if (e.key === "Enter") onEdit(task); }}
       className={cn(
-        "group flex cursor-pointer items-start gap-2 bg-white px-2 py-3 transition-colors dark:bg-slate-900",
-        "hover:bg-slate-50 dark:hover:bg-slate-800/40",
+        "group flex cursor-pointer items-start gap-2 px-2 py-3 transition-colors",
+        // A âncora vive aqui, no seu bloco, com o destaque que tinha à parte.
+        isAnchor
+          ? cn("my-1 rounded-xl border", ANCHOR_HIGHLIGHT)
+          : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/40",
         isDragging && "rounded-lg shadow-lg ring-1 ring-slate-200 dark:ring-slate-700",
         quiet && !isDragging && "opacity-60 hover:opacity-100 focus-visible:opacity-100",
       )}
+      data-anchor-row={isAnchor ? "" : undefined}
     >
       <span
         {...dragProvided.dragHandleProps}
@@ -547,12 +504,14 @@ const DayTaskRow: React.FC<{
 
       {/* Sem subtarefa activa o círculo fica na linha do título, como sempre. */}
       {!onSubtask && (
-        <TaskCheckbox status={task.status} priority={task.priority} onToggle={() => onToggle(task)} muted={quiet} steps={stepsOf(task, subs)} className="mt-0.5" />
+        <TaskCheckbox status={task.status} priority={task.priority} onToggle={() => onToggle(task)} muted={quiet} steps={stepsOf(task, subs)} className={isAnchor ? "mt-[22px]" : "mt-0.5"} />
       )}
 
       <div className="min-w-0 flex-1">
+        {isAnchor && <div className="mb-1"><AnchorQuestion dayLabel="hoje" done={quiet} /></div>}
         <div className={cn(
           "min-w-0 break-words text-sm text-slate-800 dark:text-slate-200",
+          isAnchor && "text-base font-semibold text-slate-900 dark:text-slate-50",
           // O risco segue o estado da TAREFA e não o do que o círculo fecha.
           // Riscá-la porque uma subtarefa fechou seria mentira — ela continua
           // por fazer; e não a riscar quando ela própria está fechada era a
@@ -560,7 +519,6 @@ const DayTaskRow: React.FC<{
           // com uma subtarefa ainda em aberto.
           task.status === "done" && "text-slate-400 line-through dark:text-slate-500",
         )}>
-          {isAnchor && <Anchor size={13} aria-label="Âncora do dia" className="mr-1 inline -translate-y-px text-amber-600 dark:text-amber-400" />}
           <ExecutoBadge task={task} />
           {task.title}
         </div>
