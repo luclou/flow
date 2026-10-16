@@ -76,6 +76,9 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   // Editar a partir da vista de blocos: o modal, pelo id — a linha expansível
   // do resto da lista não existe dentro de um bloco.
   const [editingBlockTaskId, setEditingBlockTaskId] = useState<string | null>(null);
+  // Uma tarefa aberta na linha que mudou de espaço e por isso saiu desta
+  // lista: continua visível numa janela até ser fechada (ver renderTask).
+  const [movedOut, setMovedOut] = useState<Task | null>(null);
   const [celebration, setCelebration] = useState<DayStepCelebration | null>(null);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState("");
@@ -449,6 +452,13 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         removeLocal={removeLocal}
         dragHandleProps={dragHandleProps}
         isDragging={isDragging}
+        onSpaceChanged={(moved) => {
+          // Saiu do espaço desta lista: a linha (e o detalhe aberto nela) vai
+          // desaparecer. O detalhe continua numa janela por cima, como no
+          // quadro, até ser fechado. No Hoje e afins a tarefa não sai da
+          // vista, e a linha basta.
+          if (listId && moved.listId !== listId) setMovedOut(moved);
+        }}
       />
     );
 
@@ -821,6 +831,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
 
       <DayStepToast celebration={celebration} onDismiss={() => setCelebration(null)} />
 
+      {movedOut && (
+        <TaskModal task={movedOut} contacts={contacts} isOpen onClose={() => setMovedOut(null)} />
+      )}
+
       {editingBlockTask && (
         <TaskModal
           task={editingBlockTask}
@@ -833,7 +847,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   );
 };
 
-const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, inTodayView }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], goals: Goal[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, inTodayView?: boolean }) => {
+const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, inTodayView, onSpaceChanged }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], goals: Goal[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, inTodayView?: boolean, onSpaceChanged?: (moved: Task) => void }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const [editTitle, setEditTitle] = useState(task.title);
@@ -1072,6 +1086,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                 }}
                 onPatch={patch}
                 onMoved={() => { setIsExpanded(false); removeLocal(task.id); }}
+                onSpaceChanged={(dest) => onSpaceChanged?.({ ...task, ...dest })}
               />
               
               <div className="sticky bottom-0 -mx-4 md:-mx-11 mt-4 flex items-center justify-between border-t border-slate-100 bg-white/95 px-4 pt-4 pb-1 backdrop-blur-sm md:px-11 dark:border-slate-800 dark:bg-slate-900/95">

@@ -53,6 +53,10 @@ interface TaskDetailsProps {
   sideFooter?: React.ReactNode;
   /** A tarefa entrou noutra e deixou de estar onde estava: quem a mostra fecha. */
   onMoved?: () => void;
+  /** A tarefa mudou de espaço (já gravado). Quem a mostra dentro de uma lista
+   *  desse espaço perde-a de vista, e pode continuar a mostrá-la por outro
+   *  meio — ver a lista. */
+  onSpaceChanged?: (dest: { listId: string; sectionId: string | null }) => void;
 }
 
 /**
@@ -169,7 +173,7 @@ const KindToggle: React.FC<{
   );
 };
 
-export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch, className, mainClassName, sideClassName, mainHeader, sideFooter, onMoved }) => {
+export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch, className, mainClassName, sideClassName, mainHeader, sideFooter, onMoved, onSpaceChanged }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
   const currentGoal = goals?.find((g) => g.id === task.goalId);
   const isMulti = task.kind === "multi";
@@ -216,7 +220,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
   // atrás, e o texto é re-cifrado para o destino (ver move-space.ts). Só
   // depois se mexe no estado do ecrã — antes, a mudança ainda não aconteceu.
   const moveTo = async (listId: string, sectionId: string | null) => {
-    if (listId !== task.listId) {
+    const changesSpace = listId !== task.listId;
+    if (changesSpace) {
       try {
         await moveTaskToSpace(task.id, task.listId, { listId, sectionId }, {
           from: getKey(task.listId),
@@ -229,6 +234,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
       }
     }
     onPatch({ listId, sectionId });
+    if (changesSpace) onSpaceChanged?.({ listId, sectionId });
   };
   const list = spaces.find((l) => l.id === task.listId);
   const section = sections?.find((s) => s.id === task.sectionId);

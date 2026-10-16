@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.50.2",
+    date: "2026-10-16",
+    entries: [
+      {
+        kind: "correção",
+        title: "Mudar uma tarefa de espaço na lista já não a faz desaparecer",
+        body: "Numa lista, o detalhe de uma tarefa abre-se na própria linha — e mudar a tarefa para outro espaço tirava-a da lista, levando o detalhe com ela a meio da edição. Agora, quando a tarefa sai da lista, o detalhe continua aberto numa janela por cima, já no espaço novo, até o fechares — como acontecia no quadro.",
+      },
+    ],
+  },
+  {
     version: "1.50.1",
     date: "2026-10-15",
     entries: [
