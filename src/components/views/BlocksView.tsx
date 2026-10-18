@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock, Compass, Info, LayoutGrid, Plus, Trash2, Pencil } from "lucide-react";
+import { Clock, Compass, GripVertical, Info, LayoutGrid, Plus, Trash2, Pencil } from "lucide-react";
+import { DragDropContext, Draggable, Droppable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
+import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
 import { Block, List, Section, Task } from "@/src/types";
 import { subscribeToBlocks, createBlock, updateBlock, deleteBlock, subscribeToTasks, subscribeToLists, subscribeToAllSections } from "@/src/lib/api";
 import { blockCapacity, stillInBlock } from "@/src/lib/blocks";
@@ -65,9 +67,9 @@ export const BlocksView = () => {
     const l = lists.find((x) => x.id === s.listId);
     return l ? `${l.name} / ${s.name}` : s.name;
   };
-  // As secções agrupadas por espaço, pela ordem da barra lateral. As que já
-  // estão noutro bloco aparecem, mas desligadas, com o nome desse bloco: uma
-  // secção só pode estar num bloco.
+  // As secções agrupadas por espaço, pela ordem da barra lateral. Uma secção
+  // pode estar em vários blocos — o planeamento enche-os pela ordem da lista
+  // abaixo —, e o seletor diz em que outros já está.
   const sectionGroups = useMemo(() => {
     return lists
       .filter((l) => l.id !== "inbox")
@@ -77,7 +79,24 @@ export const BlocksView = () => {
       }))
       .filter((g) => g.sections.length > 0);
   }, [lists, sections]);
-  const blockUsing = (sectionId: string) => blocks.find((b) => b.sectionId === sectionId && b.id !== editingId);
+  const blocksUsing = (sectionId: string) => blocks.filter((b) => b.sectionId === sectionId && b.id !== editingId);
+
+  /**
+   * Arrastar muda a ordem dos blocos — a mesma que o Hoje mostra e que o
+   * planeamento usa para encher, por ordem, os blocos de uma mesma secção.
+   * Reescreve a ordem só dos que mudaram, com números seguidos.
+   */
+  const onDragEnd = (r: DropResult) => {
+    if (!r.destination || r.destination.index === r.source.index) return;
+    const next = [...blocks];
+    const [moved] = next.splice(r.source.index, 1);
+    next.splice(r.destination.index, 0, moved);
+    const renumbered = next.map((b, i) => ({ ...b, order: i + 1 }));
+    setBlocks(renumbered);
+    for (const b of renumbered) {
+      if (blocks.find((x) => x.id === b.id)?.order !== b.order) updateBlock(b.id, { order: b.order }).catch(console.error);
+    }
+  };
 
   const usage = useMemo(() => {
     // `stillInBlock` e não `task.blockId`: a coluna sobrevive ao dia, e contá-la
@@ -163,7 +182,7 @@ export const BlocksView = () => {
           <label htmlFor="bloco-seccao" className="ui-eyebrow mb-1.5 flex items-baseline gap-1.5">
             Secção
             <span className="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">
-              no planeamento, o «+» põe as tarefas desta secção neste bloco
+              no planeamento, o «+» põe as tarefas desta secção aqui — com vários blocos, pela ordem, até cada um encher
             </span>
           </label>
           <select
@@ -176,10 +195,10 @@ export const BlocksView = () => {
             {sectionGroups.map(({ list, sections: secs }) => (
               <optgroup key={list.id} label={list.name}>
                 {secs.map((s) => {
-                  const other = blockUsing(s.id);
+                  const others = blocksUsing(s.id);
                   return (
-                    <option key={s.id} value={s.id} disabled={!!other}>
-                      {s.name}{other ? ` — já em «${other.name}»` : ""}
+                    <option key={s.id} value={s.id}>
+                      {s.name}{others.length ? ` — também em ${others.map((b) => `«${b.name}»`).join(", ")}` : ""}
                     </option>
                   );
                 })}
@@ -250,18 +269,37 @@ export const BlocksView = () => {
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
-          {blocks.map((block) => {
+        // Sensor próprio, como no resto da app: 12px de tolerância antes de um
+        // clique virar arrasto (ver dnd-mouse-sensor).
+        <DragDropContext onDragEnd={onDragEnd} enableDefaultSensors={false} sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}>
+        <Droppable droppableId="blocos">
+          {(dropProvided) => (
+        <div ref={dropProvided.innerRef} {...dropProvided.droppableProps} className="flex flex-col gap-2">
+          {blocks.map((block, index) => {
             const capacity = blockCapacity(block);
             const used = usage.get(block.id) ?? 0;
             return (
+              <Draggable key={block.id} draggableId={block.id} index={index}>
+                {(dragProvided, dragSnapshot) => (
               <div
-                key={block.id}
+                ref={dragProvided.innerRef}
+                {...dragProvided.draggableProps}
+                style={dragProvided.draggableProps.style as React.CSSProperties}
+                data-block-row={block.name}
                 className={cn(
-                  "group flex items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900",
+                  "group flex items-center gap-3 rounded-xl border border-slate-200 bg-white py-3 pl-2 pr-4 dark:border-slate-800 dark:bg-slate-900",
                   editingId === block.id && "opacity-40",
+                  dragSnapshot.isDragging && "shadow-lg ring-1 ring-slate-200 dark:ring-slate-700",
                 )}
               >
+                <span
+                  {...dragProvided.dragHandleProps}
+                  aria-label={`Mudar a ordem de "${block.name}"`}
+                  title="Arrastar para mudar a ordem"
+                  className="shrink-0 cursor-grab rounded p-1 text-slate-300 hover:text-slate-500 active:cursor-grabbing dark:text-slate-600 dark:hover:text-slate-400"
+                >
+                  <GripVertical size={16} />
+                </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">{block.name}</div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -313,9 +351,15 @@ export const BlocksView = () => {
                   </button>
                 </div>
               </div>
+                )}
+              </Draggable>
             );
           })}
+          {dropProvided.placeholder}
         </div>
+          )}
+        </Droppable>
+        </DragDropContext>
       )}
 
       {blocks.length > 0 && (

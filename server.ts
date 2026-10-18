@@ -229,8 +229,8 @@ async function setupDatabase() {
     console.log("migração: coluna blocks.instructions adicionada");
   }
   // A secção que um bloco recebe: no planeamento, acrescentar uma tarefa
-  // dessa secção põe-na logo neste bloco. Uma secção só pode estar num bloco
-  // (ver a regra no POST e no PUT), para o destino nunca ser ambíguo.
+  // dessa secção põe-na logo neste bloco. Vários blocos podem receber a mesma
+  // secção: enchem-se pela ordem dos blocos (ver o planeamento).
   if (blockColumns.length > 0 && !blockColumns.some((c: any) => c.name === "sectionId")) {
     await db.exec(`ALTER TABLE blocks ADD COLUMN sectionId TEXT`);
     console.log("migração: coluna blocks.sectionId adicionada");
@@ -1243,21 +1243,12 @@ async function startServer() {
     res.json(blocks);
   }));
 
-  // Uma secção só pode alimentar um bloco: com duas, o "+" do planeamento não
-  // saberia para onde mandar a tarefa. A regra vive aqui e não só no ecrã.
-  const sectionTakenBy = async (sectionId: string | null | undefined, uid: string, exceptBlockId?: string) => {
-    if (!sectionId) return null;
-    return db.get(
-      "SELECT name FROM blocks WHERE sectionId = ? AND ownerId = ? AND id IS NOT ?",
-      [sectionId, uid, exceptBlockId ?? null],
-    );
-  };
-
+  // Uma secção pode alimentar vários blocos (ex.: Focar → Trabalho Focado 1 e
+  // 2): o planeamento enche-os pela ordem dos blocos. Chegou a ser um só, e
+  // obrigava a escolher entre dois blocos que eram para o mesmo trabalho.
   app.post("/api/blocks", authMiddleware, ah(async (req, res) => {
     const { name, totalMinutes, perTaskMinutes, instructions, sectionId } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: "O bloco precisa de um nome." });
-    const taken = await sectionTakenBy(sectionId, req.user.uid);
-    if (taken) return res.status(400).json({ error: `Essa secção já está no bloco «${taken.name}».` });
     const id = generateId();
     const last = await db.get(`SELECT MAX("order") as m FROM blocks WHERE ownerId = ?`, [req.user.uid]);
     const order = (last?.m ?? 0) + 1;
@@ -1273,10 +1264,6 @@ async function startServer() {
     if (!existing) return res.status(404).json({ error: "Bloco não encontrado" });
     const { name, totalMinutes, perTaskMinutes, instructions, order, sectionId } = req.body;
     // `undefined` é "não mexer"; `null` (ou vazio) tira a secção ao bloco.
-    if (sectionId !== undefined) {
-      const taken = await sectionTakenBy(sectionId, req.user.uid, req.params.id);
-      if (taken) return res.status(400).json({ error: `Essa secção já está no bloco «${taken.name}».` });
-    }
     await db.run(
       `UPDATE blocks SET name = ?, totalMinutes = ?, perTaskMinutes = ?, instructions = ?, "order" = ?, sectionId = ? WHERE id = ? AND ownerId = ?`,
       [

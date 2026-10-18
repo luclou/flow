@@ -4,7 +4,7 @@ import { Check, Clock, Inbox, LayoutGrid, Plus, X, Sun, Sunrise, Calendar as Cal
 import { Link } from "react-router-dom";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { BLOCK_FILL_CLASS, FILL_LABEL, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
+import { BLOCK_FILL_CLASS, FILL_LABEL, blockCapacity, blockLoad, formatLoad, type BlockLoad } from "@/src/lib/blocks";
 import { Area, Block, Contact, Label, List, Section, Task } from "@/src/types";
 import { TaskLabels } from "@/src/components/TaskLabels";
 import { DeadlineChip } from "@/src/components/DeadlineChip";
@@ -388,9 +388,20 @@ export const PlanDayView: React.FC = () => {
     return l ? `${l.name} / ${s.name}` : s.name;
   };
 
-  /** O bloco que recebe a secção desta tarefa, se algum a recebe. */
-  const blockFor = (task: Task): Block | null =>
-    (task.sectionId && blocks.find((b) => b.sectionId === task.sectionId)) || null;
+  /**
+   * O bloco para onde vai uma tarefa da sua secção. Vários blocos podem
+   * receber a mesma secção: enchem-se pela ordem dos blocos — o primeiro que
+   * ainda tem lugar; com todos cheios, o último deles, que fica a âmbar "a
+   * abarrotar" (o excesso vê-se, junto do trabalho da mesma secção). Um bloco
+   * sem durações não tem medida de cheio, e conta como tendo sempre lugar.
+   */
+  const blockFor = (task: Task): Block | null => {
+    if (!task.sectionId) return null;
+    const same = blocks.filter((b) => b.sectionId === task.sectionId);
+    if (same.length === 0) return null;
+    const inBlock = (b: Block) => planByBlock.blocks.find((z) => z.block.id === b.id)?.tasks.length ?? 0;
+    return same.find((b) => blockCapacity(b) === 0 || inBlock(b) < blockCapacity(b)) ?? same[same.length - 1];
+  };
 
   /**
    * O "+": para o bloco da secção (ou "Sem bloco"), com um aviso a dizer para

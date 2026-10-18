@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.51.0",
+    date: "2026-10-18",
+    entries: [
+      {
+        kind: "novo",
+        title: "Ordem dos blocos, e vários blocos para a mesma secção",
+        body: "Em Blocos, cada bloco tem uma pega ⋮⋮ para o arrastar e mudar a ordem — a mesma que o Hoje mostra e que o planeamento usa. E uma secção pode agora estar em mais do que um bloco (por exemplo, «Focar» em Trabalho Focado 1 e 2): no planeamento, o «+» enche-os pela ordem — quando o primeiro está cheio, as tarefas seguintes vão para o seguinte da mesma secção. Com todos cheios, vão para o último deles, que fica a âmbar «a abarrotar». A âncora segue a mesma regra.",
+      },
+    ],
+  },
+  {
     version: "1.50.2",
     date: "2026-10-16",
     entries: [
