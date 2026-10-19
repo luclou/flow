@@ -7,6 +7,7 @@ import { BoardView } from "./components/views/BoardView";
 import { InboxView } from "./components/views/InboxView";
 import { ListView } from "./components/views/ListView";
 import { PlanDayView } from "./components/views/PlanDayView";
+import { CalendarView } from "./components/views/CalendarView";
 import { ContactsView } from "./components/views/ContactsView";
 import { LabelsView } from "./components/views/LabelsView";
 import { ResponsibilityWheelView } from "./components/views/ResponsibilityWheelView";
@@ -50,6 +51,14 @@ export default function App() {
         element={
           <AppLayout>
             <PlanDayView />
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/calendario"
+        element={
+          <AppLayout>
+            <CalendarView />
           </AppLayout>
         }
       />

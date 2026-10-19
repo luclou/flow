@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.52.0",
+    date: "2026-10-19",
+    entries: [
+      {
+        kind: "novo",
+        title: "Calendário",
+        body: "Um ecrã novo, na barra lateral a seguir ao Hoje, com as datas das tarefas num mês: as datas planeadas (com o círculo da prioridade) e os prazos (com o ícone do prazo, a âmbar quando estão perto ou já passaram). Uma tarefa com as duas aparece nos dois dias. Cada dia mostra três e um «+N» abre o dia inteiro; clicar numa tarefa abre o detalhe, onde se muda a data. Dá para ver só as planeadas, só os prazos, incluir as concluídas (escondidas por omissão) e usar os filtros de sempre. No telemóvel, o mês passa a uma agenda só com os dias que têm alguma coisa.",
+      },
+    ],
+  },
+  {
     version: "1.51.0",
     date: "2026-10-18",
     entries: [
