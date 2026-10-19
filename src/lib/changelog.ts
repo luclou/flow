@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.54.0",
+    date: "2026-10-19",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Calendário mais leve e a aproveitar o ecrã",
+        body: "O mês ocupa agora a altura toda, e cada dia mostra as tarefas que lá cabem — umas três num portátil, o dobro num monitor grande —, em vez de três sempre e um «+N» com o resto. As tarefas planeadas passam a linhas baixas sem moldura (os prazos mantêm o fundo âmbar, que é o que deve saltar), os títulos leem-se mais longos e o mês fica mais calmo. O número do dia foi para o canto e, clicado, abre a semana desse dia. Na semana, cada título ocupa no máximo duas linhas e a «Entrada» já não se repete em cada cartão. Os dias que já passaram ficam com um fundo um pouco mais apagado, para o hoje se encontrar depressa, e «Concluídas» passa a um botão à parte. No telemóvel, os controlos cabem numa fila (o «Mostrar» guarda as opções de planeadas, prazos e concluídas) e a agenda começa hoje, com os dias anteriores dobrados.",
+      },
+    ],
+  },
+  {
     version: "1.53.0",
     date: "2026-10-19",
     entries: [
