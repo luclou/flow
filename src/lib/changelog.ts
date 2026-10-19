@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.53.0",
+    date: "2026-10-19",
+    entries: [
+      {
+        kind: "novo",
+        title: "Calendário: arrastar para outro dia, e vista de semana",
+        body: "No calendário, uma tarefa planeada arrasta-se para outro dia para lhe mudar a data — fica com a data nova e sai do plano e do bloco do dia antigo (nada entra num plano sem passar pelo planeamento), com «Desfazer» no aviso. Os prazos não se arrastam: são datas de fora, mudam-se no detalhe. E há agora a vista de semana, ao lado da do mês: sete colunas altas, todas as tarefas de cada dia com o espaço ao lado, e as setas a andar de semana em semana. A vista escolhida fica lembrada. No telemóvel, as duas são uma agenda.",
+      },
+    ],
+  },
+  {
     version: "1.52.0",
     date: "2026-10-19",
     entries: [
