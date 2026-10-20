@@ -149,15 +149,18 @@ export const FilterButton: React.FC<{
   return (
     <Popover>
       <PopoverTrigger asChild>
+        {/* Sem moldura enquanto não há filtros: é uma ferramenta, não o
+            conteúdo, e não deve competir com as tarefas. Com filtros activos
+            ganha fundo — aí já diz uma coisa sobre o que se está a ver. */}
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           className={cn(
-            "h-8 gap-2 bg-white dark:bg-slate-900",
-            count > 0 && "border-slate-900 dark:border-slate-200",
+            "h-8 gap-1.5 px-2 text-slate-500 dark:text-slate-400",
+            count > 0 && "bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-50",
           )}
         >
-          <ListFilter size={14} className="text-slate-500 dark:text-slate-400" />
+          <ListFilter size={14} />
           <span className="text-xs">Filtros</span>
           {count > 0 && (
             <span className="grid h-4 min-w-4 place-items-center rounded-full bg-slate-900 px-1 font-mono text-2xs text-white dark:bg-slate-100 dark:text-slate-900">

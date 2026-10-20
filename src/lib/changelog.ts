@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.56.0",
+    date: "2026-10-20",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Listas mais leves, como uma folha",
+        body: "As tarefas deixaram de ser cartões empilhados e passaram a linhas de uma folha, separadas por um fio: a mesma lista ocupa cerca de metade da altura e lê-se de relance. A data, o prazo e a referência vêm logo por baixo do título, em vez de na ponta direita da linha. Ao passar o rato aparecem dois atalhos — planear e «Uma coisa só» —, e clicar continua a abrir a tarefa. O título da página está agora em grande, por cima da lista, com «Filtros» e «Ordenar» discretos ao lado; no Hoje, a data por extenso vem por baixo do título. A barra lateral ganhou um fundo próprio, a área de trabalho ficou branca, e a pesquisa no topo passou a um botão simples. As datas planeadas que já passaram deixaram de aparecer a vermelho: passar o dia não é uma falha. O que pede atenção a sério é o prazo, que mantém o seu tom.",
+      },
+    ],
+  },
+  {
     version: "1.55.0",
     date: "2026-10-20",
     entries: [

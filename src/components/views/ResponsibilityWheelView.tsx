@@ -293,7 +293,7 @@ export const ResponsibilityWheelView: React.FC = () => {
                         </div>
                       </button>
                       {t.dueDate && (
-                        <span className={cn("shrink-0 text-2xs font-mono", overdue ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500")}>
+                        <span className={cn("shrink-0 text-2xs font-mono", overdue ? "font-semibold text-slate-700 dark:text-slate-300" : "text-slate-400 dark:text-slate-500")}>
                           {formatDue(t.dueDate)}
                         </span>
                       )}

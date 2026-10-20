@@ -26,7 +26,12 @@ export const formatDue = (dueDate: number, pattern = "d MMM") => {
 /** A cor da data, partilhada pela lista, pelo quadro, pelo planeamento e pelos
  *  Objetivos. Só cor de texto: a forma é a de `ui-meta`. */
 export const dueChipClass: Record<DueState, string> = {
-  overdue: "font-medium text-red-600 dark:text-red-400",
+  // Uma data planeada que passou não é uma falha, é só um dia que já foi:
+  // sem vermelho. Fica um pouco mais escura do que as futuras para se
+  // distinguir, e é a própria data ("Ontem", "14 out") que diz que passou —
+  // a cor nunca carrega a informação sozinha. O vermelho, quando havia,
+  // acusava; o que pede atenção a sério é o prazo, que tem tom próprio.
+  overdue: "font-medium text-slate-700 dark:text-slate-300",
   // «Hoje» continua cheio, com as cores invertidas: é a única data que salta.
   today: "rounded-md bg-blue-600 px-1.5 font-medium text-white dark:bg-blue-600 dark:text-white",
   upcoming: "text-slate-500 dark:text-slate-400",

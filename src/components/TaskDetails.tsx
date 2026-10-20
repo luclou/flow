@@ -629,10 +629,10 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
                     size={13}
                     className={cn(
                       "shrink-0 text-slate-400 dark:text-slate-500",
-                      dueState(task.dueDate, task.status) === "overdue" && "text-red-500 dark:text-red-400",
+                      dueState(task.dueDate, task.status) === "overdue" && "text-slate-600 dark:text-slate-300",
                     )}
                   />
-                  <span className={cn("truncate", dueState(task.dueDate, task.status) === "overdue" && "text-red-600 dark:text-red-400")}>
+                  <span className={cn("truncate", dueState(task.dueDate, task.status) === "overdue" && "font-medium text-slate-800 dark:text-slate-200")}>
                     {formatDue(task.dueDate, "d MMM yyyy")}
                   </span>
                 </>

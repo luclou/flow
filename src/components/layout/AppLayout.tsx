@@ -11,6 +11,7 @@ import { subscribeToLists, subscribeToTasks, subscribeToSubtasks, createContact,
 import { deleteSpaceWithContents } from "@/src/lib/move-space";
 import { List, Task } from "@/src/types";
 import { Button } from "../ui/button";
+import { cn } from "@/src/lib/utils";
 import { Logo } from "../ui/logo";
 import { PlanSummary } from "../PlanningBar";
 import { ConnectionBar } from "../ConnectionBar";
@@ -346,9 +347,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     notify("error", `Não recebi nada que conseguisse ler${payload.types.length ? ` (o que chegou: ${payload.types.join(", ")})` : ""}.`);
   };
 
+  // As vistas em lista põem o título no próprio conteúdo (ListView), alinhado
+  // com as tarefas; aí a barra de cima cala o nome, para não o dizer duas
+  // vezes. O quadro, o calendário e o resto continuam a tê-lo cá em cima.
+  const routeList = location.pathname.startsWith("/list/")
+    ? lists.find(l => l.id === location.pathname.split("/")[2])
+    : lists.find(l => l.slug && location.pathname === `/${l.slug}`);
+  const titleInContent =
+    location.pathname === "/inbox" || location.pathname === "/today" || location.pathname === "/planear" ||
+    (!!routeList && routeList.viewType !== "kanban");
+
   return (
     <div
-      className="flex h-dvh w-full bg-[#fdfdfd] text-[#1a1a1a] dark:bg-slate-950 dark:text-slate-50 font-sans overflow-hidden relative"
+      className="flex h-dvh w-full bg-white text-[#1a1a1a] dark:bg-slate-950 dark:text-slate-50 font-sans overflow-hidden relative"
       onDragStart={() => { internalDrag.current = true; }}
       onDragEnd={() => { internalDrag.current = false; }}
       onDragOver={handleDragOver}
@@ -380,7 +391,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       <aside
         className={`${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } fixed inset-y-0 z-40 w-64 border-r border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between pb-8 pr-6 pt-[max(2rem,env(safe-area-inset-top))] pl-[max(1.5rem,env(safe-area-inset-left))] transition-transform duration-300 md:relative md:translate-x-0`}
+        } fixed inset-y-0 z-40 w-64 bg-slate-50 dark:bg-slate-900 flex flex-col justify-between pb-8 pr-6 pt-[max(2rem,env(safe-area-inset-top))] pl-[max(1.5rem,env(safe-area-inset-left))] transition-transform duration-300 md:relative md:translate-x-0`}
       >
         <div className="space-y-8">
           <div>
@@ -399,10 +410,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     key={item.path}
                     to={item.path}
                     onClick={() => setSidebarOpen(false)}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
+                    className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
                       isActive
-                        ? "bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-50"
-                        : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
+                        ? "bg-slate-200/70 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-50"
+                        : "text-slate-600 hover:bg-slate-200/40 dark:text-slate-400 dark:hover:bg-slate-800/60"
                     }`}
                   >
                     <item.icon size={18} className={isActive ? "text-slate-900 dark:text-slate-50" : "text-slate-400 dark:text-slate-500"} />
@@ -431,10 +442,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     key={item.path}
                     to={item.path}
                     onClick={() => setSidebarOpen(false)}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
+                    className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
                       isActive
-                        ? "bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-50"
-                        : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
+                        ? "bg-slate-200/70 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-50"
+                        : "text-slate-600 hover:bg-slate-200/40 dark:text-slate-400 dark:hover:bg-slate-800/60"
                     }`}
                   >
                     <item.icon size={18} className={isActive ? "text-slate-900 dark:text-slate-50" : "text-slate-400 dark:text-slate-500"} />
@@ -474,20 +485,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             </div>
           </div>
         </div>
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-6 space-y-3">
+        <div className="border-t border-slate-200/70 dark:border-slate-800 pt-6 space-y-3">
           <button
             onClick={() => setIsSearchOpen(true)}
             className="flex items-center gap-2 text-xs text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
           >
             <Search size={14} />
-            <span className="font-mono">⌘ + K Pesquisar</span>
+            <span>Pesquisar</span>
+            <kbd className="rounded border border-slate-200 px-1 font-sans text-2xs dark:border-slate-700">⌘K</kbd>
           </button>
           {/* Anunciado aqui, ao lado do ⌘K, porque um atalho que ninguém sabe
               que existe é o mesmo que não existir. Não é botão: a tecla é o
               ponto, e um botão a duplicá-la só faria pensar que era preciso. */}
           <p className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
             <Plus size={14} />
-            <span className="font-mono">N Nova tarefa</span>
+            <span>Nova tarefa</span>
+            <kbd className="rounded border border-slate-200 px-1 font-sans text-2xs dark:border-slate-700">N</kbd>
           </p>
           {/* O temporizador é outra aplicação, servida em /2et pelo mesmo
               servidor. Abre em janela própria e não numa rota da Flow porque
@@ -512,13 +525,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col overflow-hidden">
-        <header className="min-h-16 md:min-h-20 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between px-4 md:px-10 pt-[env(safe-area-inset-top)] bg-white/50 dark:bg-slate-950/50 backdrop-blur-sm">
-          <div className="flex items-center gap-6">
-            <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(true)}>
+        {/* Sem fio nem fundo próprio: a barra faz parte da folha. Separada
+            dela, era mais uma faixa a dizer "aqui começa outra coisa" antes de
+            se chegar ao trabalho. */}
+        <header className="min-h-14 md:min-h-16 flex items-center justify-between gap-3 px-4 md:px-8 pt-[env(safe-area-inset-top)]">
+          <div className="flex min-w-0 items-center gap-6">
+            <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(true)} aria-label="Menu">
               <Menu size={18} />
             </Button>
-            <div className="flex items-center gap-4">
-              <h2 className="text-lg font-semibold tracking-tight truncate">
+            <div className="flex min-w-0 items-center gap-4">
+              <h2 className={cn("text-lg font-semibold tracking-tight truncate", titleInContent && "sr-only")}>
                 {location.pathname.startsWith('/list/')
                     ? lists.find(l => l.id === location.pathname.split('/')[2])?.name || "Quadro"
                     : lists.find(l => l.slug && location.pathname === `/${l.slug}`)?.name
@@ -570,13 +586,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setIsSearchOpen(true)} aria-label="Pesquisar">
               <Search size={18} />
             </Button>
+            {/* Sem caixa: uma caixa de pesquisa vazia de 224px chamava mais a
+                atenção do que o título da página. */}
             <button
               onClick={() => setIsSearchOpen(true)}
-              className="hidden md:flex h-8 w-56 items-center gap-2 rounded-md border border-slate-200 bg-white pl-2.5 pr-2 text-sm text-slate-400 transition-colors hover:border-slate-300 hover:text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500 dark:hover:border-slate-600"
+              className="hidden md:flex h-8 items-center gap-2 rounded-md px-2 text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               <Search className="h-4 w-4 shrink-0" />
-              <span className="flex-1 text-left">Pesquisar...</span>
-              <span className="ui-eyebrow font-mono">⌘K</span>
+              <span>Pesquisar</span>
+              <kbd className="rounded border border-slate-200 px-1 font-sans text-2xs text-slate-400 dark:border-slate-700 dark:text-slate-500">⌘K</kbd>
             </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -643,7 +661,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         {/* scrollbar-gutter stops the page jumping sideways when a task expands
             and the content outgrows the viewport. */}
         <div className={`flex-1 overflow-x-auto overflow-y-auto scroll-quiet [scrollbar-gutter:stable] relative pb-[env(safe-area-inset-bottom)] transition-colors ${
-          "bg-slate-50/50 dark:bg-slate-950"
+          "bg-white dark:bg-slate-950"
         }`}>
           {/* As vistas menos usadas chegam em ficheiros à parte (App.tsx);
               enquanto uma carrega, a barra lateral e o cabeçalho ficam. */}
@@ -919,8 +937,8 @@ const WorkspaceRow = ({
         onClick={onNavigate}
         className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
           isActive
-            ? "bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-50"
-            : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
+            ? "bg-slate-200/70 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-50"
+            : "text-slate-600 hover:bg-slate-200/40 dark:text-slate-400 dark:hover:bg-slate-800/60"
         }`}
       >
         <Icon size={16} className={`shrink-0 ${isActive ? "text-slate-900 dark:text-slate-50" : "text-slate-400 dark:text-slate-500"}`} />

@@ -338,8 +338,8 @@ export const BoardView = ({ list }: { list: List }) => {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 gap-2 bg-white dark:bg-slate-900">
-                <ArrowUpDown size={14} className="text-slate-500 dark:text-slate-400" />
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-slate-500 dark:text-slate-400">
+                <ArrowUpDown size={14} />
                 <span className="text-xs">Ordenar</span>
               </Button>
             </DropdownMenuTrigger>

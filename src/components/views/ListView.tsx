@@ -6,7 +6,6 @@ import { Compass, Focus, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { CARD_BORDER } from "@/src/lib/task-visuals";
 import { classifyDue, countsForPlan, dayBucket, dayProgress, startOfDay, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
@@ -387,9 +386,11 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   };
 
   const renderGroup = (group: { id: string; name: string; description?: string | null; tasks: Task[] }) => (
-    <div key={group.id} className={group.name ? "space-y-4 pt-2" : "space-y-4"}>
+    <div key={group.id} className={group.name ? "pt-4" : undefined}>
       {group.name && (
-        <div>
+        // O fio por baixo do nome da secção é o que a separa: sem cartões, é
+        // a única linha mais escura da folha.
+        <div className="border-b border-slate-200 pb-1.5 dark:border-slate-700">
           <h3 className="ui-column-title flex items-center gap-2">
             {group.name}
             {group.id.startsWith("plan:") ? (
@@ -423,7 +424,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             ref={provided.innerRef}
             {...provided.droppableProps}
             className={cn(
-              "space-y-4 rounded-xl transition-colors",
+              "rounded-lg transition-colors",
               snapshot.isDraggingOver && "bg-blue-50/60 dark:bg-blue-500/5",
             )}
           >
@@ -486,19 +487,24 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   }
 
   return (
-    <div className="max-w-3xl mx-auto py-6 md:py-12 px-4 md:px-6 lg:px-8">
-      {/* No Hoje, o título é a data por extenso — a única coisa que a barra de
-          topo não diz, e a que enquadra tudo o que está por baixo. Nas outras
-          vistas o nome já está na barra e repeti-lo punha as mesmas palavras
-          duas vezes no ecrã, a centímetros uma da outra. */}
-      {filter === "today" && (
-        <h1 className="mb-5 text-2xl font-semibold tracking-tight text-slate-900 first-letter:uppercase dark:text-slate-50">
-          {format(Date.now(), "EEEE, d 'de' MMMM", { locale: pt })}
-        </h1>
-      )}
-
-      <div className="flex items-center mb-6">
-        <div className="flex items-center gap-2">
+    <div className="max-w-3xl mx-auto pt-2 pb-6 md:pt-4 md:pb-12 px-4 md:px-6 lg:px-8">
+      {/* O título vive no conteúdo, alinhado com a lista, e não na barra de
+          cima: é o que diz onde se está, e tem de estar onde está o olhar. As
+          ferramentas da vista ficam ao lado dele, discretas. */}
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+            {filter === "today" ? "Hoje" : currentList?.name ?? title}
+          </h1>
+          {/* No Hoje a data por extenso vem por baixo, mais pequena: enquadra o
+              dia sem ser um segundo título. */}
+          {filter === "today" && (
+            <p className="mt-0.5 text-sm text-slate-500 first-letter:uppercase dark:text-slate-400">
+              {format(Date.now(), "EEEE, d 'de' MMMM", { locale: pt })}
+            </p>
+          )}
+        </div>
+        <div className="-mr-2 flex items-center gap-1">
           {!!currentList?.encrypted && (
             <Button
               variant="ghost"
@@ -514,8 +520,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 gap-2 bg-white dark:bg-slate-900">
-                <ArrowUpDown size={14} className="text-slate-500 dark:text-slate-400" />
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-slate-500 dark:text-slate-400">
+                <ArrowUpDown size={14} />
                 <span className="text-xs">Ordenar</span>
               </Button>
             </DropdownMenuTrigger>
@@ -562,7 +568,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
               planeado — e é exactamente aí que a porta para o planeamento tem
               de estar à vista. */}
           {todayProgress.planTotal === 0 && todayProgress.extraTotal === 0 && (
-            <section className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-200 bg-white px-5 py-4 dark:border-slate-700 dark:bg-slate-900">
+            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-900">
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 O dia ainda não tem plano.
               </p>
@@ -572,18 +578,21 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         </>
       )}
 
-      <div className="space-y-4 mb-8">
+      <div className="space-y-6 mb-2">
         {/* Until the first fetch answers, saying "no pending tasks" is a claim
             we cannot make yet — it used to flash on every view change. */}
         {!hasLoaded ? (
-          [90, 65, 80].map((width, i) => (
-            <div key={i} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 flex items-center gap-3">
-              <span className="w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-800 shrink-0" />
-              <span className="h-3 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" style={{ width: `${width * 0.5}%` }} />
-            </div>
-          ))
+          <div>
+            {[90, 65, 80].map((width, i) => (
+              <div key={i} className="flex items-center gap-3 border-b border-slate-100 py-3 pl-1 dark:border-slate-800">
+                <span className="w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-800 shrink-0" />
+                <span className="h-3 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" style={{ width: `${width * 0.5}%` }} />
+              </div>
+            ))}
+          </div>
         ) : filteredAndSortedTasks.pending.length === 0 && !isAdding ? (
-          <div className="text-center py-12 bg-white/50 rounded-2xl border border-dashed border-slate-200 dark:bg-slate-900/40 dark:border-slate-800">
+          // Sem caixa: um estado vazio não é um objecto, é a ausência deles.
+          <div className="py-10 text-center">
              <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Sem tarefas pendentes.</p>
              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Crie uma nova tarefa abaixo ou mude de filtro.</p>
           </div>
@@ -730,16 +739,16 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
           </div>
           <div className="flex flex-wrap items-center gap-2 mt-3 ml-7">
             <DatePicker value={newTaskDue} onChange={setNewTaskDue}>
-              <button type="button" className="ui-chip border border-slate-200 text-slate-500 flex items-center gap-1 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800">
-                <CalendarIcon size={10} /> {newTaskDue ? format(newTaskDue, "dd MMM") : "Planear"}
+              <button type="button" className={cn(COMPOSER_CHIP, "hover:bg-slate-50 dark:hover:bg-slate-800")}>
+                <CalendarIcon size={12} /> {newTaskDue ? format(newTaskDue, "dd MMM") : "Planear"}
               </button>
             </DatePicker>
             {/* Always open, never behind a chip: the reference is what links a
                 task back to the email it came from, and it is worth writing at
                 the moment the task is created, not after hunting for a button.
                 No autoFocus — the title keeps the caret. */}
-            <label className="ui-chip flex items-center gap-1 border border-slate-200 text-slate-500 focus-within:border-blue-300 dark:border-slate-800 dark:text-slate-400 dark:focus-within:border-blue-800/60">
-              <Link2 size={10} className="shrink-0" />
+            <label className={cn(COMPOSER_CHIP, "focus-within:border-blue-300 dark:focus-within:border-blue-800/60")}>
+              <Link2 size={12} className="shrink-0" />
               <input
                 className="w-28 bg-transparent text-slate-700 outline-none placeholder:text-slate-400 dark:text-slate-200 dark:placeholder:text-slate-500"
                 placeholder="Referência"
@@ -750,8 +759,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             </label>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" className="ui-chip bg-slate-100 text-slate-500 flex items-center gap-1 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700">
-                  <Tag size={10} /> Etiqueta
+                <button type="button" className={cn(COMPOSER_CHIP, "hover:bg-slate-50 dark:hover:bg-slate-800")}>
+                  <Tag size={12} /> Etiqueta
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
@@ -803,10 +812,12 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       ) : (
         <button
           onClick={() => setIsAdding(true)}
-          className="group flex w-full items-center gap-2.5 rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:bg-slate-900 dark:hover:text-slate-50"
+          // Uma linha como as outras, sem moldura: o "+" azul basta para dizer
+          // que é aqui que se acrescenta.
+          className="group flex w-full items-center gap-3 py-2.5 pl-1 text-sm text-slate-500 transition-colors hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400"
         >
-          <Plus size={16} className="shrink-0" />
-          <span className="font-medium">Nova tarefa</span>
+          <Plus size={18} className="shrink-0 text-blue-600 dark:text-blue-400" />
+          <span>Nova tarefa</span>
           <span className="ui-eyebrow font-mono ml-auto opacity-0 group-hover:opacity-100 transition-opacity">n</span>
         </button>
       )}
@@ -822,7 +833,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             <span className="font-normal opacity-60">{filteredAndSortedTasks.done.length}</span>
           </button>
           {showDone && (
-            <div className="space-y-4">
+            <div>
               {filteredAndSortedTasks.done.map(task => renderTask(task))}
             </div>
           )}
@@ -846,6 +857,15 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     </div>
   );
 };
+
+// As três peças por baixo do nome de uma tarefa nova. Iguais entre si: antes
+// "PLANEAR" e "ETIQUETA" iam em maiúsculas e a "Referência" não, e as três
+// liam-se como coisas de natureza diferente.
+const COMPOSER_CHIP = "flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400";
+
+// Os botões que aparecem na linha ao passar o rato: só o ícone, sem caixa, e
+// um fundo leve apenas por baixo do que está debaixo do cursor.
+const ROW_ACTION = "flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200";
 
 const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, inTodayView, onSpaceChanged }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], goals: Goal[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, inTodayView?: boolean, onSpaceChanged?: (moved: Task) => void }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -944,38 +964,33 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
       ref={cardRef}
       data-task-card={task.id}
       className={cn(
-        "group bg-white dark:bg-slate-900 rounded-xl border shadow-sm transition-all relative overflow-hidden",
-        // Priority tints the edge. It is dropped once the task is done, and
-        // while it is expanded the blue editing state takes the edge back.
-        task.status !== "done" && !isExpanded && CARD_BORDER,
-        isDragging && "shadow-lg ring-2 ring-blue-200 dark:ring-blue-800/60 rotate-[0.4deg]",
-        // No Hoje as concluídas ficam entre as outras e são a prova do dia, por
-        // isso mantêm rebordo inteiro e fundo normal — o tracejado e o fundo
-        // apagado que usamos noutras vistas fazem-nas ler como descartadas.
-        task.status === "done"
-          ? (inTodayView
-              ? "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
-              : "border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-700 dark:bg-slate-900/40")
-          : (isExpanded ? "border-blue-200 shadow-md dark:border-blue-800/60" : "cursor-pointer")
+        "group relative transition-[background-color,box-shadow,border-color,margin] duration-200",
+        // Fechada, a tarefa é uma linha da folha e não um cartão: um fio por
+        // baixo, sem caixa nem sombra. Era a caixa à volta de cada uma que
+        // fazia a lista pesar — sete tarefas ocupavam o dobro da altura, e o
+        // ecrã lia-se como uma pilha de objectos em vez de uma lista. A
+        // prioridade continua no círculo.
+        //
+        // Aberta, passa a cartão: é aí que se trabalha nela, e tem de se
+        // destacar das vizinhas.
+        isExpanded
+          ? "my-3 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md dark:border-slate-700 dark:bg-slate-900"
+          : "border-b border-slate-100 dark:border-slate-800",
+        !isExpanded && task.status !== "done" && "cursor-pointer",
+        isDragging && "rounded-lg border-transparent bg-white shadow-lg ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700",
       )}
       onClick={() => {
         if (!isExpanded) setIsExpanded(true);
       }}
     >
-      {/* Num ecrã estreito a tira de metadados passa para BAIXO do título, em
-          vez de disputar a mesma linha com ele.
-
-          Ao lado, ela tinha `shrink-0` e ganhava sempre: num iPhone a bolinha
-          do responsável, a referência (144px, e no telemóvel não há hover que a
-          esconda) e o chip da data somavam 250px dos 326 disponíveis, deixando
-          ~32px para o título. Esconder a referência resolvia a largura mas
-          tirava do telemóvel justamente a ligação que ela serve; descê-la
-          mantém tudo à vista e devolve a linha inteira ao título. */}
-      <div className="p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3" {...(isExpanded ? {} : dragHandleProps)}>
+      {/* A tira de metadados vive por baixo do título em todas as larguras.
+          Ao lado, num iPhone, a bolinha do responsável, a referência e a data
+          somavam 250px dos 326 disponíveis e deixavam ~32px para o título. */}
+      <div className={cn("flex items-start gap-3", isExpanded ? "p-4" : "py-2.5 pl-1 pr-1")} {...(isExpanded ? {} : dragHandleProps)}>
         {/* `items-start` porque o título passou a poder ter várias linhas:
             centrado, o círculo descia para o meio do parágrafo. O `mt-[2px]`
             centra-o na PRIMEIRA linha (círculo de 18px numa linha de 21). */}
-        <div className="min-w-0 sm:flex-1">
+        <div className="min-w-0 flex-1">
         <div className="flex items-start gap-3 min-w-0">
           {/* A coluna do círculo estica até à altura do título: é nela que a
               haste desce para o passo, seja qual for o número de linhas. */}
@@ -1016,6 +1031,28 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
             {!isExpanded && task.status !== "done" && descriptionLine && (
               <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400" title={descriptionLine}>{descriptionLine}</p>
             )}
+            {/* O que se diz sobre a tarefa vem logo por baixo do título, alinhado
+                com ele, como uma segunda linha da mesma frase. Na ponta direita
+                ficava a 700px do título, e o olho tinha de atravessar a linha
+                para juntar as duas coisas. `flex-wrap`: se não couber, passa à
+                linha seguinte em vez de espremer. */}
+            {!isExpanded && hasMeta && (
+              // The reference is interactive and stops propagation itself; the
+              // rest of the strip is inert, so this stays without a blanket
+              // handler — one used to live here and swallowed clicks meant to
+              // open the task.
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <AssigneeBadge person={contacts.find(c => c.id === task.assigneeId)} />
+                <TaskLabels ids={task.labels} labels={labels} />
+                <TaskReference reference={task.reference} />
+                {task.dueDate && (
+                   <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
+                     <CalendarIcon size={12} /> {formatDue(task.dueDate)}
+                   </span>
+                )}
+                <DeadlineChip task={task} />
+              </div>
+            )}
           </div>
         </div>
         {/* `wrap` pela mesma razão do título: o passo diz o que fazer, e cortado
@@ -1038,25 +1075,24 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
           />
         )}
         </div>
-        
-        {!isExpanded && hasMeta && (
-          // The reference is interactive and stops propagation itself; the rest
-          // of the strip is inert, so this stays without a blanket handler —
-          // one used to live here and swallowed clicks meant to open the task.
-          //
-          // `pl-8` alinha a tira com o título (círculo + espaço), e o
-          // `flex-wrap` garante que, mesmo assim, nada é espremido: se não
-          // couber, passa à linha seguinte em vez de encolher.
-          <div className="flex flex-wrap items-center gap-2 pl-8 sm:flex-nowrap sm:pl-0 sm:shrink-0">
-            <AssigneeBadge person={contacts.find(c => c.id === task.assigneeId)} />
-            <TaskLabels ids={task.labels} labels={labels} />
-            <TaskReference reference={task.reference} />
-            {task.dueDate && (
-               <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
-                 <CalendarIcon size={12} /> {formatDue(task.dueDate)}
-               </span>
-            )}
-            <DeadlineChip task={task} />
+
+        {/* As acções de todos os dias aparecem ao passar o rato: a linha em
+            repouso fica calma, e quem vai à procura encontra. Só em ecrãs com
+            rato — num telemóvel ficavam sempre à vista e a linha voltava a
+            pesar; lá, abre-se a tarefa. */}
+        {!isExpanded && task.status !== "done" && (
+          <div
+            className="hidden shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:flex"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <DatePicker value={task.dueDate} onChange={(dueDate) => patch(classifyDue(dueDate, "execution"))} align="end">
+              <button type="button" className={ROW_ACTION} aria-label="Planear" title="Planear">
+                <CalendarIcon size={15} />
+              </button>
+            </DatePicker>
+            <button type="button" className={ROW_ACTION} aria-label="Uma coisa só" title="Uma coisa só" onClick={() => openFocus(task)}>
+              <Focus size={15} />
+            </button>
           </div>
         )}
       </div>
