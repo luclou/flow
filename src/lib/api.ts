@@ -113,31 +113,59 @@ if (typeof window !== "undefined") {
   window.addEventListener("online", () => retryNow());
 }
 
-export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${endpoint}`, {
-      ...options,
-      headers: {
-        ...getHeaders(),
-        ...options.headers,
-      },
-    });
-  } catch (err) {
-    // fetch() só rejeita quando não houve resposta nenhuma: DNS, ligação
-    // recusada, rede em baixo. Um erro do servidor não passa por aqui.
-    noteUnreachable(err);
-    throw new Error(SERVER_UNREACHABLE_MESSAGE);
-  }
+// Esperas entre tentativas de um POST que não chegou ao servidor. Curtas: cobrem
+// a rede do telemóvel a piscar ou o Pi a reiniciar, não uma falha longa — essa
+// é com a barra de ligação.
+const POST_RETRY_MS = [800, 2500];
 
+const newIdempotencyKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
+  // Um POST cria coisas; repeti-lo às cegas podia criar duas. Leva uma chave
+  // que se mantém em todas as tentativas, e o servidor só executa a primeira
+  // (ver "Escritas idempotentes" em server.ts). PUT e DELETE já são seguros
+  // de repetir, por isso não precisam.
+  const isPost = (options.method ?? "GET").toUpperCase() === "POST";
+  const headers: Record<string, string> = {
+    ...getHeaders(),
+    ...(isPost ? { "Idempotency-Key": newIdempotencyKey() } : {}),
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  const retries = isPost ? POST_RETRY_MS : [];
+
+  let res!: Response;
   let body: any;
-  try {
-    body = await readJson(res); // throws with a clear message if intercepted
-  } catch (err) {
-    // HTML onde devia vir JSON: quem respondeu foi um filtro de rede ou a
-    // página de erro da Cloudflare, e não nós. Também é não chegar lá.
-    noteUnreachable(err);
-    throw err;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(`${API_URL}${endpoint}`, { ...options, headers });
+    } catch (err) {
+      // fetch() só rejeita quando não houve resposta nenhuma: DNS, ligação
+      // recusada, rede em baixo. Um erro do servidor não passa por aqui.
+      if (attempt < retries.length && navigator.onLine !== false) {
+        await new Promise((r) => setTimeout(r, retries[attempt]));
+        continue;
+      }
+      noteUnreachable(err);
+      throw new Error(SERVER_UNREACHABLE_MESSAGE);
+    }
+
+    try {
+      body = await readJson(res); // throws with a clear message if intercepted
+      break;
+    } catch (err) {
+      // HTML onde devia vir JSON: quem respondeu foi um filtro de rede ou a
+      // página de erro da Cloudflare, e não nós. Também é não chegar lá — e
+      // com a chave é seguro tentar outra vez.
+      if (attempt < retries.length) {
+        await new Promise((r) => setTimeout(r, retries[attempt]));
+        continue;
+      }
+      noteUnreachable(err);
+      throw err;
+    }
   }
 
   noteReachable();

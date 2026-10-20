@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Button } from "../components/ui/button";
-import { readJson, NETWORK_BLOCKED_MESSAGE } from "./api";
+import { readJson, NETWORK_BLOCKED_MESSAGE, SERVER_UNREACHABLE_MESSAGE } from "./api";
 import { LandingPage } from "../components/LandingPage";
 import { ChangelogPage } from "../components/ChangelogPage";
 
@@ -27,6 +27,16 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const useAuth = () => useContext(AuthContext);
+
+// O último utilizador que o servidor confirmou, para se poder entrar sem rede.
+const LAST_USER_KEY = "flow-last-user";
+const readLastUser = (): (User & { isAdmin?: boolean }) | null => {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_USER_KEY) || "null");
+  } catch {
+    return null;
+  }
+};
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -69,16 +79,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setIsAdmin(data.user.isAdmin);
         setAuthError(false);
         setErrorMsg("");
+        localStorage.setItem(LAST_USER_KEY, JSON.stringify(data.user));
       } catch (err: any) {
         // Only a genuine answer from our server invalidates the session. A
         // blocked or offline network says nothing about whether the token is
         // still good, so keep it and let the user retry from elsewhere.
         const interfered = err?.message === NETWORK_BLOCKED_MESSAGE || err instanceof TypeError;
-        if (!interfered) localStorage.removeItem("auth_token");
+        // Sem rede, a casca da app vem do service worker; mostrar-lhe o ecrã de
+        // entrada desperdiçava-a. Com token e o último utilizador validado,
+        // entra-se — a barra de ligação diz que não há rede, e na próxima
+        // abertura com rede o token volta a ser verificado.
+        const lastUser = interfered ? readLastUser() : null;
+        if (lastUser) {
+          setUser(lastUser);
+          setIsAdmin(!!lastUser.isAdmin);
+          setAuthError(false);
+          return;
+        }
+        if (!interfered) {
+          localStorage.removeItem("auth_token");
+          localStorage.removeItem(LAST_USER_KEY);
+        }
         setUser(null);
         setIsAdmin(false);
         setAuthError(true);
-        if (interfered) setErrorMsg(err.message || NETWORK_BLOCKED_MESSAGE);
+        // O TypeError do fetch diz "Failed to fetch", em inglês e sem ajudar.
+        if (interfered) setErrorMsg(err instanceof TypeError ? SERVER_UNREACHABLE_MESSAGE : err.message || NETWORK_BLOCKED_MESSAGE);
         else if (!errorMsg) setErrorMsg("Acesso negado ou sessão expirada.");
       } finally {
         setLoading(false);
@@ -128,6 +154,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const handleLogout = () => {
     setLoading(true);
     localStorage.removeItem("auth_token");
+    localStorage.removeItem(LAST_USER_KEY);
     setUser(null);
     setIsAdmin(false);
     setAuthError(true);

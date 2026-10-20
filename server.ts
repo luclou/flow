@@ -5,6 +5,7 @@ import sqlite3 from "sqlite3";
 import { open } from "sqlite";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
+import { createHash } from "crypto";
 
 const JWT_SECRET = process.env.JWT_SECRET || "super_secret_key_123";
 
@@ -565,6 +566,60 @@ async function startServer() {
   app.set("trust proxy", "loopback");
 
   app.use(express.json());
+
+  // --- Escritas idempotentes ---
+  // Num POST que se perde na rede não se sabe se chegou: o cliente volta a
+  // tentar, e sem isto uma tarefa criada no comboio podia ficar duplicada. O
+  // cliente manda a mesma Idempotency-Key em todas as tentativas; a primeira
+  // corre, as outras recebem a resposta guardada. Em memória chega: as
+  // tentativas acontecem em segundos, e um reinício do servidor entre elas é
+  // raro o bastante para não justificar uma tabela.
+  type Remembered = { status: number; type: string | undefined; body: any } | Promise<void>;
+  const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
+  const remembered = new Map<string, { at: number; entry: Remembered }>();
+  setInterval(() => {
+    const cutoff = Date.now() - IDEMPOTENCY_TTL_MS;
+    for (const [k, v] of remembered) if (v.at < cutoff) remembered.delete(k);
+  }, 60 * 1000).unref();
+
+  app.use("/api", async (req, res, next) => {
+    const key = req.get("Idempotency-Key");
+    if (req.method !== "POST" || !key || key.length > 100) return next();
+    // Por sessão: a chave de outra pessoa nunca devolve a resposta dela.
+    const id = createHash("sha256").update(`${req.get("Authorization") ?? ""}\n${req.path}\n${key}`).digest("hex");
+
+    let seen = remembered.get(id);
+    // Uma tentativa que chega com a primeira ainda a correr espera por ela.
+    if (seen?.entry instanceof Promise) {
+      await seen.entry;
+      seen = remembered.get(id);
+    }
+    if (seen && !(seen.entry instanceof Promise)) {
+      const { status, type, body } = seen.entry;
+      res.setHeader("Idempotent-Replayed", "true");
+      if (type) res.setHeader("Content-Type", type);
+      return res.status(status).send(body);
+    }
+
+    let settle!: () => void;
+    remembered.set(id, { at: Date.now(), entry: new Promise<void>((r) => (settle = r)) });
+    let captured: any;
+    const send = res.send.bind(res);
+    res.send = (body?: any) => {
+      captured = body;
+      return send(body);
+    };
+    const finish = () => {
+      // Um erro do servidor não se guarda: a próxima tentativa deve correr de
+      // novo, que pode ter sido passageiro.
+      if (res.statusCode >= 500 || !res.writableFinished) remembered.delete(id);
+      else remembered.set(id, { at: Date.now(), entry: { status: res.statusCode, type: res.get("Content-Type"), body: captured } });
+      settle();
+    };
+    res.once("finish", finish);
+    res.once("close", () => { if (!res.writableFinished) finish(); });
+    next();
+  });
 
   // --- Auth Middleware ---
   const authMiddleware = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -1389,12 +1444,24 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    // O service worker e o index.html são por onde o browser descobre que há
+    // versão nova: nunca podem ficar em cache HTTP, senão um deploy fica
+    // escondido atrás da casca antiga. Os ficheiros em assets/ têm o hash no
+    // nome, por isso podem ficar em cache para sempre.
+    const noCache = (filePath: string) =>
+      /(^|[\\/])(sw\.js|workbox-[^\\/]+\.js|index\.html)$/.test(filePath);
+    app.use(express.static(distPath, {
+      setHeaders(res, filePath) {
+        if (noCache(filePath)) res.setHeader("Cache-Control", "no-cache");
+        else if (filePath.includes(`${path.sep}assets${path.sep}`)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      },
+    }));
     // Unknown API routes should 404 as JSON, not fall through to the SPA shell.
     app.use("/api", (req, res) => {
       res.status(404).json({ error: "Not found" });
     });
     app.get('*', (req, res) => {
+      res.setHeader("Cache-Control", "no-cache");
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

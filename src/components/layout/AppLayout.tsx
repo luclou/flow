@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { Suspense, useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Inbox, Sun, CalendarDays, Search, Plus, Clock, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes, Timer, Target } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
@@ -9,7 +9,6 @@ import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFile
 import { useAuth } from "@/src/lib/auth-provider";
 import { subscribeToLists, subscribeToTasks, subscribeToSubtasks, createContact, createTask, getContactByEmail, createList, updateList, countListTasks } from "@/src/lib/api";
 import { deleteSpaceWithContents } from "@/src/lib/move-space";
-import PostalMime from "postal-mime";
 import { List, Task } from "@/src/types";
 import { Button } from "../ui/button";
 import { Logo } from "../ui/logo";
@@ -239,6 +238,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   };
 
   const createTaskFromEml = async (file: File) => {
+    // Carregado só quando se larga um .eml: é pesado e quase nunca preciso.
+    const { default: PostalMime } = await import("postal-mime");
     const mail = await new PostalMime().parse(file);
     const body = mail.text || htmlToText(mail.html || "");
     await createTaskFromEmail({
@@ -644,7 +645,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         <div className={`flex-1 overflow-x-auto overflow-y-auto scroll-quiet [scrollbar-gutter:stable] relative pb-[env(safe-area-inset-bottom)] transition-colors ${
           "bg-slate-50/50 dark:bg-slate-950"
         }`}>
-          {children}
+          {/* As vistas menos usadas chegam em ficheiros à parte (App.tsx);
+              enquanto uma carrega, a barra lateral e o cabeçalho ficam. */}
+          <Suspense fallback={null}>{children}</Suspense>
         </div>
       </main>
 

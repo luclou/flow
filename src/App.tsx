@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { lazy, useState, useEffect } from "react";
 import { useParams, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { subscribeToLists } from "./lib/api";
@@ -7,17 +7,23 @@ import { BoardView } from "./components/views/BoardView";
 import { InboxView } from "./components/views/InboxView";
 import { ListView } from "./components/views/ListView";
 import { PlanDayView } from "./components/views/PlanDayView";
-import { CalendarView } from "./components/views/CalendarView";
-import { ContactsView } from "./components/views/ContactsView";
-import { LabelsView } from "./components/views/LabelsView";
-import { ResponsibilityWheelView } from "./components/views/ResponsibilityWheelView";
-import { AreasView } from "./components/views/AreasView";
-import { BlocksView } from "./components/views/BlocksView";
-import { GoalsView } from "./components/views/GoalsView";
-import { SettingsView } from "./components/views/SettingsView";
-import { AdminView } from "./components/views/AdminView";
 import { ChangelogPage } from "./components/ChangelogPage";
 import { List } from "./types";
+
+// As vistas de todos os dias (Entrada, Hoje, Planear, espaços) vêm no ficheiro
+// principal; as restantes só se descarregam quando se abrem, para o arranque
+// no telemóvel não pagar o calendário, a roda ou a administração.
+const lazyNamed = <K extends string>(load: () => Promise<Record<K, React.ComponentType<any>>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })));
+const CalendarView = lazyNamed(() => import("./components/views/CalendarView"), "CalendarView");
+const ContactsView = lazyNamed(() => import("./components/views/ContactsView"), "ContactsView");
+const LabelsView = lazyNamed(() => import("./components/views/LabelsView"), "LabelsView");
+const ResponsibilityWheelView = lazyNamed(() => import("./components/views/ResponsibilityWheelView"), "ResponsibilityWheelView");
+const AreasView = lazyNamed(() => import("./components/views/AreasView"), "AreasView");
+const BlocksView = lazyNamed(() => import("./components/views/BlocksView"), "BlocksView");
+const GoalsView = lazyNamed(() => import("./components/views/GoalsView"), "GoalsView");
+const SettingsView = lazyNamed(() => import("./components/views/SettingsView"), "SettingsView");
+const AdminView = lazyNamed(() => import("./components/views/AdminView"), "AdminView");
 
 export default function App() {
   const { loading } = useAuth();

@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.55.0",
+    date: "2026-10-20",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Abre mais depressa, e sem rede",
+        body: "A casca da Flow (o código e o aspeto, não as tarefas) fica guardada no browser: abre-se sem esperar pelo servidor, e mesmo sem rede entra-se na app — com a barra a dizer que não há ligação — em vez de cair no ecrã de entrada. Quando há uma versão nova, aparece um aviso «Há uma versão nova da Flow — Recarregar», em vez de a página mudar sozinha a meio do que se está a fazer. O calendário, a roda, os objetivos, os blocos e as definições passaram a ficheiros à parte que só se descarregam quando se abrem, e as bibliotecas ficam num ficheiro que um deploy não obriga a descarregar outra vez.",
+      },
+      {
+        kind: "correção",
+        title: "Uma tarefa criada com a rede a falhar já não fica duplicada",
+        body: "Criar uma tarefa, um comentário ou outra coisa qualquer com a rede a piscar tenta agora outra vez sozinho, umas duas vezes. E se a primeira tentativa afinal tinha chegado, o servidor reconhece a repetição e não cria uma segunda cópia.",
+      },
+    ],
+  },
+  {
     version: "1.54.0",
     date: "2026-10-19",
     entries: [
