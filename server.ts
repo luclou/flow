@@ -5,7 +5,8 @@ import sqlite3 from "sqlite3";
 import { open } from "sqlite";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
-import { createHash } from "crypto";
+import { createHash, randomBytes } from "crypto";
+import { buildIcs } from "./src/lib/ics";
 
 const JWT_SECRET = process.env.JWT_SECRET || "super_secret_key_123";
 
@@ -105,6 +106,17 @@ async function setupDatabase() {
     await db.exec(`ALTER TABLE tasks ADD COLUMN reference TEXT`);
     console.log("migração: coluna tasks.reference adicionada");
   }
+
+  // O link do calendário para subscrever (Outlook, Google, iPhone). Uma linha
+  // por pessoa, criada só quando ela pede o link.
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS calendar_feeds (
+      uid TEXT PRIMARY KEY,
+      token TEXT UNIQUE NOT NULL,
+      deadlines INTEGER DEFAULT 0,
+      createdAt INTEGER
+    );
+  `);
 
   const listColumns = await db.all(`PRAGMA table_info(lists)`);
   if (!listColumns.some((c: any) => c.name === "encrypted")) {
@@ -720,6 +732,69 @@ async function startServer() {
 
     const token = jwt.sign({ uid: user.uid, email: user.email, isAdmin: !!user.isAdmin }, JWT_SECRET, { expiresIn: "30d" });
     res.json({ token, user: { uid: user.uid, email: user.email, displayName: user.displayName, isAdmin: !!user.isAdmin } });
+  }));
+
+  // --- Calendário para subscrever ---
+  // Um calendário (.ics) que o Outlook, o Google ou o iPhone vão buscar de
+  // tempos a tempos. Só se lê: mexer num evento lá fora não muda a Flow.
+  //
+  // Esses programas não mandam sessão nenhuma, por isso a autorização vai no
+  // próprio endereço: uma chave aleatória por pessoa. Fica guardada tal e qual
+  // (e não como hash) para o link se poder voltar a copiar nas Definições; é
+  // o mesmo nível de cuidado do resto da base, que já guarda os títulos. Gerar
+  // um link novo apaga a chave antiga e o link que andava por aí deixa de dar.
+  const feedFor = (row: { token: string; deadlines: number } | undefined, req: express.Request) =>
+    row ? { url: `${req.protocol}://${req.get("host")}/cal/${row.token}.ics`, deadlines: !!row.deadlines } : { url: null, deadlines: false };
+
+  app.get("/api/calendar-feed", authMiddleware, ah(async (req, res) => {
+    res.json(feedFor(await db.get("SELECT token, deadlines FROM calendar_feeds WHERE uid = ?", [req.user.uid]), req));
+  }));
+
+  // Cria o link, ou troca-o por um novo (o antigo deixa de funcionar).
+  app.post("/api/calendar-feed", authMiddleware, ah(async (req, res) => {
+    const token = randomBytes(24).toString("base64url");
+    await db.run(
+      `INSERT INTO calendar_feeds (uid, token, deadlines, createdAt) VALUES (?, ?, 0, ?)
+       ON CONFLICT(uid) DO UPDATE SET token = excluded.token, createdAt = excluded.createdAt`,
+      [req.user.uid, token, Date.now()],
+    );
+    res.json(feedFor(await db.get("SELECT token, deadlines FROM calendar_feeds WHERE uid = ?", [req.user.uid]), req));
+  }));
+
+  app.put("/api/calendar-feed", authMiddleware, ah(async (req, res) => {
+    await db.run("UPDATE calendar_feeds SET deadlines = ? WHERE uid = ?", [req.body?.deadlines ? 1 : 0, req.user.uid]);
+    res.json(feedFor(await db.get("SELECT token, deadlines FROM calendar_feeds WHERE uid = ?", [req.user.uid]), req));
+  }));
+
+  app.delete("/api/calendar-feed", authMiddleware, ah(async (req, res) => {
+    await db.run("DELETE FROM calendar_feeds WHERE uid = ?", [req.user.uid]);
+    res.json({ url: null, deadlines: false });
+  }));
+
+  app.get("/cal/:token.ics", ah(async (req, res) => {
+    const feed = await db.get("SELECT uid, deadlines FROM calendar_feeds WHERE token = ?", [req.params.token]);
+    if (!feed) {
+      res.status(404).type("text/plain").send("Calendário não encontrado.");
+      return;
+    }
+    const DAY = 24 * 60 * 60 * 1000;
+    const from = Date.now() - 60 * DAY;
+    const to = Date.now() + 400 * DAY;
+    // Os espaços cifrados ficam de fora: o servidor só tem o título cifrado,
+    // e um calendário cheio de criptograma não diz nada a ninguém.
+    const tasks = await db.all(
+      `SELECT t.id, t.title, t.dueDate, t.deadline, t.listId, l.name AS listName, l.slug AS listSlug
+         FROM tasks t LEFT JOIN lists l ON l.id = t.listId
+        WHERE t.ownerId = ? AND t.parentId IS NULL AND t.status != 'done'
+          AND COALESCE(l.encrypted, 0) = 0
+          AND ((t.dueDate BETWEEN ? AND ?) OR (? = 1 AND t.deadline BETWEEN ? AND ?))`,
+      [feed.uid, from, to, feed.deadlines, from, to],
+    );
+    const origin = `${req.protocol}://${req.get("host")}`;
+    res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+    res.setHeader("Content-Disposition", 'inline; filename="flow.ics"');
+    res.setHeader("Cache-Control", "no-cache");
+    res.send(buildIcs(tasks, { origin, deadlines: !!feed.deadlines, host: req.get("host") || "flow" }));
   }));
 
   app.get("/api/auth/me", authMiddleware, ah(async (req, res) => {

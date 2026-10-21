@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.57.0",
+    date: "2026-10-21",
+    entries: [
+      {
+        kind: "novo",
+        title: "As tarefas planeadas no Outlook (ou noutro calendário)",
+        body: "Nas Definições há agora um link de calendário para colar no Outlook (Adicionar calendário → Subscrever a partir da Web), no Google Calendar ou no iPhone. As tarefas planeadas aparecem lá como eventos de dia inteiro, marcados como livres para não ocuparem a agenda, e cada uma traz o espaço onde está e um link que a abre na Flow. Os prazos podem entrar também, como «Prazo: …». É só para ver: mudar a data continua a ser aqui, e o Outlook decide quando volta a ler o calendário — costuma ser de poucas em poucas horas. As tarefas dos espaços cifrados ficam de fora. Quem tiver o link vê os títulos; se o partilhares sem querer, «Gerar novo link» desliga o antigo.",
+      },
+    ],
+  },
+  {
     version: "1.56.0",
     date: "2026-10-20",
     entries: [

@@ -490,6 +490,17 @@ export const createBlock = async (block: Partial<Block>) => {
   return mutate(() => fetchApi("/api/blocks", { method: "POST", body: JSON.stringify(block) }));
 };
 
+// O link do calendário para subscrever noutro programa (ver server.ts).
+export type CalendarFeed = { url: string | null; deadlines: boolean };
+// Lido uma vez ao abrir as Definições, e não por poller: não muda sozinho.
+export const getCalendarFeed = (): Promise<CalendarFeed> => fetchApi("/api/calendar-feed");
+export const createCalendarFeed = (): Promise<CalendarFeed> =>
+  mutate(() => fetchApi("/api/calendar-feed", { method: "POST" }));
+export const setCalendarFeedDeadlines = (deadlines: boolean): Promise<CalendarFeed> =>
+  mutate(() => fetchApi("/api/calendar-feed", { method: "PUT", body: JSON.stringify({ deadlines }) }));
+export const deleteCalendarFeed = (): Promise<CalendarFeed> =>
+  mutate(() => fetchApi("/api/calendar-feed", { method: "DELETE" }));
+
 export const updateBlock = async (blockId: string, data: Partial<Block>) => {
   return mutate(() => fetchApi(`/api/blocks/${blockId}`, { method: "PUT", body: JSON.stringify(data) }));
 };

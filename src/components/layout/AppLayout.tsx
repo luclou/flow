@@ -543,6 +543,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                       // não um sítio onde se fica —, por isso não vem dos
                       // navItems e cairia no "Flow" genérico.
                       || (location.pathname === "/planear" ? "Planear o dia" : null)
+                      // As Definições vivem no menu da conta, não na barra.
+                      || (location.pathname === "/settings" ? "Definições" : null)
                       || "Flow"
                 }
               </h2>

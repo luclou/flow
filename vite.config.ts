@@ -24,8 +24,9 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
           navigateFallback: '/index.html',
           // A API nunca vem da cache; o /2et é outra app, com o seu próprio
-          // service worker.
-          navigateFallbackDenylist: [/^\/api\//, /^\/2et/],
+          // service worker; o /cal/ é o calendário para subscrever, que tem de
+          // vir do servidor e não da casca.
+          navigateFallbackDenylist: [/^\/api\//, /^\/2et/, /^\/cal\//],
           cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         },

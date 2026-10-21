@@ -1,6 +1,7 @@
 import { useAuth } from "@/src/lib/auth-provider";
 import { useTheme, Theme } from "@/src/lib/theme-provider";
 import { Button } from "../ui/button";
+import { CalendarFeedSettings } from "../CalendarFeedSettings";
 import { LogOut, User, Palette, Sun, Moon, Monitor } from "lucide-react";
 
 const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -67,6 +68,8 @@ export const SettingsView = () => {
               </div>
             </div>
           </section>
+
+          <CalendarFeedSettings />
 
            {/* Sessão — terminar sessão não destrói nada, por isso não leva o
                tratamento visual de uma ação destrutiva. */}
