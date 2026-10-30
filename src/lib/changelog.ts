@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.58.0",
+    date: "2026-10-30",
+    entries: [
+      {
+        kind: "novo",
+        title: "Cada tarefa tem o seu link",
+        body: "Ao abrir uma tarefa, «Copiar link» (por cima de «Eliminar tarefa») copia um endereço que leva direto a ela, já aberta — para colar num email, numa nota ou noutra tarefa. O link continua a funcionar se a tarefa mudar de espaço. Só abre na tua conta: quem o receber sem ter sessão iniciada vê o ecrã de entrada.",
+      },
+      {
+        kind: "melhoria",
+        title: "Os links do calendário abrem a tarefa",
+        body: "No Outlook, no Google Calendar ou no iPhone, o link de cada evento passou a abrir a tarefa em si, e não só o espaço onde ela estava — e continua certo depois de a mudares de espaço.",
+      },
+    ],
+  },
+  {
     version: "1.57.0",
     date: "2026-10-21",
     entries: [

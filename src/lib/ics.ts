@@ -61,12 +61,6 @@ const fold = (line: string) => {
   return out.join("\r\n ");
 };
 
-const taskPath = (t: IcsTask) => {
-  if (t.listId === "inbox") return "/inbox";
-  if (t.listSlug === "principal" || t.listSlug === "backlog" || t.listSlug === "um-dia") return `/${t.listSlug}`;
-  return `/list/${t.listId}`;
-};
-
 export const buildIcs = (
   tasks: IcsTask[],
   { origin, deadlines, host, now = Date.now() }: { origin: string; deadlines: boolean; host: string; now?: number },
@@ -87,7 +81,9 @@ export const buildIcs = (
 
   const event = (uid: string, ms: number, summary: string, t: IcsTask) => {
     const day = icsDate(ms);
-    const url = `${origin}${taskPath(t)}?tarefa=${encodeURIComponent(t.id)}`;
+    // O link permanente (`/t/<id>`), e não o do espaço: o Outlook guarda o
+    // evento horas a fio, e entretanto a tarefa pode ter mudado de espaço.
+    const url = `${origin}/t/${encodeURIComponent(t.id)}`;
     const where = t.listId === "inbox" ? "Entrada" : t.listName || "Flow";
     lines.push(
       "BEGIN:VEVENT",

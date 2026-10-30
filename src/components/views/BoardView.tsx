@@ -281,9 +281,10 @@ export const BoardView = ({ list }: { list: List }) => {
 
   // Vinda da pesquisa: abre a gaveta se ela estiver lá dentro, larga os
   // filtros se a esconderem.
-  useTaskSpotlight(displayTasks, (task) => {
+  useTaskSpotlight(displayTasks, (task, open) => {
     if (task.status === "done") setDoneOpen(true);
     if (!matchesFilters(task, filters)) setFilters(EMPTY_FILTERS);
+    if (open) setOpenTaskId(task.id);
   });
 
   // Completed tasks are grouped into their own collapsed section per column

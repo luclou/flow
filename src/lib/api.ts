@@ -384,6 +384,17 @@ export const subscribeToSubtasks = (listId: string | null, callback: (tasks: Tas
     callback,
   );
 
+/**
+ * O espaço onde uma tarefa vive, para o link `/t/<id>` saber para onde ir.
+ * Leitura pontual, como a de baixo: é uma pergunta só, à chegada, e não uma
+ * subscrição. Uma subtarefa responde com a mãe.
+ */
+export const fetchTaskWhere = (taskId: string) =>
+  fetchApi(`/api/tasks/${encodeURIComponent(taskId)}/where`) as Promise<{ id: string; listId: string; listSlug: string | null }>;
+
+/** O endereço permanente de uma tarefa — não muda quando ela muda de espaço. */
+export const taskLink = (taskId: string) => `${window.location.origin}/t/${encodeURIComponent(taskId)}`;
+
 // One epoch bump and one refresh for the whole batch: a drag-reorder can touch
 // many tasks, and wrapping each PUT would fan out a refresh per task.
 /**

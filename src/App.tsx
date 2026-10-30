@@ -1,7 +1,8 @@
 import React, { lazy, useState, useEffect } from "react";
 import { useParams, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
-import { subscribeToLists } from "./lib/api";
+import { fetchTaskWhere, subscribeToLists } from "./lib/api";
+import { OPEN_PARAM, SPOTLIGHT_PARAM } from "./lib/use-task-spotlight";
 import { useAuth } from "./lib/auth-provider";
 import { BoardView } from "./components/views/BoardView";
 import { InboxView } from "./components/views/InboxView";
@@ -132,6 +133,15 @@ export default function App() {
           </AppLayout>
         }
       />
+      {/* O link de uma tarefa: estável, porque não leva o espaço no endereço. */}
+      <Route
+        path="/t/:taskId"
+        element={
+          <AppLayout>
+            <TaskLinkRedirect />
+          </AppLayout>
+        }
+      />
       <Route
         path="/list/:listId"
         element={
@@ -168,6 +178,45 @@ export default function App() {
       />
     </Routes>
   );
+}
+
+/**
+ * `/t/<id>` → o espaço onde a tarefa está agora, com ela aberta.
+ *
+ * O espaço pergunta-se ao servidor à chegada em vez de ir no link: uma tarefa
+ * muda de espaço, e um link copiado na semana passada tem de continuar a
+ * levar a ela. A partir daí é o mesmo caminho da pesquisa (`?tarefa=`), mais o
+ * `abrir` que pede o modal e não só o destaque.
+ */
+function TaskLinkRedirect() {
+  const { taskId } = useParams();
+  const [target, setTarget] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+
+  useEffect(() => {
+    if (!taskId) return;
+    let cancelled = false;
+    fetchTaskWhere(taskId).then(
+      ({ id, listId, listSlug }) => {
+        if (cancelled) return;
+        const routed = listSlug === "principal" || listSlug === "backlog" || listSlug === "um-dia";
+        const path = listId === "inbox" ? "/inbox" : routed ? `/${listSlug}` : `/list/${listId}`;
+        setTarget(`${path}?${SPOTLIGHT_PARAM}=${encodeURIComponent(id)}&${OPEN_PARAM}=1`);
+      },
+      () => { if (!cancelled) setMissing(true); },
+    );
+    return () => { cancelled = true; };
+  }, [taskId]);
+
+  if (target) return <Navigate to={target} replace />;
+  if (missing) {
+    return (
+      <div className="p-8 text-sm text-slate-500 dark:text-slate-400">
+        Esta tarefa já não existe, ou pertence a outra conta.
+      </div>
+    );
+  }
+  return <div className="p-8">A carregar...</div>;
 }
 
 function WorkspaceRouter({ slug }: { slug?: string }) {

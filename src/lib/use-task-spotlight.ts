@@ -14,22 +14,27 @@ import { Task } from "@/src/types";
  * `reveal` é a parte que só a vista sabe fazer: abrir a gaveta das concluídas,
  * largar um filtro que a esconda. O destaque é um atributo e não uma classe,
  * porque o React reescreve o `className` do cartão e levava-a com ele.
+ *
+ * Com `&abrir=1` (o que o link `/t/<id>` acrescenta) a vista também abre o
+ * modal: quem segue um link quer a tarefa, não procurá-la na lista.
  */
 export const SPOTLIGHT_PARAM = "tarefa";
+export const OPEN_PARAM = "abrir";
 const SPOTLIGHT_MS = 2600;
 
-export const useTaskSpotlight = (known: Task[], reveal: (task: Task) => void) => {
+export const useTaskSpotlight = (known: Task[], reveal: (task: Task, open: boolean) => void) => {
   const [params, setParams] = useSearchParams();
   const target = params.get(SPOTLIGHT_PARAM);
+  const open = params.get(OPEN_PARAM) === "1";
 
   useEffect(() => {
     if (!target) return;
     const task = known.find((t) => t.id === target);
     if (!task) return; // ainda a carregar
 
-    reveal(task);
+    reveal(task, open);
     const finish = () =>
-      setParams((p) => { p.delete(SPOTLIGHT_PARAM); return p; }, { replace: true });
+      setParams((p) => { p.delete(SPOTLIGHT_PARAM); p.delete(OPEN_PARAM); return p; }, { replace: true });
 
     let tries = 0;
     let timer: number | undefined;

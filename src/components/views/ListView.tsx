@@ -275,9 +275,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
    * span several lists ("Hoje", "Entrada") have no sections to group by.
    */
   // Vinda da pesquisa: nada pode estar a esconder a tarefa quando se chega.
-  useTaskSpotlight(displayTasks, (task) => {
+  useTaskSpotlight(displayTasks, (task, open) => {
     if (task.status === "done") setShowDone(true);
     if (!matchesFilters(task, filters)) setFilters(EMPTY_FILTERS);
+    if (open) setEditingBlockTaskId(task.id);
   });
 
   // Inclui as concluídas: sem elas o plano não tem numerador. Na vista "Hoje"

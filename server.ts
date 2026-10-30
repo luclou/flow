@@ -975,6 +975,20 @@ async function startServer() {
     res.json(tasks);
   }));
 
+  // Onde vive uma tarefa, para o link `/t/<id>` saber que espaço abrir. Só o
+  // sítio e não a tarefa: o link é estável justamente porque não leva o espaço
+  // no endereço, e uma tarefa muda de espaço sem o link mudar. Uma subtarefa
+  // responde com a mãe — não tem cartão próprio onde se aterre.
+  app.get("/api/tasks/:id/where", authMiddleware, ah(async (req, res) => {
+    let row = await db.get("SELECT id, listId, parentId FROM tasks WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
+    if (row?.parentId) {
+      row = await db.get("SELECT id, listId, parentId FROM tasks WHERE id = ? AND ownerId = ?", [row.parentId, req.user.uid]);
+    }
+    if (!row) return res.status(404).json({ error: "Tarefa não encontrada" });
+    const list = await db.get("SELECT slug FROM lists WHERE id = ? AND ownerId = ?", [row.listId, req.user.uid]);
+    res.json({ id: row.id, listId: row.listId, listSlug: list?.slug ?? null });
+  }));
+
   app.post("/api/tasks", authMiddleware, ah(async (req, res) => {
     const task = req.body;
     const id = generateId();

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Task, Contact, List, Section, Label, Area, Goal } from "@/src/types";
-import { updateTask, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals, subscribeToSubtasks } from "@/src/lib/api";
+import { updateTask, deleteTask, taskLink, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals, subscribeToSubtasks } from "@/src/lib/api";
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TaskDetails } from "@/src/components/TaskDetails";
 import { Button } from "@/src/components/ui/button";
@@ -9,7 +9,8 @@ import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto
 import { TaskCheckbox } from "@/src/components/TaskCheckbox";
 import { stepsOf } from "@/src/lib/task-steps";
 import { cn } from "@/src/lib/utils";
-import { ChevronDown, ChevronUp, Focus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Focus, Link2, Trash2 } from "lucide-react";
+import { copyToClipboard } from "@/src/lib/utils";
 import { openFocus } from "@/src/components/FocusMode";
 
 interface TaskModalProps {
@@ -120,6 +121,15 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
   const handleDelete = async () => {
     await deleteTask(task.id);
     onClose();
+  };
+
+  // `copyToClipboard` e não `navigator.clipboard`: na LAN a app corre em http
+  // simples, onde a API moderna não existe.
+  const [linkCopied, setLinkCopied] = useState(false);
+  const handleCopyLink = async () => {
+    if (!(await copyToClipboard(taskLink(task.id)))) return;
+    setLinkCopied(true);
+    window.setTimeout(() => setLinkCopied(false), 1600);
   };
 
   // O título quebra em várias linhas em vez de cortar: um <textarea> que cresce
@@ -262,7 +272,17 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
               </div>
             }
             sideFooter={
-              <div className="pt-3">
+              <div className="flex flex-col items-start pt-3">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleCopyLink}
+                  className="-mx-2 h-8 px-2 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
+                >
+                  {linkCopied
+                    ? <><Check size={14} className="mr-1.5" /> Link copiado</>
+                    : <><Link2 size={14} className="mr-1.5" /> Copiar link</>}
+                </Button>
                 <Button
                   variant="ghost"
                   size="sm"
