@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { pt } from "date-fns/locale";
-import { Compass, Focus, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ArrowUpDown, ChevronRight, LockOpen } from "lucide-react";
+import { Compass, Focus, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ArrowUpDown, ChevronRight, LockOpen, Check } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
@@ -12,8 +12,8 @@ import { useOpenTask } from "@/src/lib/use-open-task";
 import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
 import { DayBlocks } from "@/src/components/DayBlocks";
 import { Task, Contact, List, Section, Label, Area, Block, Goal } from "@/src/types";
-import { updateTask, createTask, subscribeToBlocks, updateBlock, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals } from "@/src/lib/api";
-import { cn, parseReference } from "@/src/lib/utils";
+import { updateTask, createTask, subscribeToBlocks, updateBlock, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals, taskLink } from "@/src/lib/api";
+import { cn, copyToClipboard, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -901,6 +901,13 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
     return updateTask(task.id, key ? await encryptTaskFields(p, key) : p);
   };
 
+  const [linkCopied, setLinkCopied] = useState(false);
+  const copyLink = async () => {
+    if (!(await copyToClipboard(taskLink(task.id)))) return;
+    setLinkCopied(true);
+    window.setTimeout(() => setLinkCopied(false), 1600);
+  };
+
   const toggleStatus = async () => {
     await patch({ status: task.status === "done" ? "pending" : "done" });
   };
@@ -1127,9 +1134,18 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
               />
               
               <div className="sticky bottom-0 -mx-4 md:-mx-11 mt-4 flex items-center justify-between border-t border-slate-100 bg-white/95 px-4 pt-4 pb-1 backdrop-blur-sm md:px-11 dark:border-slate-800 dark:bg-slate-900/95">
-                <Button variant="ghost" size="sm" onClick={handleDelete} className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10 h-8 px-2 text-xs">
-                  <Trash2 size={14} className="mr-1.5" /> Eliminar
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="sm" onClick={handleDelete} className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10 h-8 px-2 text-xs">
+                    <Trash2 size={14} className="mr-1.5" /> Eliminar
+                  </Button>
+                  {/* O mesmo "Copiar link" do modal: na lista a tarefa abre-se
+                      aqui, na própria linha, e o modal não aparece. */}
+                  <Button variant="ghost" size="sm" onClick={copyLink} className="h-8 px-2 text-xs text-slate-500 dark:text-slate-400">
+                    {linkCopied
+                      ? <><Check size={14} className="mr-1.5" /> Link copiado</>
+                      : <><Link2 size={14} className="mr-1.5" /> Copiar link</>}
+                  </Button>
+                </div>
                 <div className="flex items-center gap-2">
                   {task.status !== "done" && (
                     <Button variant="ghost" size="sm" onClick={() => { setIsExpanded(false); openFocus(task); }} className="h-8 text-xs">

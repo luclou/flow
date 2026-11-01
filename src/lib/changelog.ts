@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.58.1",
+    date: "2026-11-01",
+    entries: [
+      {
+        kind: "correção",
+        title: "«Copiar link» também na lista",
+        body: "Numa lista, a tarefa abre-se na própria linha e não na janela, e por isso o «Copiar link» não aparecia. Está agora ao lado de «Eliminar», no fundo da tarefa aberta.",
+      },
+    ],
+  },
+  {
     version: "1.58.0",
     date: "2026-10-30",
     entries: [
