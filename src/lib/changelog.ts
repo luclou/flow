@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.58.2",
+    date: "2026-11-03",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "O planeamento volta a ser só a atribuição aos blocos",
+        body: "Saiu o primeiro passo do planeamento, em que cada tarefa que tinha ficado para trás aparecia sozinha a pedir uma nova data. Agora o ecrã abre logo na atribuição das tarefas aos blocos. O que ficou para trás — com a data planeada ou o prazo já passados — aparece nas candidatas, à esquerda, no primeiro grupo, junto do que é para o dia.",
+      },
+    ],
+  },
+  {
     version: "1.58.1",
     date: "2026-11-01",
     entries: [

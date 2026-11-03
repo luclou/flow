@@ -188,34 +188,6 @@ export const dayProgress = (
 };
 
 /**
- * Uma tarefa que ficou para trás e tem de ser decidida antes de se planear o
- * dia — a pilha do primeiro passo do planeamento.
- *
- * Entra quem está por fazer e tem a data PLANEADA já passada, ou o PRAZO já
- * passado sem estar planeada para hoje ou mais tarde. A segunda metade importa:
- * decidir "amanhã" sobre uma tarefa de prazo vencido não muda o prazo, e sem
- * ela a tarefa voltava à pilha no dia seguinte, decidida ou não.
- *
- * Nunca entra o que está no "Um dia/Talvez": é para lá que vai o que se larga,
- * e lá não há datas a perseguir.
- */
-export const needsTriage = (task: Task, somedayListId: string | null | undefined, today: number = todayStart()): boolean => {
-  if (task.status === "done" || task.parentId) return false;
-  if (somedayListId && task.listId === somedayListId) return false;
-  const plannedPast = task.dueDate != null && startOfDay(task.dueDate) < today;
-  const plannedAhead = task.dueDate != null && startOfDay(task.dueDate) >= today;
-  const deadlinePast = task.deadline != null && startOfDay(task.deadline) < today;
-  return plannedPast || (deadlinePast && !plannedAhead);
-};
-
-/** A próxima segunda-feira, sempre depois de hoje — numa segunda, a seguinte. */
-export const nextMondayStart = (today: number = todayStart()): number => {
-  const d = new Date(today);
-  d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7));
-  return d.setHours(0, 0, 0, 0);
-};
-
-/**
  * A ordem das candidatas no planeamento — uma lista só, sem grupos, por esta
  * ordem de critérios:
  *
@@ -232,12 +204,17 @@ export const nextMondayStart = (today: number = todayStart()): number => {
  */
 /**
  * Os dois primeiros critérios de `candidateOrder`, à parte: 0 para prazo
- * vencido ou do dia, 1 para planeada para o dia, 2 para o resto. Os 0 e 1
- * formam o primeiro grupo das candidatas — o que é para este dia.
+ * vencido ou do dia, 1 para planeada para o dia OU para um dia que já passou,
+ * 2 para o resto. Os 0 e 1 formam o primeiro grupo das candidatas — o que é
+ * para este dia.
+ *
+ * As de data planeada já passada contam como "do dia" desde que o passo de
+ * triagem saiu (1.58.2): era ele que as mostrava, uma a uma, e o Hoje só
+ * mostra o próprio dia. No fim da lista, entre o resto, perdiam-se.
  */
 export const candidateTier = (t: Task, day: number): 0 | 1 | 2 => {
   if (t.deadline != null && startOfDay(t.deadline) <= day) return 0;
-  if (t.dueDate != null && startOfDay(t.dueDate) === day) return 1;
+  if (t.dueDate != null && startOfDay(t.dueDate) <= day) return 1;
   return 2;
 };
 
