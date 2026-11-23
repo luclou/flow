@@ -2,6 +2,7 @@ import { useAuth } from "@/src/lib/auth-provider";
 import { useTheme, Theme } from "@/src/lib/theme-provider";
 import { Button } from "../ui/button";
 import { CalendarFeedSettings } from "../CalendarFeedSettings";
+import { ChangePasswordSettings } from "../ChangePasswordSettings";
 import { LogOut, User, Palette, Sun, Moon, Monitor } from "lucide-react";
 
 const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -35,6 +36,8 @@ export const SettingsView = () => {
               </div>
             </div>
           </section>
+
+          <ChangePasswordSettings />
 
           {/* Aparência */}
           <section className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800">

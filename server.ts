@@ -6,6 +6,7 @@ import { open } from "sqlite";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "crypto";
+import nodemailer from "nodemailer";
 import { buildIcs } from "./src/lib/ics";
 
 const JWT_SECRET = process.env.JWT_SECRET || "super_secret_key_123";
@@ -117,6 +118,29 @@ async function setupDatabase() {
       createdAt INTEGER
     );
   `);
+
+  // Os links para repor a palavra-passe. Guarda-se só o hash do token: quem
+  // lesse a base (um backup esquecido, por exemplo) não ficava com links que
+  // abrem contas. Usar um link apaga a linha, e é isso que o torna de uso único.
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS password_resets (
+      tokenHash TEXT PRIMARY KEY,
+      uid TEXT NOT NULL,
+      expiresAt INTEGER NOT NULL,
+      createdAt INTEGER
+    );
+  `);
+
+  // A versão das sessões de cada pessoa, que vai dentro do JWT. Mudar a
+  // palavra-passe incrementa-a, e os tokens antigos — de outros dispositivos,
+  // ou de quem tivesse entrado sem autorização — deixam de servir. Anulável:
+  // sem valor conta como 0, que é também o que traz um token emitido antes
+  // disto, por isso ninguém perde a sessão com a migração.
+  const userColumns = await db.all(`PRAGMA table_info(users)`);
+  if (!userColumns.some((c: any) => c.name === "tokenVersion")) {
+    await db.exec(`ALTER TABLE users ADD COLUMN tokenVersion INTEGER`);
+    console.log("migração: coluna users.tokenVersion adicionada");
+  }
 
   const listColumns = await db.all(`PRAGMA table_info(lists)`);
   if (!listColumns.some((c: any) => c.name === "encrypted")) {
@@ -567,6 +591,65 @@ const authRateLimit = (req: express.Request, res: express.Response, next: expres
   next();
 };
 
+// --- Sessões e palavra-passe ---
+
+const MIN_PASSWORD_LENGTH = 8;
+const RESET_TTL_MS = 60 * 60 * 1000; // pedido pela própria pessoa: 1 hora
+const ADMIN_RESET_TTL_MS = 24 * 60 * 60 * 1000; // gerado pelo admin e passado à mão: 24 horas
+// Um "esqueci-me" repetido não manda outro email dentro deste intervalo: sem
+// isto, quem soubesse uma morada podia enchê-la de emails a partir de vários IPs.
+const RESET_COOLDOWN_MS = 2 * 60 * 1000;
+
+/** `tv` é a versão das sessões (ver users.tokenVersion e o authMiddleware). */
+const signSession = (user: { uid: string; email: string; isAdmin: any; tokenVersion?: number | null }) =>
+  jwt.sign({ uid: user.uid, email: user.email, isAdmin: !!user.isAdmin, tv: user.tokenVersion ?? 0 }, JWT_SECRET, {
+    expiresIn: "30d",
+  });
+
+const hashResetToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/**
+ * O envio de email, só para os links de repor a palavra-passe. Conta como
+ * configurado apenas com SMTP_HOST *e* APP_URL: o link de um email tem de
+ * partir de uma morada fixa, e nunca do cabeçalho Host do pedido — esse
+ * escreve-o quem pede, e um "esqueci-me" com outro Host mandava à vítima um
+ * link verdadeiro a apontar para um sítio alheio.
+ */
+const APP_URL = (process.env.APP_URL || "").replace(/\/+$/, "");
+const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
+const mailer =
+  process.env.SMTP_HOST && APP_URL
+    ? nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: SMTP_PORT,
+        secure: SMTP_PORT === 465,
+        auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
+      })
+    : null;
+if (process.env.SMTP_HOST && !APP_URL) {
+  console.warn("SMTP_HOST sem APP_URL: os emails para repor a palavra-passe ficam desligados.");
+}
+
+/** Devolve false quando não há email configurado — quem chama decide o que fazer ao link. */
+const sendResetEmail = async (to: string, link: string, validFor: string) => {
+  if (!mailer) return false;
+  await mailer.sendMail({
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to,
+    subject: "Repor a palavra-passe da Flow",
+    text: [
+      `Foi pedido para repor a palavra-passe da conta ${to} na Flow.`,
+      "",
+      "Para escolher uma nova, abra este link:",
+      link,
+      "",
+      `O link só serve uma vez e é válido durante ${validFor}.`,
+      "Se não foi você que pediu, pode ignorar este email: a palavra-passe atual continua a funcionar.",
+    ].join("\n"),
+  });
+  return true;
+};
+
 async function startServer() {
   const db = await setupDatabase();
   const app = express();
@@ -641,13 +724,31 @@ async function startServer() {
        return;
     }
     const token = authHeader.split(" ")[1];
+    let decoded: any;
     try {
-      const decoded: any = jwt.verify(token, JWT_SECRET);
-      req.user = decoded; // { uid, email, isAdmin }
-      next();
+      decoded = jwt.verify(token, JWT_SECRET);
     } catch (e) {
       res.status(401).json({ error: "Invalid token" });
+      return;
     }
+    // Um token de antes da última mudança de palavra-passe já não entra (ver
+    // users.tokenVersion). Apanha também uma conta que deixou de existir, que
+    // até aqui continuava a entrar até o token expirar.
+    let row: any;
+    try {
+      row = await db.get("SELECT tokenVersion FROM users WHERE uid = ?", [decoded.uid]);
+    } catch (err) {
+      // Uma falha da base não diz nada sobre o token: tem de dar 500, e não
+      // 401 — perante um 401 o cliente apaga a sessão.
+      next(err);
+      return;
+    }
+    if (!row || (row.tokenVersion ?? 0) !== (decoded.tv ?? 0)) {
+      res.status(401).json({ error: "Sessão terminada" });
+      return;
+    }
+    req.user = decoded; // { uid, email, isAdmin, tv }
+    next();
   };
 
   const requireAdmin = (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -698,7 +799,7 @@ async function startServer() {
       [uid, normalizedEmail, hash, normalizedEmail.split('@')[0], isAdmin, Date.now()]
     );
 
-    const token = jwt.sign({ uid, email: normalizedEmail, isAdmin: !!isAdmin }, JWT_SECRET, { expiresIn: "30d" });
+    const token = signSession({ uid, email: normalizedEmail, isAdmin, tokenVersion: 0 });
     res.json({ token, user: { uid, email: normalizedEmail, displayName: normalizedEmail.split('@')[0], isAdmin: !!isAdmin } });
   }));
 
@@ -730,8 +831,121 @@ async function startServer() {
       return;
     }
 
-    const token = jwt.sign({ uid: user.uid, email: user.email, isAdmin: !!user.isAdmin }, JWT_SECRET, { expiresIn: "30d" });
+    const token = signSession(user);
     res.json({ token, user: { uid: user.uid, email: user.email, displayName: user.displayName, isAdmin: !!user.isAdmin } });
+  }));
+
+  // --- Palavra-passe ---
+  // Três caminhos que acabam todos em setPassword: mudar com a atual nas
+  // Definições, o "esqueci-me" por email, e o link que o admin gera.
+
+  const isAllowed = async (email: string) =>
+    email === "luclou@gmail.com" || !!(await db.get("SELECT 1 FROM allowed_users WHERE email = ?", [email]));
+
+  /** Troca a palavra-passe e termina todas as sessões dessa pessoa. */
+  const setPassword = async (uid: string, password: string) => {
+    const hash = await bcrypt.hash(password, 10);
+    await db.run("UPDATE users SET password = ?, tokenVersion = COALESCE(tokenVersion, 0) + 1 WHERE uid = ?", [hash, uid]);
+    // Um link pendente não sobrevive a uma palavra-passe nova: quem o tivesse
+    // podia desfazer a mudança.
+    await db.run("DELETE FROM password_resets WHERE uid = ?", [uid]);
+  };
+
+  /** Cria o link (só o hash fica na base) e devolve o token em claro, para ir no URL. */
+  const createResetToken = async (uid: string, ttlMs: number) => {
+    const now = Date.now();
+    await db.run("DELETE FROM password_resets WHERE expiresAt < ?", [now]);
+    // Só o link mais recente serve: pedir outro desliga os anteriores.
+    await db.run("DELETE FROM password_resets WHERE uid = ?", [uid]);
+    const token = randomBytes(32).toString("base64url");
+    await db.run("INSERT INTO password_resets (tokenHash, uid, expiresAt, createdAt) VALUES (?, ?, ?, ?)", [
+      hashResetToken(token),
+      uid,
+      now + ttlMs,
+      now,
+    ]);
+    return token;
+  };
+
+  // O token vai no fragmento (#), que o browser nunca envia: não fica nos logs
+  // do servidor nem da Cloudflare, nem segue no Referer.
+  const resetLink = (req: express.Request, token: string) =>
+    `${APP_URL || `${req.protocol}://${req.get("host")}`}/reset-password#token=${token}`;
+
+  // "Esqueci-me". A resposta é sempre a mesma, exista a conta ou não, e sai
+  // antes de o email ser enviado: nem o texto nem o tempo de resposta dizem a
+  // quem experimente moradas quais têm conta.
+  app.post("/api/auth/forgot", authRateLimit, ah(async (req, res) => {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (!email) {
+      res.status(400).json({ error: "Indique o email da conta." });
+      return;
+    }
+    res.json({ ok: true });
+
+    try {
+      const user = await db.get("SELECT uid, email FROM users WHERE email = ?", [email]);
+      if (!user || !(await isAllowed(email))) return;
+      const recent = await db.get("SELECT 1 FROM password_resets WHERE uid = ? AND createdAt > ?", [
+        user.uid,
+        Date.now() - RESET_COOLDOWN_MS,
+      ]);
+      if (recent) return;
+      const link = resetLink(req, await createResetToken(user.uid, RESET_TTL_MS));
+      let sent = false;
+      try {
+        sent = await sendResetEmail(user.email, link, "1 hora");
+      } catch (err) {
+        console.error("envio do email para repor a palavra-passe falhou:", err);
+      }
+      // Sem email (ou com o envio a falhar), o link fica no log do servidor:
+      // chega para desenvolvimento e para quem tem acesso ao Pi.
+      if (!sent) console.log(`repor palavra-passe de ${user.email}: ${link}`);
+    } catch (err) {
+      // A resposta já saiu; aqui só se pode registar.
+      console.error("pedido para repor a palavra-passe falhou:", err);
+    }
+  }));
+
+  app.post("/api/auth/reset", authRateLimit, ah(async (req, res) => {
+    const { token, password } = req.body ?? {};
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+      res.status(400).json({ error: `A palavra-passe deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.` });
+      return;
+    }
+    const tokenHash = typeof token === "string" && token ? hashResetToken(token) : "";
+    const row = tokenHash
+      ? await db.get("SELECT uid FROM password_resets WHERE tokenHash = ? AND expiresAt > ?", [tokenHash, Date.now()])
+      : undefined;
+    // Apagar e contar as linhas apagadas é o que torna o link de uso único:
+    // com dois pedidos ao mesmo tempo, só um deles apaga a linha.
+    const claimed = !!row && (await db.run("DELETE FROM password_resets WHERE tokenHash = ?", [tokenHash])).changes === 1;
+    if (!claimed) {
+      res.status(400).json({ error: "Este link já não é válido: expirou ou já foi usado. Peça um novo." });
+      return;
+    }
+    await setPassword(row.uid, password);
+    res.json({ ok: true });
+  }));
+
+  app.post("/api/auth/password", authMiddleware, authRateLimit, ah(async (req, res) => {
+    const { currentPassword, newPassword } = req.body ?? {};
+    if (typeof newPassword !== "string" || newPassword.length < MIN_PASSWORD_LENGTH) {
+      res.status(400).json({ error: `A nova palavra-passe deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.` });
+      return;
+    }
+    const user = await db.get("SELECT uid, password FROM users WHERE uid = ?", [req.user.uid]);
+    const ok =
+      !!user?.password && typeof currentPassword === "string" && (await bcrypt.compare(currentPassword, user.password));
+    if (!ok) {
+      // 400 e não 401: o cliente lê um 401 como sessão terminada (ver fetchApi).
+      res.status(400).json({ error: "A palavra-passe atual não está certa." });
+      return;
+    }
+    await setPassword(user.uid, newPassword);
+    // Esta sessão continua, com um token da versão nova; as outras terminam.
+    const fresh = await db.get("SELECT uid, email, isAdmin, tokenVersion FROM users WHERE uid = ?", [user.uid]);
+    res.json({ token: signSession(fresh) });
   }));
 
   // --- Calendário para subscrever ---
@@ -1495,6 +1709,27 @@ async function startServer() {
   app.delete("/api/admin/users/:id", authMiddleware, requireAdmin, ah(async (req, res) => {
     await db.run("DELETE FROM allowed_users WHERE id = ?", [req.params.id]);
     res.json({ success: true });
+  }));
+
+  // Um link para quem se esqueceu da palavra-passe, gerado pelo admin. Fica à
+  // vista para o passar à mão, e segue também por email se houver SMTP. O
+  // admin nunca escolhe nem vê a palavra-passe de ninguém, e a atual continua
+  // a funcionar até o link ser usado.
+  app.post("/api/admin/users/:id/reset-link", authMiddleware, requireAdmin, ah(async (req, res) => {
+    const allowed = await db.get("SELECT email FROM allowed_users WHERE id = ?", [req.params.id]);
+    const user = allowed && (await db.get("SELECT uid, email FROM users WHERE email = ?", [allowed.email]));
+    if (!user) {
+      res.status(404).json({ error: allowed ? "Esta pessoa ainda não criou conta." : "Utilizador não encontrado." });
+      return;
+    }
+    const link = resetLink(req, await createResetToken(user.uid, ADMIN_RESET_TTL_MS));
+    let emailed = false;
+    try {
+      emailed = await sendResetEmail(user.email, link, "24 horas");
+    } catch (err) {
+      console.error("envio do email para repor a palavra-passe falhou:", err);
+    }
+    res.json({ email: user.email, link, emailed });
   }));
 
   /**

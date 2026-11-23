@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Button } from "../components/ui/button";
-import { readJson, NETWORK_BLOCKED_MESSAGE, SERVER_UNREACHABLE_MESSAGE } from "./api";
+import { readJson, NETWORK_BLOCKED_MESSAGE, SERVER_UNREACHABLE_MESSAGE, SESSION_ENDED_EVENT } from "./api";
 import { LandingPage } from "../components/LandingPage";
 import { ChangelogPage } from "../components/ChangelogPage";
+import { ForgotPasswordCard, ResetPasswordCard } from "../components/PasswordReset";
 
 interface User {
   uid: string;
@@ -48,8 +49,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isRegistering, setIsRegistering] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
   const location = useLocation();
   const [formLoading, setFormLoading] = useState(false);
+
+  // Um 401 a meio da sessão (ver fetchApi): a palavra-passe foi mudada noutro
+  // dispositivo e este token deixou de valer. Volta-se ao ecrã de entrada em
+  // vez de a app ficar a mostrar dados parados.
+  useEffect(() => {
+    const onSessionEnded = () => {
+      localStorage.removeItem("auth_token");
+      localStorage.removeItem(LAST_USER_KEY);
+      setUser(null);
+      setIsAdmin(false);
+      setAuthError(true);
+      setErrorMsg("A sessão terminou. Inicie sessão de novo.");
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+  }, []);
 
   useEffect(() => {
     const initAuth = async () => {
@@ -176,6 +194,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return <ChangelogPage />;
   }
 
+  // Onde leva o link do email. Público, e mostrado mesmo com sessão iniciada
+  // neste browser: quem o abre quer mudar a palavra-passe, não entrar na app.
+  if (location.pathname === "/reset-password") {
+    return (
+      <LandingPage>
+        <ResetPasswordCard />
+      </LandingPage>
+    );
+  }
+
+  if (authError && !user && showForgot) {
+    return (
+      <LandingPage>
+        <ForgotPasswordCard initialEmail={email} onBack={() => setShowForgot(false)} />
+      </LandingPage>
+    );
+  }
+
   if (authError && !user) {
     return (
       <LandingPage>
@@ -209,13 +245,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             </Button>
           </form>
 
-          <button
-            type="button"
-            onClick={() => { setIsRegistering(!isRegistering); setErrorMsg(""); }}
-            className="text-xs text-slate-500 hover:text-slate-900 transition-colors dark:text-slate-400 dark:hover:text-slate-50"
-          >
-            {isRegistering ? "Já tem conta? Inicie sessão" : "Não tem conta? Registe-se"}
-          </button>
+          <div className="flex flex-col items-center gap-2">
+            {!isRegistering && (
+              <button
+                type="button"
+                onClick={() => setShowForgot(true)}
+                className="text-xs text-slate-500 hover:text-slate-900 transition-colors dark:text-slate-400 dark:hover:text-slate-50"
+              >
+                Esqueci-me da palavra-passe
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => { setIsRegistering(!isRegistering); setErrorMsg(""); }}
+              className="text-xs text-slate-500 hover:text-slate-900 transition-colors dark:text-slate-400 dark:hover:text-slate-50"
+            >
+              {isRegistering ? "Já tem conta? Inicie sessão" : "Não tem conta? Registe-se"}
+            </button>
+          </div>
         </div>
       </LandingPage>
     );

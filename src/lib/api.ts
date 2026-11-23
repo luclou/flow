@@ -123,7 +123,20 @@ const newIdempotencyKey = () =>
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+/**
+ * Disparado quando o servidor responde 401 a meio de uma sessão: o token
+ * deixou de valer (a palavra-passe mudou noutro dispositivo, ou o token
+ * expirou). O AuthProvider ouve e volta ao ecrã de entrada, em vez de a app
+ * ficar a mostrar dados parados.
+ */
+export const SESSION_ENDED_EVENT = "flow:session-ended";
+
+// Enquanto esta aba muda a sua própria palavra-passe, o token é trocado a meio:
+// um pedido que saiu com o antigo volta com 401 sem a sessão ter acabado.
+let rotatingToken = false;
+
 export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
+  const sentToken = localStorage.getItem("auth_token");
   // Um POST cria coisas; repeti-lo às cegas podia criar duas. Leva uma chave
   // que se mantém em todas as tentativas, e o servidor só executa a primeira
   // (ver "Escritas idempotentes" em server.ts). PUT e DELETE já são seguros
@@ -169,6 +182,12 @@ export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
   }
 
   noteReachable();
+  // Só conta se o token com que o pedido saiu ainda for o atual: se já foi
+  // trocado (mudança de palavra-passe aqui ou noutra aba deste browser), o 401
+  // é do token velho e a sessão continua.
+  if (res.status === 401 && !rotatingToken && localStorage.getItem("auth_token") === sentToken) {
+    window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+  }
   if (!res.ok) {
     throw new Error(body?.error || "Network error");
   }
@@ -562,3 +581,24 @@ export const addAllowedUser = async (email: string) => {
 export const removeAllowedUser = async (id: string) => {
   return mutate(() => fetchApi(`/api/admin/users/${id}`, { method: "DELETE" }));
 };
+
+/**
+ * Muda a palavra-passe e termina as sessões nos outros dispositivos. Esta
+ * continua: o servidor devolve um token novo, que substitui o antigo.
+ */
+export const changePassword = async (currentPassword: string, newPassword: string) => {
+  rotatingToken = true;
+  try {
+    const { token } = await mutate(() =>
+      fetchApi("/api/auth/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) }),
+    );
+    localStorage.setItem("auth_token", token);
+  } finally {
+    rotatingToken = false;
+  }
+};
+
+export type AdminResetLink = { email: string; link: string; emailed: boolean };
+
+export const createAdminResetLink = (allowedUserId: string): Promise<AdminResetLink> =>
+  mutate(() => fetchApi(`/api/admin/users/${allowedUserId}/reset-link`, { method: "POST" }));

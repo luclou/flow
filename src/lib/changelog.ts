@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.59.0",
+    date: "2026-11-23",
+    entries: [
+      {
+        kind: "novo",
+        title: "Repor a palavra-passe",
+        body: "No ecrã de entrada, «Esqueci-me da palavra-passe» envia um link por email para escolher uma nova. O link serve uma vez e vale durante 1 hora. Nas Definições, um cartão novo deixa mudar a palavra-passe sabendo a atual. E no painel de administração, o ícone da chave ao lado de cada pessoa gera um link para lhe passar quando ela se esquece da palavra-passe.",
+      },
+      {
+        kind: "melhoria",
+        title: "Mudar a palavra-passe termina as outras sessões",
+        body: "Quando a palavra-passe muda, por qualquer destes caminhos, as sessões abertas noutros dispositivos terminam e esses dispositivos voltam ao ecrã de entrada. Os espaços cifrados não são afetados: a frase-chave deles é outra e continua a mesma.",
+      },
+    ],
+  },
+  {
     version: "1.58.2",
     date: "2026-11-03",
     entries: [

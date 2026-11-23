@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "@/src/lib/auth-provider";
-import { subscribeToAllowedUsers, addAllowedUser, removeAllowedUser } from "@/src/lib/api";
-import { Users, ShieldAlert, Plus, Trash2, Mail } from "lucide-react";
+import { subscribeToAllowedUsers, addAllowedUser, removeAllowedUser, createAdminResetLink, AdminResetLink } from "@/src/lib/api";
+import { Users, ShieldAlert, Plus, Trash2, Mail, KeyRound, Copy, Check } from "lucide-react";
 import { Button } from "../ui/button";
 
 export const AdminView = () => {
@@ -34,6 +34,33 @@ export const AdminView = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // O link para repor a palavra-passe de alguém (ver /api/admin/users/:id/reset-link).
+  const [resetBusyId, setResetBusyId] = useState<string | null>(null);
+  const [resetResult, setResetResult] = useState<AdminResetLink | null>(null);
+  const [resetError, setResetError] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const handleResetLink = async (id: string, email: string) => {
+    setResetBusyId(id);
+    setResetResult(null);
+    setResetError("");
+    setCopied(false);
+    try {
+      setResetResult(await createAdminResetLink(id));
+    } catch (e: any) {
+      setResetError(`${email}: ${e.message}`);
+    } finally {
+      setResetBusyId(null);
+    }
+  };
+
+  const copyResetLink = async () => {
+    if (!resetResult) return;
+    await navigator.clipboard.writeText(resetResult.link);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleRemoveUser = async (id: string) => {
@@ -89,6 +116,47 @@ export const AdminView = () => {
           </div>
         </section>
 
+        {(resetResult || resetError) && (
+          <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 mb-8">
+            {resetResult ? (
+              <>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 mb-1 flex items-center gap-2">
+                  <KeyRound size={16} className="text-slate-500 dark:text-slate-400" />
+                  Link para repor a palavra-passe
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                  Para {resetResult.email}.{" "}
+                  {resetResult.emailed ? "Também seguiu por email." : "Copie-o e envie-o a esta pessoa."} Serve uma vez e é
+                  válido durante 24 horas; até ser usado, a palavra-passe atual continua a funcionar.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    readOnly
+                    aria-label="Link para repor a palavra-passe"
+                    value={resetResult.link}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-600 outline-none focus:border-blue-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  />
+                  <Button variant="outline" onClick={copyResetLink} className="shrink-0">
+                    {copied ? <Check size={16} className="mr-2" /> : <Copy size={16} className="mr-2" />}
+                    {copied ? "Copiado" : "Copiar"}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-red-600 dark:text-red-400">{resetError}</p>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="mt-3 text-slate-600 dark:text-slate-300"
+              onClick={() => { setResetResult(null); setResetError(""); }}
+            >
+              Fechar
+            </Button>
+          </section>
+        )}
+
         <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center gap-2">
@@ -122,7 +190,18 @@ export const AdminView = () => {
                     <tr key={u.id} className="bg-white border-b hover:bg-slate-50/50 transition-colors dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800/50">
                       <td className="px-6 py-4 font-medium text-slate-900 whitespace-nowrap dark:text-slate-50">{u.email}</td>
                       <td className="px-6 py-4">{u.addedAt ? new Date(u.addedAt).toLocaleDateString('pt-PT') : "-"}</td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-6 py-4 text-right whitespace-nowrap">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-50"
+                          onClick={() => handleResetLink(u.id, u.email)}
+                          disabled={resetBusyId === u.id}
+                          title="Gerar link para repor a palavra-passe"
+                          aria-label={`Gerar link para repor a palavra-passe de ${u.email}`}
+                        >
+                          <KeyRound size={16} />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"
