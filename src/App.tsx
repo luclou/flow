@@ -7,7 +7,6 @@ import { useAuth } from "./lib/auth-provider";
 import { BoardView } from "./components/views/BoardView";
 import { InboxView } from "./components/views/InboxView";
 import { ListView } from "./components/views/ListView";
-import { PlanDayView } from "./components/views/PlanDayView";
 import { ChangelogPage } from "./components/ChangelogPage";
 import { List } from "./types";
 
@@ -21,7 +20,6 @@ const ContactsView = lazyNamed(() => import("./components/views/ContactsView"), 
 const LabelsView = lazyNamed(() => import("./components/views/LabelsView"), "LabelsView");
 const ResponsibilityWheelView = lazyNamed(() => import("./components/views/ResponsibilityWheelView"), "ResponsibilityWheelView");
 const AreasView = lazyNamed(() => import("./components/views/AreasView"), "AreasView");
-const BlocksView = lazyNamed(() => import("./components/views/BlocksView"), "BlocksView");
 const GoalsView = lazyNamed(() => import("./components/views/GoalsView"), "GoalsView");
 const SettingsView = lazyNamed(() => import("./components/views/SettingsView"), "SettingsView");
 const AdminView = lazyNamed(() => import("./components/views/AdminView"), "AdminView");
@@ -53,14 +51,8 @@ export default function App() {
           </AppLayout>
         }
       />
-      <Route
-        path="/planear"
-        element={
-          <AppLayout>
-            <PlanDayView />
-          </AppLayout>
-        }
-      />
+      {/* O planeamento do dia saiu na v1.60: quem tiver o endereço guardado vai dar ao Hoje. */}
+      <Route path="/planear" element={<Navigate to="/today" replace />} />
       <Route
         path="/calendario"
         element={
@@ -109,14 +101,7 @@ export default function App() {
           </AppLayout>
         }
       />
-      <Route
-        path="/blocos"
-        element={
-          <AppLayout>
-            <BlocksView />
-          </AppLayout>
-        }
-      />
+      <Route path="/blocos" element={<Navigate to="/today" replace />} />
       <Route
         path="/settings"
         element={

@@ -24,7 +24,6 @@ import { stepsOf } from "@/src/lib/task-steps";
 import { TaskModal } from "@/src/components/TaskModal";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { deadlineToneClass, describeDeadline, dueChipClass, dueState, formatDue } from "@/src/lib/dates";
-import { dayBucket } from "@/src/lib/planning";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/src/components/ui/dropdown-menu";
@@ -830,8 +829,7 @@ const DoneSteps: React.FC<{ feitos: Task[]; onOpenTask: (id: string) => void }> 
  *
  * A DATA está aqui porque "ver o que já está planeado" é metade da razão de
  * abrir isto: uma lista só de títulos diz que tarefas existem, não o que já
- * está marcado. E a etiqueta "plano de hoje" distingue o que foi escolhido
- * para hoje do que apenas calha vencer hoje.
+ * está marcado.
  */
 /** As subtarefas por tarefa, para o `StepRow` desenhar o anel sem que cada
  *  nível do meio as tenha de passar adiante. */
@@ -844,7 +842,6 @@ const StepRow: React.FC<{
   dragHandleProps?: any;
 }> = ({ task, primeiro, onOpen, dragHandleProps }) => {
   const subsByParent = React.useContext(SubtasksContext);
-  const noPlanoDeHoje = dayBucket(task) === "plan";
   const estado = task.dueDate != null ? dueState(task.dueDate, task.status) : null;
 
   const eliminar = async () => {
@@ -891,15 +888,9 @@ const StepRow: React.FC<{
           {task.title}
         </button>
 
-        {(noPlanoDeHoje || (task.dueDate != null && estado)) && (
+        {task.dueDate != null && estado && (
           <span className="flex shrink-0 items-center gap-1.5">
-            {noPlanoDeHoje ? (
-              <span className="ui-chip border border-blue-200 text-blue-600 dark:border-blue-500/30 dark:text-blue-400">
-                plano de hoje
-              </span>
-            ) : (
-              <span className={cn("ui-meta", dueChipClass[estado!])}>{formatDue(task.dueDate!)}</span>
-            )}
+            <span className={cn("ui-meta", dueChipClass[estado])}>{formatDue(task.dueDate)}</span>
           </span>
         )}
       </div>

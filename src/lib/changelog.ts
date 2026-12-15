@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.60.0",
+    date: "2026-12-15",
+    entries: [
+      {
+        kind: "novo",
+        title: "O Hoje mostra também o que ficou para trás",
+        body: "O Hoje passou a ter duas zonas: em cima as tarefas com data de hoje, e por baixo «Atrasadas» — as que ainda estão por fazer e cuja data planeada ou prazo já passou. As concluídas de hoje ficam na dobra «Concluídas», como nas outras listas.",
+      },
+      {
+        kind: "melhoria",
+        title: "Sai o planeamento do dia",
+        body: "Deixam de existir o ecrã «Planear o dia», os blocos (manhã, tarde…) e a página «Blocos», a distinção entre plano e extra, o resumo do dia no cabeçalho e a celebração do passo do dia. Para pôr uma tarefa no dia basta dar-lhe a data de hoje. Quem tiver o endereço antigo do planeamento ou dos blocos vai dar ao Hoje.",
+      },
+    ],
+  },
+  {
     version: "1.59.1",
     date: "2026-12-15",
     entries: [

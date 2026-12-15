@@ -11,7 +11,7 @@ import {
 } from "@/src/lib/api";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay } from "@/src/lib/task-crypto";
-import { classifyDue, startOfDay, todayStart } from "@/src/lib/planning";
+import { startOfDay, todayStart } from "@/src/lib/planning";
 import { deadlineToneClass, shortDeadline } from "@/src/lib/dates";
 import { EMPTY_FILTERS, TaskFilters, applyFilters } from "@/src/lib/task-filters";
 import { ActiveFilters, FilterButton } from "@/src/components/TaskFilters";
@@ -33,9 +33,8 @@ import { cn } from "@/src/lib/utils";
  * Uma tarefa com as duas aparece nos dois dias.
  *
  * Arrastar muda só a data PLANEADA. O prazo é uma data de fora e não se
- * arrasta; muda-se no detalhe, se mudou mesmo. E mudar de dia tira a tarefa do
- * plano e do bloco do dia antigo — nada entra num plano sem passar pelo
- * planeamento —, com um "Desfazer" que repõe tudo.
+ * arrasta; muda-se no detalhe, se mudou mesmo. Mudar de dia traz um "Desfazer"
+ * que repõe a data antiga.
  *
  * O mês ocupa a altura que há e cada dia mostra o que lá cabe: num portátil
  * umas três tarefas, num monitor grande o dobro. Com uma altura fixa, o
@@ -160,11 +159,8 @@ export const CalendarView: React.FC = () => {
   const moveTo = (taskId: string, dayStart: number) => {
     const task = rawTasks.find((t) => t.id === taskId);
     if (!task || task.dueDate == null || startOfDay(task.dueDate) === dayStart) return;
-    const before = {
-      dueDate: task.dueDate, planned: task.planned ?? null, plannedFor: task.plannedFor ?? null,
-      plannedAt: task.plannedAt ?? null, blockId: task.blockId ?? null, anchorFor: task.anchorFor ?? null,
-    };
-    const next = { ...classifyDue(dayStart + NOON, "execution"), blockId: null, anchorFor: null };
+    const before = { dueDate: task.dueDate };
+    const next = { dueDate: dayStart + NOON };
     const apply = (p: Partial<Task>) => setRawTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, ...p } : t)));
     apply(next);
     updateTask(taskId, next).catch((err) => { console.error("Falhou mudar a data", err); apply(before); });
@@ -345,7 +341,7 @@ export const CalendarView: React.FC = () => {
   );
 };
 
-/** Botões de ligar e desligar lado a lado, no estilo dos do planeamento. */
+/** Botões de ligar e desligar lado a lado. */
 function Segmented<K extends string>({ items, isOn, onToggle }: {
   items: readonly (readonly [K, string] | readonly [K, string, React.ElementType])[];
   isOn: (k: K) => boolean;

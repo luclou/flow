@@ -1,16 +1,16 @@
 import React from "react";
-import { Columns, Search, ShieldCheck, Smartphone, Lock, Clock, Focus, ListChecks, Target, PieChart, Hourglass } from "lucide-react";
+import { Columns, Search, ShieldCheck, Smartphone, Lock, Sun, Focus, ListChecks, Target, PieChart, Hourglass } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Logo } from "./ui/logo";
 
-// Pela ordem de um dia: planear, fazer, olhar para cima, e o resto. Duas filas
+// Pela ordem de um dia: o que há hoje, fazer, olhar para cima, e o resto. Duas filas
 // de quatro no ecrã largo — um número que não seja múltiplo de quatro deixa
 // um buraco na segunda fila.
 const features = [
   {
-    icon: Clock,
-    title: "O dia em blocos",
-    body: "Escolhe de véspera o que entra de manhã e à tarde. A Flow diz quando um bloco já vai cheio — sem vermelhos nem culpa.",
+    icon: Sun,
+    title: "O dia de hoje",
+    body: "O que tem data de hoje, e por baixo o que ficou para trás, à espera de uma decisão — sem vermelhos nem culpa.",
   },
   {
     icon: Focus,
@@ -93,7 +93,7 @@ export const LandingPage = ({ children }: { children: React.ReactNode }) => {
                 <span className="text-slate-400 dark:text-slate-500">sem ruído.</span>
               </h1>
               <p className="mt-6 max-w-lg text-base leading-relaxed text-slate-600 dark:text-slate-400">
-                Listas, quadros, o plano do dia e os objetivos num sítio só, feito
+                Listas, quadros, o dia de hoje e os objetivos num sítio só, feito
                 para cabeças que se dispersam: uma coisa de cada vez, sem alarmes
                 nem juízos. A Flow corre num servidor teu — sem anúncios, sem
                 seguimento, sem mais uma conta em mãos alheias.
@@ -137,7 +137,7 @@ export const LandingPage = ({ children }: { children: React.ReactNode }) => {
               as uncategorised. */}
           <p className="border-t border-slate-200/70 pt-8 text-xs leading-relaxed text-slate-400 dark:border-slate-800 dark:text-slate-500">
             Flow — gestor privado de tarefas e projetos: listas, quadros kanban,
-            plano do dia por blocos, modo foco, objetivos, etiquetas, contactos e
+            vista do dia, modo foco, objetivos, etiquetas, contactos e
             datas de entrega. Acesso restrito a utilizadores autorizados.
           </p>
         </footer>

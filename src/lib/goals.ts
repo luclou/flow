@@ -1,6 +1,6 @@
 import { differenceInCalendarDays } from "date-fns";
 import { Goal, GoalHorizon, Task } from "@/src/types";
-import { effectivePlanning, todayStart } from "@/src/lib/planning";
+import { isDueOn, todayStart } from "@/src/lib/planning";
 
 /**
  * Objetivos: o vocabulário, as contas, e de quem é a bola.
@@ -78,8 +78,8 @@ export const SITUATION_LABEL: Record<GoalSituation, string> = {
  * Os quatro critérios daqui querem todos dizer a mesma coisa — "qual vem
  * primeiro no tempo" — e nenhum deles muda por causa de arrumação:
  *
- *   1. o que foi planeado para HOJE. Se de manhã se decidiu que era aquele, é
- *      aquele; o sinal já existia e estava a ser ignorado.
+ *   1. o que tem data de HOJE. Se se decidiu que era para hoje, é
+ *      esse; o sinal já existia e estava a ser ignorado.
  *   2. o que tem data, a mais próxima primeiro. Uma tarefa com data é mais "a
  *      seguir" do que uma sem.
  *   3. prioridade.
@@ -87,8 +87,8 @@ export const SITUATION_LABEL: Record<GoalSituation, string> = {
  *      contrário do `order`, que quer dizer "onde a arrastei".
  */
 export const stepOrder = (a: Task, b: Task, day: number = todayStart()): number => {
-  const hojeA = effectivePlanning(a).plannedFor === day ? 0 : 1;
-  const hojeB = effectivePlanning(b).plannedFor === day ? 0 : 1;
+  const hojeA = isDueOn(a, day) ? 0 : 1;
+  const hojeB = isDueOn(b, day) ? 0 : 1;
   if (hojeA !== hojeB) return hojeA - hojeB;
 
   if (a.dueDate != null && b.dueDate != null && a.dueDate !== b.dueDate) return a.dueDate - b.dueDate;

@@ -1,4 +1,4 @@
-import { List, Task, Section, Label, Contact, Area, Block, Comment, TaskLink, Goal } from "../types";
+import { List, Task, Section, Label, Contact, Area, Comment, TaskLink, Goal } from "../types";
 
 const API_URL = "";
 
@@ -516,10 +516,6 @@ export const deleteLink = async (id: string) => {
 export const subscribeToLinks = (callback: (links: TaskLink[]) => void) =>
   createPoller(() => "/api/links", callback);
 
-export const createBlock = async (block: Partial<Block>) => {
-  return mutate(() => fetchApi("/api/blocks", { method: "POST", body: JSON.stringify(block) }));
-};
-
 // O link do calendário para subscrever noutro programa (ver server.ts).
 export type CalendarFeed = { url: string | null; deadlines: boolean };
 // Lido uma vez ao abrir as Definições, e não por poller: não muda sozinho.
@@ -530,17 +526,6 @@ export const setCalendarFeedDeadlines = (deadlines: boolean): Promise<CalendarFe
   mutate(() => fetchApi("/api/calendar-feed", { method: "PUT", body: JSON.stringify({ deadlines }) }));
 export const deleteCalendarFeed = (): Promise<CalendarFeed> =>
   mutate(() => fetchApi("/api/calendar-feed", { method: "DELETE" }));
-
-export const updateBlock = async (blockId: string, data: Partial<Block>) => {
-  return mutate(() => fetchApi(`/api/blocks/${blockId}`, { method: "PUT", body: JSON.stringify(data) }));
-};
-
-export const deleteBlock = async (blockId: string) => {
-  return mutate(() => fetchApi(`/api/blocks/${blockId}`, { method: "DELETE" }));
-};
-
-export const subscribeToBlocks = (callback: (blocks: Block[]) => void) =>
-  createPoller(() => "/api/blocks", callback);
 
 export const createContact = async (contact: Partial<Contact>) => {
   return mutate(() => fetchApi("/api/contacts", { method: "POST", body: JSON.stringify(contact) }));

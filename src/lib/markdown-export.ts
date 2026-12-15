@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { pt } from "date-fns/locale";
-import { Area, Block, Comment, Contact, Goal, Label, List, RESPONSIBILITY_RINGS, Section, Task, TaskLink } from "@/src/types";
+import { Area, Comment, Contact, Goal, Label, List, RESPONSIBILITY_RINGS, Section, Task, TaskLink } from "@/src/types";
 import { parseReference } from "@/src/lib/utils";
 import { otherEndOf } from "@/src/lib/links";
 
@@ -25,7 +25,6 @@ interface RenderContext {
   contacts: Contact[];
   labels: Label[];
   goals: Goal[];
-  blocks: Block[];
   /** Título de cada tarefa do espaço, para nomear a outra ponta de uma ligação. */
   titles: Map<string, string>;
   linksByTask: Map<string, TaskLink[]>;
@@ -84,8 +83,6 @@ const metaTail = (task: Task, ctx: RenderContext): string => {
   const goal = task.goalId ? ctx.goals.find((g) => g.id === task.goalId) : undefined;
   if (goal) bits.push(`objetivo: ${escapeInline(goal.name)}`);
 
-  const block = task.blockId ? ctx.blocks.find((b) => b.id === task.blockId) : undefined;
-  if (block) bits.push(`bloco ${escapeInline(block.name)}`);
 
   // Só as pontas que vivem neste espaço: uma ligação é sempre dentro do mesmo
   // espaço, mas um título que não se consegue nomear não vale a pena mostrar.
@@ -174,7 +171,6 @@ export interface ExportInput {
   contacts: Contact[];
   labels: Label[];
   goals?: Goal[];
-  blocks?: Block[];
   links?: TaskLink[];
   /** Já decifrados, se o espaço for cifrado. */
   comments?: Comment[];
@@ -191,7 +187,6 @@ export const buildMarkdown = ({
   contacts,
   labels,
   goals = [],
-  blocks = [],
   links = [],
   comments = [],
   now = Date.now(),
@@ -210,7 +205,7 @@ export const buildMarkdown = ({
     commentsByTask.set(c.taskId, [...(commentsByTask.get(c.taskId) ?? []), c]);
   }
 
-  const ctx: RenderContext = { areas, contacts, labels, goals, blocks, titles, linksByTask, commentsByTask };
+  const ctx: RenderContext = { areas, contacts, labels, goals, titles, linksByTask, commentsByTask };
 
   const subtasksByParent = new Map<string, Task[]>();
   for (const sub of subtasks) {

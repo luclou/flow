@@ -1,18 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { pt } from "date-fns/locale";
-import { Compass, Focus, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ArrowUpDown, ChevronRight, LockOpen, Check } from "lucide-react";
+import { Focus, Plus, CheckCircle2, Calendar as CalendarIcon, Tag, Link2, Trash2, ArrowUpDown, ChevronRight, LockOpen, Check } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { DragDropContext, Droppable, Draggable, DropResult, useKeyboardSensor, useTouchSensor } from "@hello-pangea/dnd";
 import { useTolerantMouseSensor } from "@/src/lib/dnd-mouse-sensor";
-import { classifyDue, countsForPlan, dayBucket, dayProgress, startOfDay, todayStart } from "@/src/lib/planning";
+import { isDueOn, isOverdue, todayStart } from "@/src/lib/planning";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
-import { PlanDots, DayProgressPanel } from "@/src/components/PlanningBar";
-import { DayBlocks } from "@/src/components/DayBlocks";
-import { Task, Contact, List, Section, Label, Area, Block, Goal } from "@/src/types";
-import { updateTask, createTask, subscribeToBlocks, updateBlock, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals, taskLink } from "@/src/lib/api";
+import { Task, Contact, List, Section, Label, Area, Goal } from "@/src/types";
+import { updateTask, createTask, subscribeToTasks, subscribeToSubtasks, subscribeToContacts, deleteTask, subscribeToLists, subscribeToAllSections, subscribeToLabels, subscribeToAreas, subscribeToGoals, taskLink } from "@/src/lib/api";
 import { cn, copyToClipboard, parseReference } from "@/src/lib/utils";
 import { dueState, formatDue, dueChipClass } from "@/src/lib/dates";
 import { Button } from "../ui/button";
@@ -24,7 +21,6 @@ import { TaskLabels, hasLabels } from "../TaskLabels";
 import { DeadlineChip, hasDeadline } from "../DeadlineChip";
 import { SORT_OPTIONS, TaskSort, compareTasks } from "@/src/lib/task-sort";
 import { AssigneeBadge } from "../AssigneeBadge";
-import { DayStepToast, DayStepCelebration } from "../DayStepToast";
 import { TaskCheckbox } from "../TaskCheckbox";
 import { SubtaskChip, SubtaskRows, groupByParent } from "../SubtaskHint";
 import { stepsOf } from "@/src/lib/task-steps";
@@ -37,19 +33,6 @@ import { DatePicker } from "../ui/date-picker";
 import { EncryptedListLock } from "../EncryptedListLock";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
-
-/**
- * A porta para o ecrã de planeamento. Aparece em dois sítios no Hoje — dentro
- * do painel do dia, e sozinha quando não há painel — por isso vive aqui.
- */
-const PlanDayLink = () => (
-  <Link
-    to="/planear"
-    className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50"
-  >
-    <Compass size={14} /> Planear o dia
-  </Link>
-);
 
 interface ListViewProps {
   listId: string | null;
@@ -70,15 +53,11 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const [areas, setAreas] = useState<Area[]>([]);
   // Só os que ainda não fecharam: propor um objetivo já conseguido a uma tarefa não faz sentido.
   const [goals, setGoals] = useState<Goal[]>([]);
-  // Só no Hoje: é lá que o plano é mostrado pelos blocos da agenda.
-  const [blocks, setBlocks] = useState<Block[]>([]);
-  // Editar a partir da vista de blocos: o modal, pelo id — a linha expansível
-  // do resto da lista não existe dentro de um bloco.
-  const [editingBlockTaskId, setEditingBlockTaskId] = useState<string | null>(null);
+  // A tarefa que a pesquisa mandou abrir, num modal por cima da lista.
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   // Uma tarefa aberta na linha que mudou de espaço e por isso saiu desta
   // lista: continua visível numa janela até ser fechada (ver renderTask).
   const [movedOut, setMovedOut] = useState<Task | null>(null);
-  const [celebration, setCelebration] = useState<DayStepCelebration | null>(null);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDesc, setNewTaskDesc] = useState("");
@@ -115,19 +94,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const heldDone = useCompletionGrace(displayTasks);
   // `useOpenTask` e não um `find` directo: mudar a tarefa de espaço tira-a de
   // `displayTasks` e o modal fechava-se sozinho a meio da edição.
-  const editingBlockTask = useOpenTask(displayTasks, editingBlockTaskId);
-
-  /** Quantas do plano de hoje em cada área da roda — a mesma leitura do
-   *  planeamento, agora também durante o dia. */
-  const areaTally = useMemo(() => {
-    if (filter !== "today") return [];
-    const planned = displayTasks.filter(t => dayBucket(t, todayStart()) === "plan");
-    const counts = new Map<string, number>();
-    for (const t of planned) counts.set(t.areaId ?? "", (counts.get(t.areaId ?? "") ?? 0) + 1);
-    return [...counts.entries()]
-      .map(([id, count]) => ({ id, count, area: areas.find(a => a.id === id) }))
-      .sort((a, b) => b.count - a.count || (a.area?.name ?? "").localeCompare(b.area?.name ?? ""));
-  }, [displayTasks, areas, filter]);
+  const openTask = useOpenTask(displayTasks, openTaskId);
 
   // Sort and Filter state
   const [sortBy, setSortBy] = useState<TaskSort>("order");
@@ -148,9 +115,8 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const unsubLabels = subscribeToLabels(setLabels);
     const unsubAreas = subscribeToAreas(setAreas);
     const unsubGoals = subscribeToGoals((all) => setGoals(all.filter((g) => g.status === "aberto" || g.status === "espera")));
-    const unsubBlocks = filter === "today" ? subscribeToBlocks(setBlocks) : undefined;
     const unsubSubtasks = subscribeToSubtasks(filter === "today" ? "today" : listId, setSubtasks);
-    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); unsubGoals(); unsubSubtasks(); unsubBlocks?.(); };
+    return () => { unsubTasks(); unsubContacts(); unsubLists(); unsubSections(); unsubLabels(); unsubAreas(); unsubGoals(); unsubSubtasks(); };
   }, [listId, filter]);
 
   // Optimistic helpers: reflect changes in the UI immediately instead of
@@ -204,9 +170,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     const created = await createTask({
       ...payload,
       listId: targetListId,
-      // Fora do ecrã de planeamento uma data é sempre reactiva: é
-      // trabalho que apareceu, não trabalho que foi escolhido de véspera.
-      ...classifyDue(dueDate, "execution"),
+      dueDate,
       labels: taskLabels,
       reference,
     });
@@ -238,22 +202,10 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
     
     // Apply filters
     if (filter === "today") {
-      // Só o próprio dia. Mostrar também os atrasados enchia o Hoje com o que
-      // ficou para trás — que é o oposto do que a vista serve.
-      //
-      // Duas maneiras de pertencer a hoje, e tem de ser as duas: ter data de
-      // hoje, OU estar planeada para hoje. A segunda parecia redundante e não
-      // é — dar-se o passo do dia TIRA a data à tarefa, e com o filtro só por
-      // data ela desaparecia do Hoje no mesmo instante em que se fazia o
-      // trabalho, levando atrás o bloco inteiro quando era a última que lá
-      // estava. O `plannedFor` é que diz a que dia a tarefa pertence; a data é
-      // outra coisa.
-      const startOfToday = todayStart();
-      const endOfToday = new Date().setHours(23,59,59,999);
-      result = result.filter(t =>
-        (t.dueDate != null && t.dueDate >= startOfToday && t.dueDate <= endOfToday) ||
-        dayBucket(t, startOfToday) !== "other"
-      );
+      // O que tem data de hoje, e o que já passou de data (a planeada ou o
+      // prazo) e continua por fazer. As duas zonas separam-se em `groups`.
+      const day = todayStart();
+      result = result.filter(t => isDueOn(t, day) || isOverdue(t, day));
     }
     
     result = applyFilters(result, filters);
@@ -278,62 +230,23 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   useTaskSpotlight(displayTasks, (task, open) => {
     if (task.status === "done") setShowDone(true);
     if (!matchesFilters(task, filters)) setFilters(EMPTY_FILTERS);
-    if (open) setEditingBlockTaskId(task.id);
+    if (open) setOpenTaskId(task.id);
   });
-
-  // Inclui as concluídas: sem elas o plano não tem numerador. Na vista "Hoje"
-  // o servidor passou a devolvê-las (ver o parâmetro dayStart em api.ts).
-  const todayProgress = useMemo(
-    () => dayProgress([...filteredAndSortedTasks.pending, ...filteredAndSortedTasks.done], todayStart(), subtasksByParent),
-    [filteredAndSortedTasks, subtasksByParent],
-  );
 
   const groups = useMemo(() => {
     const { pending } = filteredAndSortedTasks;
-    // Na vista "Hoje" os grupos são os do planeamento, não as secções: o plano
-    // do dia, o que foi acrescentado hoje, e o que vem de trás. O terceiro
-    // grupo existe porque esta vista mostra tudo com data até ao fim de hoje,
-    // atrasados incluídos — e uma tarefa planeada ontem e não feita não é
-    // plano de hoje.
+    // No Hoje, duas zonas: o que tem data de hoje e, por baixo, o que ficou
+    // para trás. As de hoje vêm primeiro porque são o dia; as atrasadas pedem
+    // uma decisão (fazer, mudar a data, largar) e não se perdem por estarem
+    // em baixo — têm cabeçalho e contagem próprios.
     if (filter === "today") {
       const day = todayStart();
+      const today = pending.filter(t => isDueOn(t, day));
+      const overdue = pending.filter(t => !isDueOn(t, day));
       const out: { id: string; name: string; description?: string | null; tasks: Task[] }[] = [];
-      // As concluídas ficam entre as outras, na zona de onde vieram, em vez de
-      // arrumadas numa dobra no fim: aqui elas são a prova do trabalho do dia,
-      // e esconder o que se fez é esconder metade da história.
-      const all = [...pending, ...filteredAndSortedTasks.done];
-      const plan = all.filter(t => dayBucket(t, day) === "plan");
-      const extra = pending.filter(t => dayBucket(t, day) === "extra");
-
-
-      // O plano parte-se pela origem de cada tarefa: a coluna do Principal de
-      // onde veio, ou o nome do espaço quando não vem de lá.
-      const principal = lists.find(l => l.slug === "principal");
-      const originOf = (t: Task): { key: string; name: string; rank: number } => {
-        if (principal && t.listId === principal.id) {
-          const sec = sections.find(x => x.id === t.sectionId);
-          if (sec) return { key: `sec:${sec.id}`, name: sec.name, rank: sec.order };
-        }
-        const list = lists.find(l => l.id === t.listId);
-        // As de fora do Principal vão para o fim, com o nome do sítio de onde
-        // vieram; "inbox" não é uma lista, é o destino por omissão.
-        return { key: `list:${t.listId}`, name: list?.name ?? "Entrada", rank: Number.MAX_SAFE_INTEGER };
-      };
-
-      const zones = new Map<string, { name: string; rank: number; tasks: Task[] }>();
-      for (const t of plan) {
-        const o = originOf(t);
-        const z = zones.get(o.key);
-        if (z) z.tasks.push(t);
-        else zones.set(o.key, { name: o.name, rank: o.rank, tasks: [t] });
-      }
-      [...zones.entries()]
-        .sort((a, b) => a[1].rank - b[1].rank || a[1].name.localeCompare(b[1].name))
-        .forEach(([key, z]) => out.push({ id: `plan:${key}`, name: z.name, tasks: z.tasks }));
-
-      if (extra.length) out.push({ id: "extra", name: "Fora do plano com data de hoje", tasks: extra });
-      // Sem nada classificado ainda, uma lista só evita cabeçalhos vazios.
-      return out.length ? out : [{ id: "all", name: "", tasks: pending }];
+      if (today.length) out.push({ id: "today", name: overdue.length ? "Para hoje" : "", tasks: today });
+      if (overdue.length) out.push({ id: "overdue", name: "Atrasadas", tasks: overdue });
+      return out;
     }
     if (currentListSections.length === 0) {
       return [{ id: "all", name: "", tasks: pending }];
@@ -394,21 +307,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         <div className="border-b border-slate-200 pb-1.5 dark:border-slate-700">
           <h3 className="ui-column-title flex items-center gap-2">
             {group.name}
-            {group.id.startsWith("plan:") ? (
-              <span className="flex items-center gap-1.5 font-normal">
-                <PlanDots
-                  done={group.tasks.filter(t => countsForPlan(t, subtasksByParent.get(t.id))).length}
-                  total={group.tasks.length}
-                />
-                <span className="opacity-60">
-                  {group.tasks.filter(t => countsForPlan(t, subtasksByParent.get(t.id))).length}/{group.tasks.length}
-                </span>
-              </span>
-            ) : group.id === "extra" ? (
-              <span className="font-normal opacity-60">{group.tasks.length}</span>
-            ) : (
-              <span className="font-normal opacity-60">{group.tasks.length}</span>
-            )}
+            <span className="font-normal opacity-60">{group.tasks.length}</span>
           </h3>
           {/* Read-only here: sections are created and edited on the
               board, which is where the column controls live. */}
@@ -440,7 +339,6 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
   const renderTask = (task: Task, index?: number) => {
     const item = (dragHandleProps?: any, isDragging?: boolean) => (
       <TaskItem
-        inTodayView={filter === "today"}
         task={task}
         contacts={contacts}
         lists={lists}
@@ -542,43 +440,6 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
       
       <ActiveFilters filters={filters} onChange={setFilters} sources={filterSources} className="mb-4 -mt-2" />
 
-      {/* O resultado do dia em grande, antes das tarefas. */}
-      {filter === "today" && hasLoaded && (
-        <>
-          {/* A contagem por área acima da barra: diz de que é feito o dia antes
-              de dizer quanto dele já foi. */}
-          {areaTally.length > 0 && (
-            <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 px-1">
-              {areaTally.map(({ id, count, area }) => (
-                <span key={id || "sem-area"} className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                  <span
-                    className={cn("h-2 w-2 shrink-0 rounded-full", !area && "border border-dashed border-slate-300 dark:border-slate-600")}
-                    style={area ? { backgroundColor: area.color } : undefined}
-                  />
-                  {area?.name ?? "Sem área"}
-                  <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">{count}</span>
-                </span>
-              ))}
-            </div>
-          )}
-          <DayProgressPanel
-            progress={todayProgress}
-            action={<PlanDayLink />}
-          />
-          {/* Fora do painel também, porque o painel não existe num dia sem nada
-              planeado — e é exactamente aí que a porta para o planeamento tem
-              de estar à vista. */}
-          {todayProgress.planTotal === 0 && todayProgress.extraTotal === 0 && (
-            <section className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-900">
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                O dia ainda não tem plano.
-              </p>
-              <PlanDayLink />
-            </section>
-          )}
-        </>
-      )}
-
       <div className="space-y-6 mb-2">
         {/* Until the first fetch answers, saying "no pending tasks" is a claim
             we cannot make yet — it used to flash on every view change. */}
@@ -605,104 +466,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
             enableDefaultSensors={false}
             sensors={[useTolerantMouseSensor, useKeyboardSensor, useTouchSensor]}
           >
-            {(() => {
-              // No Hoje as zonas do plano vivem dentro de uma caixa própria: é
-              // o que separa, de relance, o que foi planeado do que apareceu
-              // depois. Sem ela as secções ficavam ao mesmo nível do grupo
-              // "Fora do plano com data de hoje" e a distinção perdia-se.
-              const planGroups = groups.filter(g => g.id.startsWith("plan:"));
-              const otherGroups = groups.filter(g => !g.id.startsWith("plan:"));
-              const planDone = planGroups.reduce(
-                (n, g) => n + g.tasks.filter(t => countsForPlan(t, subtasksByParent.get(t.id))).length,
-                0,
-              );
-              const planTotal = planGroups.reduce((n, g) => n + g.tasks.length, 0);
-
-              return (
-                <>
-                  {/* Com blocos configurados, o dia vive-se por blocos e não
-                      por secção de origem — foi para isso que foram arrumadas
-                      lá no planeamento. Sem blocos, fica como estava. */}
-                  {planGroups.length > 0 && blocks.length > 0 && (
-                    <DayBlocks
-                      blocks={blocks}
-                      tasks={planGroups.flatMap(g => g.tasks)}
-                      subtasksByParent={subtasksByParent}
-                      subtasks={displaySubtasks}
-                      contacts={contacts}
-                      labels={labels}
-                      onReorder={(taskId, p2) => { applyLocal(taskId, p2); updateTask(taskId, p2).catch(console.error); }}
-                      onReorderBlock={(blockId, order) => {
-                        setBlocks(prev => prev.map(b => (b.id === blockId ? { ...b, order } : b)));
-                        updateBlock(blockId, { order }).catch(console.error);
-                      }}
-                      onToggle={(target) => {
-                        const next = target.status === "done" ? "pending" : "done";
-                        const isSubtask = !displayTasks.some(t => t.id === target.id);
-                        const now = Date.now();
-
-                        if (!isSubtask) applyLocal(target.id, { status: next, completedAt: next === "done" ? now : null });
-                        else setSubtasks(prev => prev.map(s2 => (
-                          s2.id === target.id ? { ...s2, status: next, completedAt: next === "done" ? now : null } : s2
-                        )));
-                        updateTask(target.id, { status: next }).catch(console.error);
-
-                        if (next !== "done") return;
-                        const planTasks = planGroups.flatMap(g => g.tasks);
-                        const parent = isSubtask
-                          ? planTasks.find(t => t.id === target.parentId)
-                          : planTasks.find(t => t.id === target.id);
-                        if (!parent) return;
-
-                        // A data de hoje sai da tarefa: o que ela pedia hoje
-                        // ficou feito, e deixá-la com a data de hoje fazia-a
-                        // aparecer amanhã como atrasada. Sai SÓ a data — o
-                        // `planned`/`plannedFor` fica, senão a tarefa caía do
-                        // plano de hoje no mesmo instante em que se fez o
-                        // trabalho, e o bloco perdia a prova dele.
-                        const day = todayStart();
-                        const dateCleared = isSubtask && parent.dueDate != null && startOfDay(parent.dueDate) === day;
-                        if (dateCleared) {
-                          applyLocal(parent.id, { dueDate: null });
-                          updateTask(parent.id, { dueDate: null }).catch(console.error);
-                        }
-
-                        const block = blocks.find(b => b.id === parent.blockId) ?? null;
-                        const inBlock = planTasks.filter(t => t.blockId === parent.blockId);
-                        const done = inBlock.filter(t => (
-                          // Esta acabou de contar; as outras respondem por si.
-                          t.id === parent.id || countsForPlan(t, subtasksByParent.get(t.id), day)
-                        )).length;
-
-                        setCelebration({
-                          id: now,
-                          what: target.title,
-                          blockName: block?.name ?? null,
-                          done,
-                          total: inBlock.length,
-                          dateCleared,
-                        });
-                      }}
-                      onEdit={(task) => setEditingBlockTaskId(task.id)}
-                    />
-                  )}
-                  {planGroups.length > 0 && blocks.length === 0 && (
-                    <section className="mb-8 rounded-2xl border border-slate-200 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-900/30">
-                      <div className="mb-4 flex items-baseline gap-2 px-1">
-                        <h2 className="ui-eyebrow text-slate-600 dark:text-slate-300">Plano de hoje</h2>
-                        <span className="text-2xs font-mono text-slate-400 dark:text-slate-500">
-                          {planDone}/{planTotal}
-                        </span>
-                      </div>
-                      <div className="space-y-6">
-                        {planGroups.map(group => renderGroup(group))}
-                      </div>
-                    </section>
-                  )}
-                  {otherGroups.map(group => renderGroup(group))}
-                </>
-              );
-            })()}
+            {groups.map(group => renderGroup(group))}
           </DragDropContext>
         )}
       </div>
@@ -823,7 +587,7 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         </button>
       )}
 
-      {filter !== "today" && filteredAndSortedTasks.done.length > 0 && (
+      {filteredAndSortedTasks.done.length > 0 && (
         <div className="mt-12">
           <button
             onClick={() => setShowDone(v => !v)}
@@ -841,18 +605,16 @@ export const ListView: React.FC<ListViewProps> = ({ listId, title, filter }) => 
         </div>
       )}
 
-      <DayStepToast celebration={celebration} onDismiss={() => setCelebration(null)} />
-
       {movedOut && (
         <TaskModal task={movedOut} contacts={contacts} isOpen onClose={() => setMovedOut(null)} />
       )}
 
-      {editingBlockTask && (
+      {openTask && (
         <TaskModal
-          task={editingBlockTask}
+          task={openTask}
           contacts={contacts}
           isOpen
-          onClose={() => setEditingBlockTaskId(null)}
+          onClose={() => setOpenTaskId(null)}
         />
       )}
     </div>
@@ -868,7 +630,7 @@ const COMPOSER_CHIP = "flex items-center gap-1 rounded-md border border-slate-20
 // um fundo leve apenas por baixo do que está debaixo do cursor.
 const ROW_ACTION = "flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200";
 
-const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, inTodayView, onSpaceChanged }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], goals: Goal[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, inTodayView?: boolean, onSpaceChanged?: (moved: Task) => void }) => {
+const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, applyLocal, removeLocal, dragHandleProps, isDragging, onSpaceChanged }: { task: Task, contacts: Contact[], lists: List[], sections: Section[], labels: Label[], areas: Area[], goals: Goal[], subtasks: Task[], onSubtasksChange: (next: Task[]) => void, applyLocal: (id: string, patch: Partial<Task>) => void, removeLocal: (id: string) => void, dragHandleProps?: any, isDragging?: boolean, onSpaceChanged?: (moved: Task) => void }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const [editTitle, setEditTitle] = useState(task.title);
@@ -1072,7 +834,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
             className="hidden shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:flex"
             onClick={(e) => e.stopPropagation()}
           >
-            <DatePicker value={task.dueDate} onChange={(dueDate) => patch(classifyDue(dueDate, "execution"))} align="end">
+            <DatePicker value={task.dueDate} onChange={(dueDate) => patch({ dueDate })} align="end">
               <button type="button" className={ROW_ACTION} aria-label="Planear" title="Planear">
                 <CalendarIcon size={15} />
               </button>

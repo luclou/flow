@@ -12,7 +12,6 @@ import {
 import { DatePicker } from "@/src/components/ui/date-picker";
 import { deadlineToneClass, describeDeadline, dueState, formatDue } from "@/src/lib/dates";
 import { startOfDay } from "date-fns";
-import { classifyDue } from "@/src/lib/planning";
 import { SubtaskList } from "@/src/components/SubtaskList";
 import { TaskComments } from "@/src/components/TaskComments";
 import { TaskLinks } from "@/src/components/TaskLinks";
@@ -528,11 +527,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
             </DropdownMenuContent>
           </DropdownMenu>
 
-        {/* A data nunca é gravada sozinha: leva com ela a classificação — ver
-            src/lib/planning.ts. Aqui é sempre "execution", porque escolher uma
-            data no detalhe de uma tarefa é uma decisão do momento; o plano do
-            dia faz-se no ecrã de planeamento, e só lá. */}
-        <DatePicker value={task.dueDate} onChange={(dueDate) => onPatch(classifyDue(dueDate, "execution"))}>
+        <DatePicker value={task.dueDate} onChange={(dueDate) => onPatch({ dueDate })}>
             <PropRow label="Planeada">
               {task.dueDate ? (
                 <>

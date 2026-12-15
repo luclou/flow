@@ -1,26 +1,23 @@
 import React, { Suspense, useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Inbox, Sun, CalendarDays, Search, Plus, Clock, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes, Timer, Target } from "lucide-react";
+import { Inbox, Sun, CalendarDays, Search, Plus, Download, Loader2, List as ListIcon, Columns, Settings2, Menu, X, Hash, BookUser, Mail, Tags, ShieldCheck, LogOut, Check, Moon, Monitor, MoreHorizontal, Pencil, Trash2, FileClock, Lock, PieChart, Shapes, Timer, Target } from "lucide-react";
 import { SearchPalette } from "../SearchPalette";
 import { FocusHost } from "../FocusMode";
 import { UndoToastHost } from "../UndoToast";
 import { APP_VERSION } from "@/src/lib/changelog";
 import { readDropPayload, entryToFile, htmlToText, parseEmailText, titleFromFilename, type ParsedEmailText } from "@/src/lib/dropped-email";
 import { useAuth } from "@/src/lib/auth-provider";
-import { subscribeToLists, subscribeToTasks, subscribeToSubtasks, createContact, createTask, getContactByEmail, createList, updateList, countListTasks } from "@/src/lib/api";
+import { subscribeToLists, createContact, createTask, getContactByEmail, createList, updateList, countListTasks } from "@/src/lib/api";
 import { deleteSpaceWithContents } from "@/src/lib/move-space";
-import { List, Task } from "@/src/types";
+import { List } from "@/src/types";
 import { Button } from "../ui/button";
 import { cn } from "@/src/lib/utils";
 import { Logo } from "../ui/logo";
-import { PlanSummary } from "../PlanningBar";
 import { ConnectionBar } from "../ConnectionBar";
 import { QuickAddTask } from "../QuickAddTask";
 import { GoalPrompt } from "../GoalPrompt";
 import { ExportMarkdownButton } from "../ExportMarkdownButton";
 import { useMarkdownExport } from "@/src/lib/use-markdown-export";
-import { dayProgress, todayStart } from "@/src/lib/planning";
-import { groupByParent } from "@/src/components/SubtaskHint";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -40,15 +37,6 @@ interface AppLayoutProps {
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const [lists, setLists] = useState<List[]>([]);
-  // O resumo do dia vive no cabeçalho, que está montado em todos os ecrãs, por
-  // isso custa um poller permanente. É o preço de ter o indicador sempre à
-  // vista, que é o requisito; a resposta é pequena (as pendentes mais as
-  // concluídas de hoje).
-  const [todayTasks, setTodayTasks] = useState<Task[]>([]);
-  // As subtarefas são precisas aqui pela mesma razão que no Hoje: uma tarefa
-  // planeada conta com uma subtarefa feita, e sem elas este resumo diria um
-  // número diferente do que a vista mostra a dois cliques de distância.
-  const [todaySubtasks, setTodaySubtasks] = useState<Task[]>([]);
   const { user, isAdmin, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const location = useLocation();
@@ -135,18 +123,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     }
   }, [user]);
 
-  useEffect(() => {
-    if (user) {
-      return subscribeToTasks("today", setTodayTasks);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (user) {
-      return subscribeToSubtasks("today", setTodaySubtasks);
-    }
-  }, [user]);
-
   // Switch a workspace between list/kanban instantly: update the header state
   // locally and tell the WorkspaceRouter (which renders the view) right away,
   // instead of waiting up to 5s for the next poll. Then persist to the server.
@@ -184,7 +160,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     { name: "Etiquetas", path: "/labels", icon: Tags },
     { name: "Objetivos", path: "/objetivos", icon: Target },
     { name: "Áreas", path: "/areas", icon: Shapes },
-    { name: "Blocos", path: "/blocos", icon: Clock },
   ];
   const navItems = [...navDaily, ...navReference];
 
@@ -354,7 +329,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     ? lists.find(l => l.id === location.pathname.split("/")[2])
     : lists.find(l => l.slug && location.pathname === `/${l.slug}`);
   const titleInContent =
-    location.pathname === "/inbox" || location.pathname === "/today" || location.pathname === "/planear" ||
+    location.pathname === "/inbox" || location.pathname === "/today" ||
     (!!routeList && routeList.viewType !== "kanban");
 
   return (
@@ -539,20 +514,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     ? lists.find(l => l.id === location.pathname.split('/')[2])?.name || "Quadro"
                     : lists.find(l => l.slug && location.pathname === `/${l.slug}`)?.name
                       || navItems.find(i => i.path === location.pathname)?.name
-                      // O planeamento não está na barra lateral — é uma acção,
-                      // não um sítio onde se fica —, por isso não vem dos
-                      // navItems e cairia no "Flow" genérico.
-                      || (location.pathname === "/planear" ? "Planear o dia" : null)
                       // As Definições vivem no menu da conta, não na barra.
                       || (location.pathname === "/settings" ? "Definições" : null)
                       || "Flow"
                 }
               </h2>
-              {/* No Hoje os números vivem no painel da própria vista, por isso
-                  o cabeçalho cala-se para não os repetir. */}
-              {location.pathname !== "/today" && (
-                <PlanSummary progress={dayProgress(todayTasks, todayStart(), groupByParent(todaySubtasks))} className="hidden shrink-0 sm:flex" />
-              )}
               {(() => {
                 // Resolve por id em /list/<id> e por slug em /principal|/backlog,
                 // senão os espaços do sistema ficavam sem alternador de vista.

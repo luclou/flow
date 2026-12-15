@@ -36,13 +36,12 @@ export const useMarkdownExport = (list: List): { state: ExportState; run: () => 
     try {
       // As três do espaço em paralelo com as três globais: é uma ida ao
       // servidor só, do ponto de vista de quem espera.
-      const [snapshot, areas, contacts, labels, goals, blocks, allLinks, allComments] = await Promise.all([
+      const [snapshot, areas, contacts, labels, goals, allLinks, allComments] = await Promise.all([
         fetchListSnapshot(list.id),
         fetchApi("/api/areas"),
         fetchApi("/api/contacts"),
         fetchApi("/api/labels"),
         fetchApi("/api/goals"),
-        fetchApi("/api/blocks"),
         fetchApi("/api/links"),
         fetchApi("/api/comments"),
       ]);
@@ -65,7 +64,7 @@ export const useMarkdownExport = (list: List): { state: ExportState; run: () => 
       const now = Date.now();
       downloadMarkdown(
         exportFilename(list.name, now),
-        buildMarkdown({ list, sections: snapshot.sections, tasks, subtasks, areas, contacts, labels, goals, blocks, links, comments, now }),
+        buildMarkdown({ list, sections: snapshot.sections, tasks, subtasks, areas, contacts, labels, goals, links, comments, now }),
       );
       setState("done");
       window.setTimeout(() => setState("idle"), 2000);

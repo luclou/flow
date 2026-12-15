@@ -8,7 +8,6 @@ import { subscribeToTasks, subscribeToSubtasks, subscribeToSections, updateTask,
 import { Button } from "../ui/button";
 import { cn, parseReference } from "@/src/lib/utils";
 import { chaseLabel, dueState, formatDue, dueChipClass } from "@/src/lib/dates";
-import { classifyDue } from "@/src/lib/planning";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "../ui/dropdown-menu";
 import { TaskModal } from "../TaskModal";
 import { TaskReference } from "../TaskReference";
@@ -633,7 +632,7 @@ const FollowUpPrompt = ({ task, onOpen }: { task: Task; onOpen: () => void }) =>
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     d.setDate(d.getDate() + days);
-    updateTask(task.id, classifyDue(d.getTime(), "execution")).catch(console.error);
+    updateTask(task.id, { dueDate: d.getTime() }).catch(console.error);
   };
   return (
     <DropdownMenu>

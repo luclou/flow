@@ -17,8 +17,7 @@ export function TaskReference({
 }: {
   reference: string | null | undefined;
   className?: string;
-  /** No plano do dia a referência está sempre à vista: ali ela é o caminho
-   *  para o sítio onde o trabalho acontece, não um extra a espreitar. */
+  /** Falso para a referência ficar sempre à vista, em vez de só ao passar o rato. */
   revealOnHover?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
