@@ -20,7 +20,7 @@ const features = [
   {
     icon: ListChecks,
     title: "Um passo de cada vez",
-    body: "Uma tarefa grande parte-se em passos e só o próximo fica à vista. Quando acabam, a Flow pergunta «E agora?».",
+    body: "Uma tarefa grande parte-se em subtarefas, à vista no cartão uma por linha, para concluir ali mesmo. Um contador diz quanto falta.",
   },
   {
     icon: Hourglass,

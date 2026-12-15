@@ -55,6 +55,11 @@ export const RELEASES: Release[] = [
         title: "Qualquer tarefa pode ter subtarefas",
         body: "Deixou de haver tarefas «Simples» e «Com subtarefas»: o painel de qualquer tarefa tem a zona das subtarefas, e o tipo saiu das propriedades e dos filtros. Com isso saem também o «Ainda sem subtarefas» e a caixa «E agora?» quando os passos acabam — uma tarefa com as subtarefas todas feitas mostra só o contador, e conclui-se no seu círculo.",
       },
+      {
+        kind: "melhoria",
+        title: "Sai o «Dentro de»",
+        body: "O painel da tarefa deixou de ter a propriedade «Dentro de», que punha uma tarefa dentro de outra como subtarefa — e, com ela, o «tem subtarefas» que aparecia no lugar dela. As subtarefas criam-se na zona das subtarefas da própria tarefa.",
+      },
     ],
   },
   {

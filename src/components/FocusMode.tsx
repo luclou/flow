@@ -21,9 +21,8 @@ import { cn } from "@/src/lib/utils";
  * (a cegueira temporal é metade do problema) sem pôr uma meta que, falhada,
  * vira culpa.
  *
- * Numa tarefa com passos, o botão dá o passo de agora e o seguinte entra no
- * lugar dele; sem passos por dar, pergunta "E agora?" ali mesmo. Numa tarefa
- * simples, conclui-a. No fim há um momento de celebração com o tempo que levou
+ * Com subtarefas por fazer, o botão dá o passo de agora e o seguinte entra no
+ * lugar dele; sem nenhuma por fazer, conclui a tarefa. No fim há um momento de celebração com o tempo que levou
  * — é o fecho, e é para se sentir.
  */
 
@@ -321,7 +320,6 @@ const FocusMode: React.FC<{ task: Task; onClose: () => void }> = ({ task: initia
               return key ? encryptTaskFields(p, key) : p;
             }}
             onPatch={patch}
-            onMoved={onClose}
             className="md:flex-col md:gap-6"
             mainClassName="px-6 pt-6"
             sideClassName="px-6 pb-8 md:w-full md:border-l-0 md:pl-6"

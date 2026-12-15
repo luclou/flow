@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from "react";
-import { MoveIntoField } from "@/src/components/MoveIntoField";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { moveTaskToSpace } from "@/src/lib/move-space";
 import { CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, CalendarClock, Inbox, Link2, Copy, Check, Target, Plus } from "lucide-react";
@@ -51,8 +50,6 @@ interface TaskDetailsProps {
   mainHeader?: React.ReactNode;
   /** No fim do painel das propriedades: o "Eliminar", no modal. */
   sideFooter?: React.ReactNode;
-  /** A tarefa entrou noutra e deixou de estar onde estava: quem a mostra fecha. */
-  onMoved?: () => void;
   /** A tarefa mudou de espaço (já gravado). Quem a mostra dentro de uma lista
    *  desse espaço perde-a de vista, e pode continuar a mostrá-la por outro
    *  meio — ver a lista. */
@@ -116,7 +113,7 @@ const EmptyValue: React.FC<{ label: string }> = ({ label }) => (
   </>
 );
 
-export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch, className, mainClassName, sideClassName, mainHeader, sideFooter, onMoved, onSpaceChanged }) => {
+export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch, className, mainClassName, sideClassName, mainHeader, sideFooter, onSpaceChanged }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
   const currentGoal = goals?.find((g) => g.id === task.goalId);
   const [description, setDescription] = useState(task.description || "");
@@ -385,24 +382,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-
-        {!task.parentId && (
-          <MoveIntoField
-            task={task}
-            lists={lists ?? []}
-            subtaskCount={subtasks?.length ?? 0}
-            onMoved={onMoved}
-            renderRow={({ children, disabled }) => (
-              <PropRow
-                label="Dentro de"
-                title={disabled ? "Uma tarefa com subtarefas não pode ficar dentro de outra" : "Mover para dentro de outra tarefa"}
-                className={disabled ? "cursor-default hover:bg-transparent" : undefined}
-              >
-                {children}
-              </PropRow>
-            )}
-          />
-        )}
 
         <PersonField
           label="Responsável"

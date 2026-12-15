@@ -1108,7 +1108,6 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                   return key ? encryptTaskFields(p, key) : p;
                 }}
                 onPatch={patch}
-                onMoved={() => { setIsExpanded(false); removeLocal(task.id); }}
                 onSpaceChanged={(dest) => onSpaceChanged?.({ ...task, ...dest })}
               />
               
