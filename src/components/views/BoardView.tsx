@@ -22,7 +22,7 @@ import { ExecutoBadge } from "../ExecutoBadge";
 import { ActiveFilters, FilterButton } from "../TaskFilters";
 import { EMPTY_FILTERS, TaskFilters, applyFilters, matchesFilters } from "@/src/lib/task-filters";
 import { useTaskSpotlight } from "@/src/lib/use-task-spotlight";
-import { SubtaskHint, StepStem, createNextStep, groupByParent, hasNextStep } from "../SubtaskHint";
+import { SubtaskChip, SubtaskHint, SubtaskRows, groupByParent, hasNextStep } from "../SubtaskHint";
 import { useCompletionGrace } from "@/src/lib/use-completion-grace";
 import { useOpenTask } from "@/src/lib/use-open-task";
 import { areLinked, indexLinks } from "@/src/lib/links";
@@ -904,13 +904,13 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
     await deleteTask(task.id);
   };
 
-  const { getKey } = useEncryption();
-  const isMulti = task.kind === "multi";
   // Numa coluna de espera a tarefa está com outra pessoa: o cartão encolhe e
-  // diz de quem se espera e quando fazer follow-up. A árvore de passos e o "E agora?"
-  // saem — com os passos todos dados, estar à espera JÁ é a resposta.
+  // diz de quem se espera e quando fazer follow-up. A lista de subtarefas
+  // passa a uma linha só, com a próxima.
   const asWaiting = waiting && task.status !== "done";
-  const waitsOnStep = !asWaiting && task.status !== "done" && hasNextStep(subtasks);
+  // A lista de subtarefas só numa tarefa por fazer: concluída, o que faltava
+  // dentro dela deixou de importar.
+  const showSubtasks = !asWaiting && task.status !== "done";
   const chase = asWaiting && task.dueDate ? chaseLabel(task.dueDate) : null;
   const description = (task.description ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 
@@ -966,14 +966,11 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             }}
           >
             <div className="flex items-start gap-3 pr-6">
-               <div className="flex flex-col self-stretch">
-                 <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} steps={stepsOf(task, subtasks)} className="mt-px" />
-                 {waitsOnStep && <StepStem />}
-               </div>
+               <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} steps={stepsOf(subtasks)} className="mt-px" />
                {/* O nome só se edita no modal: o cartão inteiro é um alvo que o
                    abre, e um campo de edição no título tirava-lhe área de clique. */}
                <div className="flex-1 min-w-0">
-                 <div className={cn("text-sm font-normal leading-normal break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
+                 <div className={cn("text-sm font-normal leading-normal break-words text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
                    <ExecutoBadge task={task} />
                    {task.title}
                  </div>
@@ -986,21 +983,7 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
             </div>
 
             {/* Alinhado com o título, a seguir ao círculo de concluir. */}
-            {asWaiting ? (
-              hasNextStep(subtasks) && <SubtaskHint subtasks={subtasks} quiet wrap className="ml-[30px] mt-1.5" />
-            ) : (
-              <SubtaskHint
-                subtasks={subtasks}
-                multi={isMulti}
-                priority={task.priority}
-                wrap
-                className="ml-[30px]"
-                whatNow={task.status === "done" ? undefined : {
-                  finish: toggleStatus,
-                  addStep: async (title) => { await createNextStep(task, subtasks, title, getKey(task.listId)); },
-                }}
-              />
-            )}
+            {asWaiting && hasNextStep(subtasks) && <SubtaskHint subtasks={subtasks} wrap className="ml-[30px] mt-1.5" />}
 
             {asWaiting && (
               <div className="mt-2 ml-[30px] flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
@@ -1036,10 +1019,12 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 Sem stopPropagation geral: um já viveu aqui e engolia os
                 cliques destinados a abrir a tarefa. Os filhos interactivos
                 travam a propagação por sua conta. */}
-            {!asWaiting && (task.dueDate || hasDeadline(task) || parseReference(task.reference) || linkCount > 0 || assignee || withLabels) && (
+            {!asWaiting && (task.dueDate || hasDeadline(task) || parseReference(task.reference) || linkCount > 0 || assignee || withLabels || subtasks.length > 0) && (
               // Pode quebrar: com a data planeada e o prazo, uma linha de
               // 256px deixou de chegar para tudo, e encolher apagava nomes.
               <div className="mt-2 ml-[30px] flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                {/* Primeiro, como no Todoist: é o que diz quanto falta. */}
+                <SubtaskChip subtasks={subtasks} />
                 {task.dueDate && (
                   <span className={cn("ui-meta", dueChipClass[dueState(task.dueDate, task.status)])}>
                     <CalendarIcon size={12} /> {formatDue(task.dueDate)}
@@ -1055,6 +1040,8 @@ const KanbanCard = ({ task, index, contacts, isDragDisabled, labels, subtasks = 
                 <AssigneeBadge person={assignee} className="ml-auto" />
               </div>
             )}
+
+            {showSubtasks && <SubtaskRows subtasks={subtasks} variant="card" />}
 
             <div className="absolute right-1.5 top-1.5" onClick={e => e.stopPropagation()}>
                <DropdownMenu>

@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.59.1",
+    date: "2026-12-15",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "Subtarefas à vista, uma por linha",
+        body: "No quadro e na lista, cada tarefa mostra agora todas as subtarefas por fazer, uma por linha com o seu círculo para as concluir, em vez de só o passo atual. As concluídas saem da lista, e um pequeno contador ao lado da data diz quantas já estão feitas.",
+      },
+      {
+        kind: "melhoria",
+        title: "Qualquer tarefa pode ter subtarefas",
+        body: "Deixou de haver tarefas «Simples» e «Com subtarefas»: o painel de qualquer tarefa tem a zona das subtarefas, e o tipo saiu das propriedades e dos filtros. Com isso saem também o «Ainda sem subtarefas» e a caixa «E agora?» quando os passos acabam — uma tarefa com as subtarefas todas feitas mostra só o contador, e conclui-se no seu círculo.",
+      },
+    ],
+  },
+  {
     version: "1.59.0",
     date: "2026-11-23",
     entries: [

@@ -109,14 +109,6 @@ const buildGroups = ({ areas = [], contacts = [], labels = [], goals = [], secti
         : [],
     },
     {
-      key: "kinds",
-      title: "Tipo",
-      options: [
-        { value: "mono", label: "Simples" },
-        { value: "multi", label: "Com subtarefas" },
-      ],
-    },
-    {
       key: "sections",
       title: "Secção",
       options: sections.length

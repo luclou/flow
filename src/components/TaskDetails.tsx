@@ -3,7 +3,7 @@ import { MoveIntoField } from "@/src/components/MoveIntoField";
 import { useEncryption } from "@/src/lib/encryption-provider";
 import { moveTaskToSpace } from "@/src/lib/move-space";
 import { CheckCircle2, ExternalLink, Flag, Hash, Columns, LayoutGrid, CalendarIcon, CalendarClock, Inbox, Link2, Copy, Check, Target, Plus } from "lucide-react";
-import { Task, TaskKind, Contact, List, Section, Label, Area, Goal, RESPONSIBILITY_RINGS } from "@/src/types";
+import { Task, Contact, List, Section, Label, Area, Goal, RESPONSIBILITY_RINGS } from "@/src/types";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -116,67 +116,9 @@ const EmptyValue: React.FC<{ label: string }> = ({ label }) => (
   </>
 );
 
-/**
- * Escolhe entre uma tarefa atómica e uma feita de passos.
- *
- * "Simples" fica indisponível enquanto houver subtarefas: mudar o tipo escondia
- * a zona onde elas se veem, e subtarefas escondidas não se apagam nem se
- * concluem — ficavam a contar para sempre. A explicação está no ecrã e não só
- * num `title`, porque no telemóvel não há hover.
- */
-const KindToggle: React.FC<{
-  kind: TaskKind;
-  subtaskCount: number;
-  onChange: (kind: TaskKind) => void;
-}> = ({ kind, subtaskCount, onChange }) => {
-  const options: { value: TaskKind; label: string }[] = [
-    { value: "mono", label: "Simples" },
-    { value: "multi", label: "Com subtarefas" },
-  ];
-  const locked = subtaskCount > 0;
-  return (
-    <div className="py-1.5">
-      <div className="flex items-center justify-between gap-3">
-        <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">Tipo</span>
-        <div role="radiogroup" aria-label="Tipo de tarefa" className="flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
-          {options.map((o) => {
-            const selected = o.value === kind;
-            const disabled = o.value === "mono" && locked;
-            return (
-              <button
-                key={o.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-disabled={disabled}
-                onClick={() => { if (!disabled && !selected) onChange(o.value); }}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  selected
-                    ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50"
-                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-                  disabled && "cursor-not-allowed opacity-50 hover:text-slate-500 dark:hover:text-slate-400",
-                )}
-              >
-                {o.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      {locked && (
-        <p className="mt-1 text-2xs text-slate-400 dark:text-slate-500">
-          Tem {subtaskCount === 1 ? "1 subtarefa" : `${subtaskCount} subtarefas`}: apaga-{subtaskCount === 1 ? "a" : "as"} para a tornar simples.
-        </p>
-      )}
-    </div>
-  );
-};
-
 export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists, sections, labels, areas, goals, subtasks, onSubtasksChange, onEncrypt, onPatch, className, mainClassName, sideClassName, mainHeader, sideFooter, onMoved, onSpaceChanged }) => {
   const currentArea = areas?.find((a) => a.id === task.areaId);
   const currentGoal = goals?.find((g) => g.id === task.goalId);
-  const isMulti = task.kind === "multi";
   const [description, setDescription] = useState(task.description || "");
   const [reference, setReference] = useState(task.reference || "");
   const [copied, setCopied] = useState(false);
@@ -375,7 +317,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           </div>
         )}
 
-        {subtasks && onSubtasksChange && isMulti && (
+        {subtasks && onSubtasksChange && !task.parentId && (
           <div className="mt-5">
             <SubtaskList
               parent={task}
@@ -405,16 +347,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({ task, contacts, lists,
           615px. Linhas finas a separar, como no Todoist, e fundo próprio no
           modal (ver `sideClassName`). */}
       <div className={cn("w-full divide-y divide-slate-200/70 md:w-72 md:shrink-0 md:border-l md:border-slate-100 md:pl-6 dark:divide-slate-800 dark:md:border-slate-800", sideClassName)}>
-        {/* Só onde as subtarefas estão carregadas: sem elas não se sabe se a
-            tarefa as tem, e escolher "Simples" a esconder algumas seria pior
-            do que não oferecer a escolha. */}
-        {subtasks && onSubtasksChange && (
-          <KindToggle
-            kind={isMulti ? "multi" : "mono"}
-            subtaskCount={subtasks.length}
-            onChange={(kind) => onPatch({ kind })}
-          />
-        )}
         <DropdownMenu>
             {/* Uma subtarefa vive sempre no espaço da mãe; muda-se a mãe. */}
             <DropdownMenuTrigger asChild disabled={!!task.parentId}>

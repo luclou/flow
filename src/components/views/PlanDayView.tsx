@@ -567,7 +567,7 @@ export const PlanDayView: React.FC = () => {
                                         {firstLine(task.description)}
                                       </span>
                                     )}
-                                    <SubtaskHint subtasks={subs} wrap quiet className="mt-1" />
+                                    <SubtaskHint subtasks={subs} wrap className="mt-1" />
                                     {/* Tudo o que é sobre a tarefa numa linha só, com o
                                         responsável a fechá-la à direita — o mesmo
                                         arranjo dos cartões dos quadros. */}
@@ -854,7 +854,7 @@ const BlockZone: React.FC<{
                         <ExecutoBadge task={task} />
                         {task.title}
                       </span>
-                      <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap quiet className="mt-0.5" />
+                      <SubtaskHint subtasks={subtasksByParent.get(task.id) ?? []} wrap className="mt-0.5" />
                     </span>
                     </div>
                     <button

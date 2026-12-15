@@ -29,12 +29,11 @@ export interface TaskFilters {
   assignees: string[];
   labels: string[];
   goals: string[];
-  kinds: ("mono" | "multi")[];
   sections: string[];
 }
 
 export const EMPTY_FILTERS: TaskFilters = {
-  areas: [], rings: [], priorities: [], due: [], deadlines: [], assignees: [], labels: [], goals: [], kinds: [], sections: [],
+  areas: [], rings: [], priorities: [], due: [], deadlines: [], assignees: [], labels: [], goals: [], sections: [],
 };
 
 export type FilterKey = keyof TaskFilters;
@@ -77,7 +76,6 @@ export const matchesFilters = (t: Task, f: TaskFilters): boolean =>
   anyOf(f.assignees, (a) => (a === NONE ? !t.assigneeId : t.assigneeId === a)) &&
   anyOf(f.labels, (l) => (l === NONE ? (t.labels ?? []).length === 0 : (t.labels ?? []).includes(l))) &&
   anyOf(f.goals, (g) => (g === NONE ? !t.goalId : t.goalId === g)) &&
-  anyOf(f.kinds, (k) => (t.kind ?? "mono") === k) &&
   anyOf(f.sections, (s) => (s === NONE ? !t.sectionId : t.sectionId === s));
 
 export const applyFilters = (tasks: Task[], f: TaskFilters): Task[] =>

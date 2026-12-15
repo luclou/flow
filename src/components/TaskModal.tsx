@@ -241,7 +241,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, contacts, isOpen, on
                   status={shown.status}
                   priority={shown.priority}
                   onToggle={toggleStatus}
-                  steps={stepsOf(shown, subtasks)}
+                  steps={stepsOf(subtasks)}
                   className="mt-[5px]"
                 />
                 {/* Radix needs a title for the dialog's accessible name; an

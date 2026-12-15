@@ -26,7 +26,7 @@ import { SORT_OPTIONS, TaskSort, compareTasks } from "@/src/lib/task-sort";
 import { AssigneeBadge } from "../AssigneeBadge";
 import { DayStepToast, DayStepCelebration } from "../DayStepToast";
 import { TaskCheckbox } from "../TaskCheckbox";
-import { SubtaskHint, StepStem, createNextStep, groupByParent, hasNextStep } from "../SubtaskHint";
+import { SubtaskChip, SubtaskRows, groupByParent } from "../SubtaskHint";
 import { stepsOf } from "@/src/lib/task-steps";
 import { ExecutoBadge } from "../ExecutoBadge";
 import { openFocus } from "../FocusMode";
@@ -884,6 +884,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
   // tira vazia deixou de ser inofensiva: passava a acrescentar o espaçamento
   // da coluna a cada tarefa que não tem nada para mostrar ali.
   const hasMeta = !!(
+    subtasks.length > 0 ||
     task.assigneeId ||
     parseReference(task.reference) ||
     task.dueDate ||
@@ -961,8 +962,6 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
     };
   }, [isExpanded, task.id]);
 
-  // Enquanto houver um passo por dar, a tarefa recua e o passo é que aparece.
-  const waitsOnStep = !isExpanded && task.status !== "done" && hasNextStep(subtasks);
   // A primeira linha da descrição, por baixo do título: o contexto que um
   // título curto não dá.
   const descriptionLine = (task.description ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
@@ -1000,12 +999,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
             centra-o na PRIMEIRA linha (círculo de 18px numa linha de 21). */}
         <div className="min-w-0 flex-1">
         <div className="flex items-start gap-3 min-w-0">
-          {/* A coluna do círculo estica até à altura do título: é nela que a
-              haste desce para o passo, seja qual for o número de linhas. */}
-          <div className="flex flex-col self-stretch">
-            <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} muted={waitsOnStep} steps={stepsOf(task, subtasks)} className="mt-[2px]" />
-            {waitsOnStep && <StepStem />}
-          </div>
+          <TaskCheckbox status={task.status} priority={task.priority} onToggle={toggleStatus} steps={stepsOf(subtasks)} className="mt-[2px]" />
 
           {/* Column, not row: the subtask hint sits under the title rather than
               beside it, so a long title still gets the full width. */}
@@ -1031,7 +1025,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
                 }}
               />
             ) : (
-              <div className={cn("text-sm font-normal leading-normal break-words", waitsOnStep ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
+              <div className={cn("text-sm font-normal leading-normal break-words text-slate-900 dark:text-slate-50", task.status === "done" && "line-through text-slate-400 dark:text-slate-500")}>
                 <ExecutoBadge task={task} />
                 {task.title}
               </div>
@@ -1050,6 +1044,7 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
               // handler — one used to live here and swallowed clicks meant to
               // open the task.
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <SubtaskChip subtasks={subtasks} />
                 <AssigneeBadge person={contacts.find(c => c.id === task.assigneeId)} />
                 <TaskLabels ids={task.labels} labels={labels} />
                 <TaskReference reference={task.reference} />
@@ -1063,25 +1058,9 @@ const TaskItem = ({ task, contacts, lists, sections, labels, areas, goals, subta
             )}
           </div>
         </div>
-        {/* `wrap` pela mesma razão do título: o passo diz o que fazer, e cortado
-            a meio não diz nada. `ml-[30px]` alinha-o com o título, e o cotovelo
-            liga-o ao círculo da tarefa. */}
-        {!isExpanded && (
-          <SubtaskHint
-            subtasks={subtasks}
-            multi={task.kind === "multi"}
-            priority={task.priority}
-            wrap
-            className="ml-[30px] max-w-xl"
-            whatNow={task.status === "done" || sections.find(s => s.id === task.sectionId)?.waiting ? undefined : {
-              finish: toggleStatus,
-              addStep: async (title) => {
-                const created = await createNextStep(task, subtasks, title, getKey(task.listId));
-                onSubtasksChange([...subtasks, created]);
-              },
-            }}
-          />
-        )}
+        {/* As subtarefas por fazer, recuadas para debaixo do título. Aberta, a
+            tarefa já as mostra no painel. */}
+        {!isExpanded && task.status !== "done" && <SubtaskRows subtasks={subtasks} variant="row" />}
         </div>
 
         {/* As acções de todos os dias aparecem ao passar o rato: a linha em

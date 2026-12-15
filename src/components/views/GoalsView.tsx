@@ -866,7 +866,7 @@ const StepRow: React.FC<{
         status={task.status}
         priority={task.priority}
         onToggle={() => updateTask(task.id, { status: task.status === "done" ? "pending" : "done" }).catch(console.error)}
-        steps={stepsOf(task, subsByParent.get(task.id) ?? [])}
+        steps={stepsOf(subsByParent.get(task.id) ?? [])}
         className="mt-0.5 shrink-0"
       />
 

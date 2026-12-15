@@ -504,7 +504,7 @@ const DayTaskRow: React.FC<{
 
       {/* Sem subtarefa activa o círculo fica na linha do título, como sempre. */}
       {!onSubtask && (
-        <TaskCheckbox status={task.status} priority={task.priority} onToggle={() => onToggle(task)} muted={quiet} steps={stepsOf(task, subs)} className={isAnchor ? "mt-[22px]" : "mt-0.5"} />
+        <TaskCheckbox status={task.status} priority={task.priority} onToggle={() => onToggle(task)} muted={quiet} steps={stepsOf(subs)} className={isAnchor ? "mt-[22px]" : "mt-0.5"} />
       )}
 
       <div className="min-w-0 flex-1">

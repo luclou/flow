@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, PanelRight, Pause, Play, Plus, X } from "lucide-react";
+import { Check, PanelRight, Pause, Play, X } from "lucide-react";
 import { Area, Contact, Goal, Label, List, Section, Task } from "@/src/types";
 import {
   subscribeToAllSections, subscribeToAreas, subscribeToContacts, subscribeToGoals,
@@ -9,7 +9,6 @@ import { useEncryption } from "@/src/lib/encryption-provider";
 import { decryptTasksForDisplay, encryptTaskFields } from "@/src/lib/task-crypto";
 import { TaskDetails } from "@/src/components/TaskDetails";
 import { nextPendingSubtask } from "@/src/components/SubtaskList";
-import { createNextStep } from "@/src/components/SubtaskHint";
 import { cn } from "@/src/lib/utils";
 
 /**
@@ -90,8 +89,6 @@ const FocusMode: React.FC<{ task: Task; onClose: () => void }> = ({ task: initia
   };
 
   const [finished, setFinished] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [stepTitle, setStepTitle] = useState("");
   const [justStepped, setJustStepped] = useState(false);
 
   // O relógio: acumulado + o troço que está a correr.
@@ -169,13 +166,12 @@ const FocusMode: React.FC<{ task: Task; onClose: () => void }> = ({ task: initia
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
-  const isMulti = task.kind === "multi";
   const next = useMemo(() => nextPendingSubtask(subtasks), [subtasks]);
   const doneCount = subtasks.filter((s) => s.status === "done").length;
   const description = (task.description ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   const space = task.listId === "inbox" ? "Entrada" : lists.find((l) => l.id === task.listId)?.name;
-  // À espera dos passos, para não mostrar "E agora?" antes de saber se há.
-  const loading = isMulti && rawSubtasks === null;
+  // À espera das subtarefas, para não oferecer «Feito!» antes de saber se há passos por dar.
+  const loading = rawSubtasks === null;
 
   const finishTask = () => {
     stopClock();
@@ -190,15 +186,6 @@ const FocusMode: React.FC<{ task: Task; onClose: () => void }> = ({ task: initia
     setJustStepped(true);
     window.setTimeout(() => setJustStepped(false), 900);
     updateTask(next.id, { status: "done" }).catch(console.error);
-  };
-
-  const addStep = async () => {
-    const value = stepTitle.trim();
-    if (!value) { setAdding(false); return; }
-    setStepTitle("");
-    setAdding(false);
-    const created = await createNextStep(task, subtasks, value, getKey(task.listId));
-    setSubtasks((list) => [...list, created]);
   };
 
   const bigButton =
@@ -275,7 +262,7 @@ const FocusMode: React.FC<{ task: Task; onClose: () => void }> = ({ task: initia
               <p className="mt-3 max-w-xl text-base text-slate-500 dark:text-slate-400">{description}</p>
             )}
 
-            {isMulti && !loading && next && (
+            {!loading && next && (
               <div
                 className={cn(
                   "mt-10 w-full rounded-2xl border border-slate-200 bg-slate-50 px-8 py-7 transition-colors dark:border-slate-800 dark:bg-slate-900",
@@ -291,44 +278,8 @@ const FocusMode: React.FC<{ task: Task; onClose: () => void }> = ({ task: initia
               </div>
             )}
 
-            {/* Sem passos por dar numa tarefa de passos: a mesma pergunta do
-                cartão, mas aqui com o ecrã todo para ela. */}
-            {isMulti && !loading && !next && (
-              <div className="mt-10 w-full rounded-2xl border border-amber-200 bg-amber-50 px-8 py-7 dark:border-amber-500/30 dark:bg-amber-500/10">
-                <div className="text-lg font-semibold text-amber-900 dark:text-amber-200">E agora?</div>
-                <div className="mt-1 text-sm text-amber-800/80 dark:text-amber-200/70">
-                  {subtasks.length === 0 ? "Ainda não há passos." : subtasks.length === 1 ? "O passo está dado." : `Os ${subtasks.length} passos estão dados.`}
-                </div>
-                {adding ? (
-                  <input
-                    autoFocus
-                    value={stepTitle}
-                    onChange={(e) => setStepTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") { e.preventDefault(); void addStep(); }
-                      if (e.key === "Escape") { setStepTitle(""); setAdding(false); }
-                    }}
-                    onBlur={() => void addStep()}
-                    aria-label="Próximo passo"
-                    placeholder={subtasks.length === 0 ? "Qual é o primeiro passo?" : "Qual é o próximo passo?"}
-                    className="mt-4 w-full rounded-xl border border-amber-300 bg-white px-4 py-3 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-amber-400 dark:border-amber-500/40 dark:bg-slate-900 dark:text-slate-50"
-                  />
-                ) : (
-                  <div className="mt-4 flex flex-wrap justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setAdding(true)}
-                      className="flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-slate-900 dark:text-amber-200"
-                    >
-                      <Plus size={15} /> {subtasks.length === 0 ? "Primeiro passo" : "Próximo passo"}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
             <div className="mt-12 flex flex-col items-center gap-3">
-              {isMulti && next ? (
+              {next ? (
                 <button type="button" onClick={takeStep} className={cn(bigButton, "bg-slate-900 text-white focus-visible:ring-slate-300 dark:bg-slate-50 dark:text-slate-900")}>
                   <Check size={22} strokeWidth={3} /> Passo feito
                 </button>
@@ -339,7 +290,7 @@ const FocusMode: React.FC<{ task: Task; onClose: () => void }> = ({ task: initia
                   </button>
                 )
               )}
-              {isMulti && next && (
+              {next && (
                 <button type="button" onClick={finishTask} className="text-sm text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline dark:text-slate-400 dark:hover:text-slate-200">
                   Concluir a tarefa inteira
                 </button>
