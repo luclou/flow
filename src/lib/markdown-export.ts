@@ -18,6 +18,11 @@ import { otherEndOf } from "@/src/lib/links";
  * reconhece, e a metainformação numa cauda discreta a seguir ao título em vez
  * de em linhas próprias — uma lista de tarefas lê-se de relance, e uma tarefa
  * por linha é o que permite isso.
+ *
+ * Só vai o que está POR FAZER — tarefas e subtarefas. O ficheiro serve para
+ * levar o trabalho em aberto para outro sítio (uma reunião, um email, uma
+ * passagem de pasta); as concluídas, num quadro com meses de uso, eram a maior
+ * parte do ficheiro e enterravam o que falta.
  */
 
 interface RenderContext {
@@ -181,8 +186,8 @@ export interface ExportInput {
 export const buildMarkdown = ({
   list,
   sections,
-  tasks,
-  subtasks,
+  tasks: allTasks,
+  subtasks: allSubtasks,
   areas,
   contacts,
   labels,
@@ -191,7 +196,11 @@ export const buildMarkdown = ({
   comments = [],
   now = Date.now(),
 }: ExportInput): string => {
-  const titles = new Map([...tasks, ...subtasks].map((t) => [t.id, t.title]));
+  // Os títulos de TODAS, concluídas incluídas: uma ligação de uma tarefa em
+  // aberto a uma já feita continua a dizer o nome da outra ponta.
+  const titles = new Map([...allTasks, ...allSubtasks].map((t) => [t.id, t.title]));
+  const tasks = allTasks.filter((t) => t.status !== "done");
+  const subtasks = allSubtasks.filter((t) => t.status !== "done");
 
   const linksByTask = new Map<string, TaskLink[]>();
   for (const link of links) {
@@ -216,9 +225,6 @@ export const buildMarkdown = ({
   }
   for (const group of subtasksByParent.values()) group.sort((a, b) => a.order - b.order);
 
-  const done = tasks.filter((t) => t.status === "done").length;
-  const subDone = subtasks.filter((t) => t.status === "done").length;
-
   const out: string[] = [
     `# ${titleLine(list.name)}`,
     "",
@@ -226,12 +232,11 @@ export const buildMarkdown = ({
     "",
   ];
 
-  // O resumo é uma frase e não uma tabela: são três números, e uma tabela de
+  // O resumo é uma frase e não uma tabela: são dois números, e uma tabela de
   // três linhas no topo de um ficheiro pesa mais do que o que diz.
-  const summary = [`**${tasks.length}** ${tasks.length === 1 ? "tarefa" : "tarefas"}`];
-  if (tasks.length > 0) summary.push(`${tasks.length - done} por fazer`, `${done} ${done === 1 ? "concluída" : "concluídas"}`);
+  const summary = [`**${tasks.length}** ${tasks.length === 1 ? "tarefa" : "tarefas"} por fazer`];
   if (subtasks.length > 0) {
-    summary.push(`**${subtasks.length}** ${subtasks.length === 1 ? "subtarefa" : "subtarefas"} (${subDone} ${subDone === 1 ? "concluída" : "concluídas"})`);
+    summary.push(`**${subtasks.length}** ${subtasks.length === 1 ? "subtarefa" : "subtarefas"}`);
   }
   out.push(summary.join(" · "), "", "---", "");
 
@@ -248,7 +253,7 @@ export const buildMarkdown = ({
   if (loose.length > 0) groups.push({ name: "Sem secção", tasks: loose });
 
   if (tasks.length === 0) {
-    out.push("*Este espaço não tem tarefas.*", "");
+    out.push("*Este espaço não tem tarefas por fazer.*", "");
   }
 
   for (const group of groups) {
@@ -260,16 +265,12 @@ export const buildMarkdown = ({
     if (note) out.push(...descriptionBlock(note, ""), "");
 
     if (group.tasks.length === 0) {
-      out.push("*Sem tarefas.*", "");
+      out.push("*Sem tarefas por fazer.*", "");
       continue;
     }
 
-    // Por fazer primeiro, concluídas no fim — a mesma ordem que a app mostra,
-    // e a que serve para quem abre o ficheiro à procura do que falta.
-    const pending = group.tasks.filter((t) => t.status !== "done").sort((a, b) => a.order - b.order);
-    const finished = group.tasks.filter((t) => t.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
-
-    for (const task of [...pending, ...finished]) {
+    // A ordem do quadro.
+    for (const task of [...group.tasks].sort((a, b) => a.order - b.order)) {
       out.push(...renderTask(task, subtasksByParent.get(task.id) ?? [], ctx));
     }
     out.push("");

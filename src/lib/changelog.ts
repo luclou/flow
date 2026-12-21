@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.60.1",
+    date: "2026-12-21",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "A exportação para Markdown leva só o que está por fazer",
+        body: "Exportar um espaço para Markdown deixa de incluir as tarefas e subtarefas já concluídas: o ficheiro fica só com o trabalho em aberto, pela ordem do quadro. O resumo no topo diz quantas tarefas e subtarefas estão por fazer.",
+      },
+    ],
+  },
+  {
     version: "1.60.0",
     date: "2026-12-15",
     entries: [
