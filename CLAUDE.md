@@ -153,6 +153,10 @@ essencial:
   apanhar a meio.
 - `dist/` é construído no Mac (`npm run build`) e enviado — o Pi não aguenta o
   vite/esbuild em contentor.
+  O cliente sai para `dist/client/`, a única pasta servida ao público; o
+  `dist/server.cjs` fica fora dela de propósito.
+- O `.env` do Pi tem de ter `JWT_SECRET` **e** `ADMIN_EMAIL`: sem qualquer um
+  deles o `docker compose` recusa-se a arrancar.
 - `rm -rf ~/flow/dist` no Pi, depois `rsync` **incluindo** `dist/`.
 - **`--delete` exige excluir o `.env`.** Ele só existe no Pi — aqui há apenas
   um `.env.example` —, por isso um `rsync -a --delete` apaga-o, e o

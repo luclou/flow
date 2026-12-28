@@ -42,6 +42,22 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.60.2",
+    date: "2026-12-28",
+    entries: [
+      {
+        kind: "correção",
+        title: "As tentativas de entrada contam por pessoa",
+        body: "Quem errava a palavra-passe muitas vezes podia impedir toda a gente de entrar durante um quarto de hora. Agora só fica à espera quem errou.",
+      },
+      {
+        kind: "bastidores",
+        title: "Segurança revista",
+        body: "O browser passa a recusar qualquer código que não seja da Flow, os ficheiros internos do servidor deixam de estar acessíveis, e as bibliotecas com falhas conhecidas foram atualizadas.",
+      },
+    ],
+  },
+  {
     version: "1.60.1",
     date: "2026-12-21",
     entries: [

@@ -5,14 +5,14 @@ import { Users, ShieldAlert, Plus, Trash2, Mail, KeyRound, Copy, Check } from "l
 import { Button } from "../ui/button";
 
 export const AdminView = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const [allowedUsers, setAllowedUsers] = useState<any[]>([]);
   const [newEmail, setNewEmail] = useState("");
-  // luclou@gmail.com is hardcoded as the master admin *and* seeded into
-  // allowed_users, so it used to render twice — once as the permanent row and
-  // once as an ordinary one, with a count that ignored the first.
-  const MASTER_ADMIN = "luclou@gmail.com";
-  const invitedUsers = allowedUsers.filter(u => (u.email || "").toLowerCase() !== MASTER_ADMIN);
+  // O administrador também está em allowed_users e aparecia duas vezes: na
+  // linha fixa e como mais um convidado. Só ele abre este ecrã, por isso o
+  // email da linha fixa é o de quem está a ver.
+  const adminEmail = (user?.email || "").toLowerCase();
+  const invitedUsers = allowedUsers.filter(u => (u.email || "").toLowerCase() !== adminEmail);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -178,7 +178,7 @@ export const AdminView = () => {
                   {/* Master Admin Always Permitted */}
                   <tr className="bg-white border-b hover:bg-slate-50/50 transition-colors dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800/50">
                     <td className="px-6 py-4 font-medium text-slate-900 whitespace-nowrap dark:text-slate-50">
-                      {MASTER_ADMIN} <span className="ml-2 inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-500/10 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-400/10">Administrador</span>
+                      {adminEmail} <span className="ml-2 inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-500/10 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-400/10">Administrador</span>
                     </td>
                     <td className="px-6 py-4">-</td>
                     <td className="px-6 py-4 text-right">

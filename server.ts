@@ -1,6 +1,6 @@
 import express from "express";
 import path from "path";
-import { createServer as createViteServer } from "vite";
+import fs from "fs";
 import sqlite3 from "sqlite3";
 import { open } from "sqlite";
 import jwt from "jsonwebtoken";
@@ -9,7 +9,28 @@ import { createHash, randomBytes } from "crypto";
 import nodemailer from "nodemailer";
 import { buildIcs } from "./src/lib/ics";
 
-const JWT_SECRET = process.env.JWT_SECRET || "super_secret_key_123";
+const IS_PRODUCTION = process.env.NODE_ENV === "production";
+
+/**
+ * O código é público, e com ele estes dois valores: o de desenvolvimento e o
+ * do .env.example. Quem os conhecesse assinava sessões de qualquer conta, por
+ * isso em produção o servidor recusa-se a arrancar com eles em vez de avisar.
+ */
+const DEV_JWT_SECRET = "super_secret_key_123";
+const PUBLIC_SECRETS = [DEV_JWT_SECRET, "change_me_generate_with_openssl_rand_hex_32"];
+const JWT_SECRET = process.env.JWT_SECRET || DEV_JWT_SECRET;
+if (IS_PRODUCTION && PUBLIC_SECRETS.includes(JWT_SECRET)) {
+  console.error("JWT_SECRET em falta ou com um valor de exemplo. Gere um com: openssl rand -hex 32");
+  process.exit(1);
+}
+
+/**
+ * Quem administra esta instalação: pode registar-se sem convite e convida os
+ * outros. Vem do ambiente e não do código, senão a mesma pessoa era
+ * administradora de todas as instalações da Flow.
+ */
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+const isAdminEmail = (email: string) => ADMIN_EMAIL !== "" && email === ADMIN_EMAIL;
 
 /**
  * O último dia em que os blocos de cada utilizador foram libertados. Em memória
@@ -478,7 +499,11 @@ async function setupDatabase() {
 
   const allowedCount = await db.get(`SELECT COUNT(*) as c FROM allowed_users`);
   if (allowedCount.c === 0) {
-    await db.run(`INSERT INTO allowed_users (id, email, addedAt) VALUES (?, ?, ?)`, ["default", "luclou@gmail.com", Date.now()]);
+    if (ADMIN_EMAIL) {
+      await db.run(`INSERT INTO allowed_users (id, email, addedAt) VALUES (?, ?, ?)`, ["default", ADMIN_EMAIL, Date.now()]);
+    } else {
+      console.warn("ADMIN_EMAIL por definir: ninguém se pode registar nesta instalação.");
+    }
   }
 
   return db;
@@ -575,8 +600,25 @@ setInterval(() => {
   }
 }, RL_WINDOW_MS).unref();
 
+/**
+ * A quem se contam as tentativas. Em IPv6 conta a rede /64 e não a morada:
+ * cada casa recebe uma /64 inteira, e mudando de morada a cada pedido o limite
+ * não limitava nada.
+ */
+const rateLimitKey = (ip: string | undefined) => {
+  if (!ip) return "unknown";
+  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1];
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  const groups = [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end];
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+};
+
 const authRateLimit = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-  const key = req.ip || "unknown";
+  const key = rateLimitKey(req.ip);
   const now = Date.now();
   const rec = rlHits.get(key);
   if (!rec || now - rec.first > RL_WINDOW_MS) {
@@ -655,10 +697,22 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // Behind Cloudflare Tunnel the only direct peer is cloudflared on loopback;
-  // trusting it lets req.ip reflect the real client IP (from X-Forwarded-For)
-  // so rate limiting works per-visitor rather than lumping everyone together.
-  app.set("trust proxy", "loopback");
+  // O cloudflared corre no Pi e fala com o contentor pela porta publicada, por
+  // isso chega com a morada da rede do Docker (172.16.0.0/12) e não com a de
+  // loopback. Só com "loopback" todos os visitantes contavam como um: dez
+  // tentativas de um estranho fechavam a entrada a toda a gente. Quem vem
+  // direto da rede local traz a sua morada, e o X-Forwarded-For dele não conta.
+  app.set("trust proxy", process.env.TRUST_PROXY || "loopback, 172.16.0.0/12");
+  app.disable("x-powered-by");
+
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    // Só por https: na rede local a app também se abre por http.
+    if (req.secure) res.setHeader("Strict-Transport-Security", "max-age=15552000");
+    next();
+  });
 
   app.use(express.json());
 
@@ -777,7 +831,7 @@ async function startServer() {
     const normalizedEmail = email.trim().toLowerCase();
 
     // Check if allowed
-    const isMasterAdmin = normalizedEmail === "luclou@gmail.com";
+    const isMasterAdmin = isAdminEmail(normalizedEmail);
     const allowed = await db.get("SELECT * FROM allowed_users WHERE email = ?", [normalizedEmail]);
     if (!isMasterAdmin && !allowed) {
       res.status(403).json({ error: "Email not allowed" });
@@ -824,7 +878,7 @@ async function startServer() {
     }
 
     // Always check allowed again to revoke access dynamically
-    const isMasterAdmin = normalizedEmail === "luclou@gmail.com";
+    const isMasterAdmin = isAdminEmail(normalizedEmail);
     const allowed = await db.get("SELECT * FROM allowed_users WHERE email = ?", [normalizedEmail]);
     if (!isMasterAdmin && !allowed) {
       res.status(403).json({ error: "Acesso revogado." });
@@ -840,7 +894,7 @@ async function startServer() {
   // Definições, o "esqueci-me" por email, e o link que o admin gera.
 
   const isAllowed = async (email: string) =>
-    email === "luclou@gmail.com" || !!(await db.get("SELECT 1 FROM allowed_users WHERE email = ?", [email]));
+    isAdminEmail(email) || !!(await db.get("SELECT 1 FROM allowed_users WHERE email = ?", [email]));
 
   /** Troca a palavra-passe e termina todas as sessões dessa pessoa. */
   const setPassword = async (uid: string, password: string) => {
@@ -1018,7 +1072,7 @@ async function startServer() {
        return;
     }
 
-    const isMasterAdmin = user.email === "luclou@gmail.com";
+    const isMasterAdmin = isAdminEmail(user.email);
     const allowed = await db.get("SELECT * FROM allowed_users WHERE email = ?", [user.email]);
     if (!isMasterAdmin && !allowed) {
       res.status(403).json({ error: "Acesso revogado." });
@@ -1760,14 +1814,43 @@ async function startServer() {
   );
 
   // --- Vite Middleware ---
-  if (process.env.NODE_ENV !== "production") {
+  if (!IS_PRODUCTION) {
+    // Importado só aqui: em produção não há razão para o carregar.
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
+    // Só o cliente. O servidor compilado e o seu .map ficam em dist/, um nível
+    // acima, e já estiveram à vista de quem pedisse /server.cjs.
+    const distPath = path.join(process.cwd(), "dist", "client");
+
+    // A sessão vive no localStorage, por isso um script injetado levava-a. A
+    // política só deixa correr os ficheiros da Flow e o script em linha do
+    // index.html (o do tema), reconhecido pelo hash: calculado no arranque para
+    // não se desatualizar quando o script mudar.
+    const indexHtml = fs.readFileSync(path.join(distPath, "index.html"), "utf8");
+    const inlineHashes = [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+      ([, code]) => `'sha256-${createHash("sha256").update(code).digest("base64")}'`,
+    );
+    const csp = [
+      "default-src 'self'",
+      ["script-src 'self'", ...inlineHashes].join(" "),
+      // As bibliotecas de arrasto e de animação escrevem estilos em linha.
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: https:",
+      "font-src 'self' data:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join("; ");
+    app.use((req, res, next) => {
+      res.setHeader("Content-Security-Policy", csp);
+      next();
+    });
     // O service worker e o index.html são por onde o browser descobre que há
     // versão nova: nunca podem ficar em cache HTTP, senão um deploy fica
     // escondido atrás da casca antiga. Os ficheiros em assets/ têm o hash no

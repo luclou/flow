@@ -14,6 +14,8 @@ services:
       - DB_PATH=/app/data/database.sqlite
       # Set a strong secret (see .env) — do NOT ship the default.
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in a .env file next to this compose file}
+      # The one account that can register without an invite, and invites others.
+      - ADMIN_EMAIL=${ADMIN_EMAIL:?Set ADMIN_EMAIL in the .env file next to this compose file}
       # Optional — email for "forgot my password" (see .env.example). Empty
       # means no email: the reset link goes to the container log instead.
       - APP_URL=${APP_URL:-}

@@ -41,7 +41,7 @@ image only compiles the native `sqlite3` module and copies the prebuilt `dist/`.
 2. On the Pi, create the secret file:
    ```sh
    cp .env.example .env
-   # edit .env and set JWT_SECRET, e.g.:  openssl rand -hex 32
+   # edit .env: set JWT_SECRET (openssl rand -hex 32) and ADMIN_EMAIL
    ```
 3. On the Pi, build and run:
    ```sh
@@ -49,8 +49,8 @@ image only compiles the native `sqlite3` module and copies the prebuilt `dist/`.
    ```
    The first build compiles the native `sqlite3` module (~20 min on a Pi 2);
    later builds reuse the cached layer and are fast.
-4. Open `http://<pi-ip>:3000`. Register with `luclou@gmail.com` (the master
-   admin) and manage allowed users from there.
+4. Open `http://<pi-ip>:3000`. Register with the address you set as
+   `ADMIN_EMAIL` and invite other people from the Admin page.
 
 To update later: `npm run build` on your dev machine, `rsync` (as above), then
 `docker compose up -d --build` on the Pi. The `docker compose` step keeps
@@ -124,5 +124,5 @@ to the dev machine with `./scripts/pull-backups.sh` (default `~/Backups/flow`).
 ```sh
 npm ci
 npm run build
-DB_PATH=./data/database.sqlite JWT_SECRET=$(openssl rand -hex 32) npm start
+DB_PATH=./data/database.sqlite JWT_SECRET=$(openssl rand -hex 32) ADMIN_EMAIL=you@example.com npm start
 ```

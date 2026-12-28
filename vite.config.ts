@@ -38,6 +38,8 @@ export default defineConfig(() => {
       },
     },
     build: {
+      // Separado do server.cjs, que fica em dist/: esta pasta é toda pública.
+      outDir: 'dist/client',
       rollupOptions: {
         output: {
           // As bibliotecas num ficheiro à parte do código da Flow: mudam muito
