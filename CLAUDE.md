@@ -87,6 +87,25 @@ Git: correções pequenas vão direto a `main`; trabalho grande ou especulativo
 leva um ramo. **Não mostrar `git diff` antes do deploy** — o utilizador não
 quer.
 
+### GitHub
+
+O `origin` é `luclou/flow` e é **público**, por escolha do utilizador. O push
+não faz parte do deploy: faz-se quando é pedido, e **antes de cada um
+procuram-se segredos nos commits novos** — o que chega a um repositório público
+não se retira com garantia.
+
+Os commits e pushes do agente saem com a conta `luclou-ops`, sem linha
+`Co-Authored-By`. A identidade vai em cada comando e não no `git config`, para
+os commits feitos à mão continuarem em nome do utilizador:
+
+```
+git -c user.name=luclou-ops \
+    -c user.email=374856075+luclou-ops@users.noreply.github.com commit …
+
+GH_TOKEN=$(gh auth token --user luclou-ops) git -c credential.helper= \
+    -c credential.helper='!gh auth git-credential' push origin main
+```
+
 ### Limpar sempre a base de dados de dev
 
 Criar dados de teste com prefixo `ZZ`, apagá-los no fim, e **diferenciar contra
@@ -145,8 +164,13 @@ essencial:
   rsync -az --delete \
     --exclude .git --exclude node_modules --exclude data \
     --exclude backups --exclude 'database.sqlite*' --exclude .env \
+    --exclude .claude \
     -e ssh ./ flow-pi-lan:~/flow/     # flow-pi: se não estiver na LAN
   ```
+
+  O `.claude` está na lista por outra razão: é lá que vivem os worktrees das
+  sessões, cada um com o seu `node_modules`. Medido em dez 2026: 279 MB que
+  iriam para o Pi a cada deploy feito da pasta principal.
 
   E **confirmar que ele sobreviveu**, em vez de assumir que a exclusão pegou:
   `ssh <host> 'grep -c JWT_SECRET ~/flow/.env'` tem de dar 1.
@@ -203,8 +227,13 @@ essencial:
 - Espaços cifrados: título, descrição e comentários são cifrados no cliente. O
   servidor só vê criptograma — por isso a exportação para Markdown corre no
   browser.
-- Uma conta que apareça em três ecrãs vive numa função só (`countsForPlan`,
-  `blockLoad`). Quando está escrita em três sítios, acaba por discordar.
-- Sem juízo na interface: um plano por cumprir não é vermelho nem tem palavras
-  de falha. Excesso num bloco é âmbar, e a cor nunca carrega a informação
+- Uma conta que apareça em três ecrãs vive numa função só (`stepsOf` em
+  `task-steps.ts`; `isDueOn` e `isOverdue` em `planning.ts`). Quando está
+  escrita em três sítios, acaba por discordar.
+- Sem juízo na interface: uma tarefa atrasada não é vermelha nem tem palavras
+  de falha. Um prazo passado é âmbar, e a cor nunca carrega a informação
   sozinha — vem sempre uma palavra ao lado.
+- O planeamento do dia (plano/extra, blocos, âncoras) saiu na v1.60.0. As
+  colunas `planned`, `plannedFor`, `plannedAt`, `blockId` e `anchorFor` ficaram
+  na base e as rotas `/api/blocks` no servidor, mas o cliente não as usa. Não
+  construir nada em cima delas.
