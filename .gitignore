@@ -16,6 +16,9 @@ backups/
 .env
 .env.local
 
+# notas de acesso desta instalação
+PRIVADO.md
+
 # sistema
 .DS_Store
 *.log

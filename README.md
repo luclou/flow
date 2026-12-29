@@ -1,128 +1,115 @@
 # Flow
 
-Gestor de tarefas pessoal, pensado para PHDA: Entrada, espaços em lista ou
-quadro, plano do dia por blocos, objetivos e a roda de responsabilidades.
-Espaços podem ser cifrados no browser (o servidor só vê criptograma).
+A calm, self-hosted task manager designed with ADHD in mind.
 
-React 19 + TypeScript + Vite + Tailwind v4 no cliente; um único processo
-Express + SQLite serve a API e os ficheiros. Corre em produção num Raspberry Pi
-2 B em https://flow.luclou.com.
+Flow never paints late work red or calls it a failure. Overdue tasks sit in
+their own quiet section below today's, and the interface tries to show the next
+thing to do rather than everything you have not done.
 
-Como se trabalha neste repositório — fluxo, verificações, deploy — está no
-[`CLAUDE.md`](CLAUDE.md). O que mudou em cada versão está em
-`src/lib/changelog.ts` (e na página "Novidades" da app).
+The interface is in European Portuguese. There is no translation yet.
 
-## Run Locally
+## Features
 
-**Prerequisites:**  Node.js
+- **Inbox, Today and Calendar.** Capture first, organise later. Today shows
+  what is dated for today, with overdue tasks underneath.
+- **Spaces as lists or boards**, with sections, subtasks, labels and comments.
+- **Goals and a responsibility wheel**, to see which areas of your life or work
+  the tasks belong to.
+- **Encrypted spaces.** Titles, descriptions and comments are encrypted in the
+  browser (AES-256-GCM, key derived from a passphrase with PBKDF2). The server
+  only stores ciphertext. Dates, status and the names of spaces and sections are
+  not encrypted, and a lost passphrase cannot be recovered.
+- **Your data stays yours.** Markdown export of unfinished tasks, and a
+  read-only calendar feed (`.ics`) for Outlook, Google Calendar or iPhone.
+- **Installable** on phone and desktop as a web app.
 
-1. Install dependencies:
-   `npm install`
-2. Run the app:
-   `npm run dev`
+## Stack
 
-## Deploy on Raspberry Pi 2 B (Docker)
+React 19, TypeScript, Vite and Tailwind v4 on the client. A single Express
+process with SQLite serves both the API and the files. It is light enough to
+run on a Raspberry Pi 2.
 
-> Note: this does **not** work on a Synology DS213j — that model has no Docker
-> support and too old a glibc for modern Node. A Raspberry Pi (Pi OS, Docker
-> installed) is the recommended target.
+## Run locally
 
-The frontend/server bundle (`dist/`) is **built on your dev machine**, not on the
-Pi — a Pi 2 cannot run vite/esbuild reliably (crashes with SIGILL). The Docker
-image only compiles the native `sqlite3` module and copies the prebuilt `dist/`.
+Requires Node.js 20.19 or later.
 
-1. On your dev machine, build the bundle and copy the project to the Pi
-   (including `dist/`, excluding `node_modules`/`data`):
-   ```sh
-   npm ci
-   npm run build
-   rsync -a --exclude node_modules --exclude data --exclude .git ./ <user>@<pi>:~/flow/
-   ```
-2. On the Pi, create the secret file:
-   ```sh
-   cp .env.example .env
-   # edit .env: set JWT_SECRET (openssl rand -hex 32) and ADMIN_EMAIL
-   ```
-3. On the Pi, build and run:
-   ```sh
-   docker compose up -d --build
-   ```
-   The first build compiles the native `sqlite3` module (~20 min on a Pi 2);
-   later builds reuse the cached layer and are fast.
-4. Open `http://<pi-ip>:3000`. Register with the address you set as
-   `ADMIN_EMAIL` and invite other people from the Admin page.
-
-To update later: `npm run build` on your dev machine, `rsync` (as above), then
-`docker compose up -d --build` on the Pi. The `docker compose` step keeps
-running on the Pi even if the SSH connection drops — only the log stream is
-lost.
-
-The SQLite database is stored in `./data/database.sqlite` (persisted via the
-Docker volume). See *Backups* below.
-
-## Reaching the Pi
-
-SSH rides the same Cloudflare tunnel that serves the app, so **no port is
-forwarded on the router** and the Pi is reachable from anywhere. Two host
-aliases in `~/.ssh/config` on the dev machine:
-
-```
-Host flow-pi          # from anywhere, through the tunnel
-  HostName ssh.luclou.com
-  User luclou
-  IdentityFile ~/.ssh/pi
-  IdentitiesOnly yes
-  ProxyCommand /opt/homebrew/bin/cloudflared access ssh --hostname %h
-
-Host flow-pi-lan      # direct, on the local network (faster, skips Access)
-  HostName 192.168.1.132
-  User luclou
-  IdentityFile ~/.ssh/pi
-  IdentitiesOnly yes
+```sh
+npm ci
+ADMIN_EMAIL=you@example.com npm run dev
 ```
 
-Deploy commands work with either: `rsync -a -e ssh … flow-pi:~/flow/`.
+Open <http://localhost:3000> and register with that email. It is the only
+address that can register without an invitation; invite other people from the
+Admin page.
 
-Two locks guard it:
+## Configuration
 
-- **Cloudflare Access** on `ssh.luclou.com` — a self-hosted app with an
-  Allow-by-email policy and a one-time PIN, session 24h. Cloudflare refuses the
-  connection at the edge, so the Pi's sshd never sees an unauthenticated
-  attempt.
-- **Key-only SSH** — `/etc/ssh/sshd_config.d/01-flow-hardening.conf` sets
-  `PasswordAuthentication no`. The `01-` prefix matters: sshd keeps the *first*
-  value it sees for each option, and `50-cloud-init.conf` re-enables passwords.
+Copy `.env.example` to `.env`. Docker Compose reads it.
 
-> When the Access session has expired, `ssh flow-pi` does not fail — it waits
-> for a browser login. Run `cloudflared access login ssh.luclou.com` first
-> (needs `brew install cloudflared`). On the LAN, `flow-pi-lan` skips all of it.
+| Variable | Required | What it does |
+|---|---|---|
+| `JWT_SECRET` | yes | Signs sessions. Generate it with `openssl rand -hex 32`. In production the server refuses to start without it or with an example value. |
+| `ADMIN_EMAIL` | yes | The administrator's email. |
+| `APP_URL` | no | Public address, used in password reset links. |
+| `SMTP_*` | no | Sends password reset links by email. Without `SMTP_HOST` and `APP_URL`, links are written to the server log. |
 
-Tunnel ingress lives in `~/.cloudflared/config.yml` on the Pi: `flow.luclou.com`
-to `http://localhost:3000`, `ssh.luclou.com` to `ssh://localhost:22`.
+Two more are read by the server but not passed on by the Compose file:
+`DB_PATH`, the location of the SQLite file, and `TRUST_PROXY`, the proxies
+whose `X-Forwarded-For` is believed (default: loopback and `172.16.0.0/12`,
+Docker's usual networks). If your proxy connects from another address, set
+`TRUST_PROXY`, or every visitor will share one login rate limit.
 
-## Backups
+## Deploy with Docker
 
-`/usr/local/bin/flow-backup.sh` runs nightly at 03:15 (`/etc/cron.d/flow-backup`)
-and writes to `~/flow/backups`, keeping the last 14:
-
-- a snapshot of the database taken with `sqlite3 .backup` — **not** `cp`, because
-  the database runs in WAL mode and a file copy would silently miss recent
-  writes. The snapshot is verified with `PRAGMA integrity_check` and discarded
-  if it fails.
-- `config-<stamp>.tar.gz` with the machine's own configuration: the tunnel
-  ingress and credentials, the sshd drop-in, the backup script and its cron
-  entry. Restoring the data alone would still leave the Pi to rebuild by hand.
-
-Those copies live on the same SD card as the database they protect, so pull them
-to the dev machine with `./scripts/pull-backups.sh` (default `~/Backups/flow`).
-
-> The config archive contains the **tunnel credentials**. Keep it out of git and
-> off shared storage; it is written `600`.
-
-### Without Docker (bare Node 18/20)
+The bundle is built **before** the image, on your own machine. Small boards such
+as the Raspberry Pi 2 cannot run Vite reliably, so the image only installs the
+dependencies and copies the finished `dist/`.
 
 ```sh
 npm ci
 npm run build
-DB_PATH=./data/database.sqlite JWT_SECRET=$(openssl rand -hex 32) ADMIN_EMAIL=you@example.com npm start
+docker compose up -d --build
 ```
+
+To deploy to another machine, build locally and copy the project there,
+including `dist/` but not `node_modules/`, `data/` or `.env`. Create the `.env`
+there, then run `docker compose up -d --build`. The first build compiles `sqlite3`, which
+takes about 20 minutes on a Pi 2.
+
+The database lives in `./data/database.sqlite`, outside the container.
+
+Put Flow behind HTTPS if it can be reached from outside your network. Encrypted
+spaces need it too: browsers only offer the encryption functions on HTTPS or
+`localhost`.
+
+### Without Docker
+
+```sh
+npm ci
+npm run build
+DB_PATH=./data/database.sqlite JWT_SECRET=$(openssl rand -hex 32) \
+  ADMIN_EMAIL=you@example.com npm start
+```
+
+Create `data/` first, and keep the same `JWT_SECRET` between restarts: a new one
+signs everybody out.
+
+### Backups
+
+Use `sqlite3 data/database.sqlite ".backup copy.sqlite"`, never `cp`. The
+database runs in WAL mode, and copying the file silently misses recent writes.
+`scripts/` has the nightly backup used by the author's installation, as an
+example.
+
+## Project notes
+
+- [`CLAUDE.md`](CLAUDE.md) (in Portuguese) has the working rules and code
+  conventions. Flow is developed with Claude Code.
+- `src/lib/changelog.ts` lists what changed in each version. The app shows it on
+  its "Novidades" page.
+- `extra/2etimer` is a separate visual timer, served at `/2et`. It shares no
+  code with Flow and can be deleted.
+
+## License
+
+[MIT](LICENSE)
