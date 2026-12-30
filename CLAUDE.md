@@ -174,10 +174,19 @@ não: `crypto.subtle` só existe em https ou em localhost. Contorna-se com
 O regresso faz-se do Mac, com `scripts/flow-regressar.sh`. Uma mudança de DNS
 leva uns 2 minutos a estabilizar, com 502 pelo meio.
 
+### Alertas
+
+`flow-alertas` corre de 5 em 5 minutos nas duas máquinas e manda email ao
+`ADMIN_EMAIL`: o Pi avisa se o site falhar três vezes seguidas ou se a cópia
+passar de uma hora; o VPS avisa se o Pi deixar de a vir buscar. Um email quando
+começa, outro quando passa. Testar com `sudo flow-alertas pi --teste` (ou
+`vps`). Se as duas máquinas caírem ao mesmo tempo, ninguém avisa.
+
 Os scripts são versionados aqui e copiados à mão: `flow-standby.sh` →
 `/usr/local/bin/flow-standby` no Pi, `flow-backup.sh` → `/usr/local/bin/` no Pi,
 `flow-export-vps.sh` → `/srv/flow/flow-export.sh`, `flow-backup-vps.sh` →
-`/srv/flow/flow-backup.sh`.
+`/srv/flow/flow-backup.sh`, `flow-alertas.py` → `/usr/local/bin/flow-alertas` nas
+duas máquinas.
 
 ### Notas do Pi
 

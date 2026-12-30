@@ -16,3 +16,5 @@ dst.execute("PRAGMA journal_mode=DELETE")
 dst.close()
 PY
 gzip -c "$T/s.sqlite"
+# O flow-alertas do VPS lê esta hora para saber se o Pi continua a vir cá.
+touch /srv/flow/.ultima-exportacao
