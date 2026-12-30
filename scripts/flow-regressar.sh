@@ -12,8 +12,10 @@ PI=${PI:-flow-pi}
 . ~/.config/flow/vps.env
 TUNEL_VPS=89a399a3-a062-40ed-80fa-7a9028f29a3c
 TS=$(date +%Y%m%d-%H%M%S)
-P() { ssh -o BatchMode=yes -o ConnectTimeout=20 "$PI" "$@"; }
-V() { ssh -o HostName="$VPS" -o BatchMode=yes -o ConnectTimeout=10 vector "$@"; }
+# Com -n: sem ele o ssh lê o stdin do script e engole a resposta à pergunta.
+P() { ssh -n -o BatchMode=yes -o ConnectTimeout=20 "$PI" "$@"; }
+SSH_V=(ssh -o HostName="$VPS" -o BatchMode=yes -o ConnectTimeout=10)
+V() { "${SSH_V[@]}" -n vector "$@"; }
 
 P 'sudo test -e ~/flow/standby/ACTIVO' || { echo "O Pi nao esta activo: nada a devolver."; exit 1; }
 V 'test -f /srv/flow/compose.yaml && docker image inspect flow-flow-app >/dev/null' \
@@ -25,7 +27,7 @@ trap 'echo "FALHOU: volto a ligar o Pi, que continua a ser a producao."; V "dock
 V 'cd /srv/flow && docker compose down'
 P 'docker stop flow-app'
 P "sudo sqlite3 ~/flow/data/database.sqlite \".backup '/home/luclou/flow/standby/regresso-$TS.sqlite'\""
-P "sudo cat ~/flow/standby/regresso-$TS.sqlite" | V 'umask 077; cat > /srv/flow/nova.sqlite'
+P "sudo cat ~/flow/standby/regresso-$TS.sqlite" | "${SSH_V[@]}" vector 'umask 077; cat > /srv/flow/nova.sqlite'
 A=$(P "sudo sha256sum ~/flow/standby/regresso-$TS.sqlite" | cut -d' ' -f1)
 B=$(V 'sha256sum /srv/flow/nova.sqlite' | cut -d' ' -f1)
 [ "$A" = "$B" ]
