@@ -13,6 +13,13 @@
 set -eu
 
 SRC=/home/luclou/flow/data/database.sqlite
+# Com a produção no VPS, a base viva aqui é a cópia que o flow-standby traz; a
+# de data/ está parada desde a última activação. O Mac vem buscar estes
+# snapshots, por isso é assim que também ele recebe dados do dia.
+STANDBY=/home/luclou/flow/standby
+if [ -e "$STANDBY/latest.sqlite" ] && [ ! -e "$STANDBY/ACTIVO" ]; then
+  SRC="$STANDBY/latest.sqlite"
+fi
 DEST=/home/luclou/flow/backups
 KEEP=14
 

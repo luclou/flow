@@ -125,8 +125,64 @@ base descartável, se o trabalho não precisar dos dados reais.
 
 ## Deploy
 
-O alvo é um **Raspberry Pi 2 B**. Ver a memória do projeto para o detalhe; o
-essencial:
+**A produção é o VPS desde 30 dez 2026. O Pi é o servidor passivo**: recebe uma
+cópia dos dados de 15 em 15 minutos e tem a app instalada mas **parada**.
+
+> **Nunca correr `docker compose up` do Flow no Pi num deploy.** Com o VPS vivo
+> ficavam duas bases a receber escritas, e isso não se junta depois. No Pi
+> constrói-se a imagem e mais nada.
+
+### 1. VPS (produção)
+
+`ssh -o HostName=$VPS vector`, app em `/srv/flow`, atrás do túnel
+Cloudflare `hetzner`, que chega a `http://flow-app:3000` pela rede `web`.
+
+**O endereço do VPS não entra neste repositório**, que é público. Está em
+`~/.config/flow/vps.env` no Mac e em `/etc/flow-standby.conf` no Pi, ambos com
+uma linha `VPS=…`.
+
+```
+npm run build
+. ~/.config/flow/vps.env
+rsync -az Dockerfile .dockerignore package.json package-lock.json dist \
+  -e "ssh -o HostName=$VPS" vector:/srv/flow/
+rsync -az -e "ssh -o HostName=$VPS" compose.vps.yaml vector:/srv/flow/compose.yaml
+```
+
+Antes: `sudo /srv/flow/flow-backup.sh` no VPS. Depois:
+`cd /srv/flow && docker compose up -d --build`. Sem `--delete`: `data/`,
+`backups/` e `.env` só existem lá.
+
+### 2. Pi (passivo), logo a seguir
+
+Enviar o mesmo código e correr só `docker compose build`. Se ficar para trás,
+no dia da avaria arranca uma versão velha sobre dados novos; e nesse dia pode
+não haver internet para construir. Um `.env` mudado no VPS copia-se também.
+
+### Se o VPS se perder
+
+```
+ssh flow-pi-lan              # flow-pi: fora de casa
+sudo flow-standby estado     # idade da última cópia
+sudo flow-standby activar    # --sem-dns se não houver internet
+```
+
+Sem internet a app abre em `http://192.168.1.132:3000`, mas os espaços cifrados
+não: `crypto.subtle` só existe em https ou em localhost. Contorna-se com
+`ssh -N -L 3000:localhost:3000 flow-pi-lan` e `http://localhost:3000`.
+
+O regresso faz-se do Mac, com `scripts/flow-regressar.sh`. Uma mudança de DNS
+leva uns 2 minutos a estabilizar, com 502 pelo meio.
+
+Os scripts são versionados aqui e copiados à mão: `flow-standby.sh` →
+`/usr/local/bin/flow-standby` no Pi, `flow-backup.sh` → `/usr/local/bin/` no Pi,
+`flow-export-vps.sh` → `/srv/flow/flow-export.sh`, `flow-backup-vps.sh` →
+`/srv/flow/flow-backup.sh`.
+
+### Notas do Pi
+
+Escritas quando ele era a produção. Valem para o que ainda lá se faz: enviar
+código, construir a imagem, chegar por SSH.
 
 - **Escolher o caminho antes de tudo o resto.** Há dois hosts no
   `~/.ssh/config` e não são intermutáveis:
@@ -168,7 +224,7 @@ essencial:
   rsync -az --delete \
     --exclude .git --exclude node_modules --exclude data \
     --exclude backups --exclude 'database.sqlite*' --exclude .env \
-    --exclude .claude \
+    --exclude .claude --exclude standby --exclude 'data-antes-*' \
     -e ssh ./ flow-pi-lan:~/flow/     # flow-pi: se não estiver na LAN
   ```
 
@@ -180,14 +236,14 @@ essencial:
   `ssh <host> 'grep -c JWT_SECRET ~/flow/.env'` tem de dar 1.
 
   Regra geral: **o que só existe no servidor tem de ser excluído**, senão o
-  `--delete` trata-o como lixo a limpar. Dentro de `~/flow/` isso é hoje só o
-  `.env`; confirma-se com `tar tzf backups/config-*.tar.gz`.
+  `--delete` trata-o como lixo a limpar. Dentro de `~/flow/` isso é hoje o
+  `.env`, `standby/` e as `data-antes-*`; confirma-se com `tar tzf backups/config-*.tar.gz`.
 
   Se acontecer outra vez, o segredo recupera-se de dois sítios, sem inventar um
   novo (um segredo novo invalida os tokens e põe toda a gente fora):
   `docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' flow-app`
   no contentor que ainda corre, ou o `config-*.tar.gz` do backup nocturno.
-- `docker compose up -d --build` lançado destacado
+- `docker compose build` (sem `up`, ver acima) lançado destacado
   (`(setsid nohup … &)`), porque a ligação SSH cai e isso já me levou a
   reportar um deploy falhado que tinha corrido bem.
 - **Capturar o `StartedAt` do contentor ANTES de lançar o build.** Capturá-lo

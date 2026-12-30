@@ -15,6 +15,11 @@ RUN npm ci \
       --fetch-retry-factor=2 \
       --fetch-retry-mintimeout=20000 \
       --fetch-timeout=600000
+# Em x86 (o VPS) o sqlite3 descarrega um binário já feito, que pede uma glibc
+# mais nova do que a do bookworm e rebenta ao arrancar. Compila-se aqui. No Pi
+# não há binário para arm/v7 e o npm ci já compilou. É um passo à parte, e não
+# uma opção no npm ci, para não deitar fora a camada em cache do Pi (~20 min).
+RUN if [ "$(uname -m)" = "x86_64" ]; then npm rebuild sqlite3 --build-from-source; fi
 COPY . .
 # Drop devDependencies for the runtime image (no network needed, keeps sqlite3).
 RUN npm prune --omit=dev

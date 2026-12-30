@@ -1,0 +1,44 @@
+# O Flow no VPS, em /srv/flow (lá chama-se compose.yaml).
+#
+# Ficheiro à parte do docker-compose.yml, que é o do Pi: aqui o cloudflared
+# corre noutro contentor e chega à app pela rede `web`, em
+# http://flow-app:3000. Por isso a porta só abre em 127.0.0.1 — serve para
+# testar por túnel SSH. Publicá-la sem o 127.0.0.1 punha-a na internet mesmo
+# com firewall, porque o Docker escreve as suas próprias regras.
+services:
+  flow-app:
+    build: .
+    container_name: flow-app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - NODE_ENV=production
+      - DB_PATH=/app/data/database.sqlite
+      # Tem de ser o mesmo do Pi: com outro, toda a gente perde a sessão.
+      - JWT_SECRET=${JWT_SECRET:?Falta JWT_SECRET no .env}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:?Falta ADMIN_EMAIL no .env}
+      - APP_URL=${APP_URL:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks: [web]
+
+networks:
+  web:
+    external: true
