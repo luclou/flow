@@ -15,7 +15,6 @@ export type IcsTask = {
   deadline: number | null;
   listId: string;
   listName: string | null;
-  listSlug: string | null;
 };
 
 // O dia de uma data vê-se no fuso de quem usa a Flow, e não no do servidor:

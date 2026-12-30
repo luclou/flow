@@ -1,5 +1,5 @@
 import React, { lazy, useState, useEffect } from "react";
-import { useParams, Routes, Route, Navigate } from "react-router-dom";
+import { useLocation, useParams, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { fetchTaskWhere, subscribeToLists } from "./lib/api";
 import { OPEN_PARAM, SPOTLIGHT_PARAM } from "./lib/use-task-spotlight";
@@ -135,32 +135,12 @@ export default function App() {
           </AppLayout>
         }
       />
-      {/* Os espaços do sistema têm endereço próprio, como /inbox e /today, em
-          vez de dependerem de um ID gerado. */}
-      <Route
-        path="/principal"
-        element={
-          <AppLayout>
-            <WorkspaceRouter slug="principal" />
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/backlog"
-        element={
-          <AppLayout>
-            <WorkspaceRouter slug="backlog" />
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/um-dia"
-        element={
-          <AppLayout>
-            <WorkspaceRouter slug="um-dia" />
-          </AppLayout>
-        }
-      />
+      {/* Endereços de quando Principal, Backlog e Um dia/Talvez faziam parte da
+          aplicação. São hoje projetos como os outros; quem os tiver guardados
+          vai dar ao projeto. */}
+      {["principal", "backlog", "um-dia"].map((slug) => (
+        <Route key={slug} path={`/${slug}`} element={<AppLayout><OldSpaceRedirect slug={slug} /></AppLayout>} />
+      ))}
     </Routes>
   );
 }
@@ -182,10 +162,9 @@ function TaskLinkRedirect() {
     if (!taskId) return;
     let cancelled = false;
     fetchTaskWhere(taskId).then(
-      ({ id, listId, listSlug }) => {
+      ({ id, listId }) => {
         if (cancelled) return;
-        const routed = listSlug === "principal" || listSlug === "backlog" || listSlug === "um-dia";
-        const path = listId === "inbox" ? "/inbox" : routed ? `/${listSlug}` : `/list/${listId}`;
+        const path = listId === "inbox" ? "/inbox" : `/list/${listId}`;
         setTarget(`${path}?${SPOTLIGHT_PARAM}=${encodeURIComponent(id)}&${OPEN_PARAM}=1`);
       },
       () => { if (!cancelled) setMissing(true); },
@@ -204,19 +183,31 @@ function TaskLinkRedirect() {
   return <div className="p-8">A carregar...</div>;
 }
 
-function WorkspaceRouter({ slug }: { slug?: string }) {
+/** `/principal` e companhia → o projeto que lá vivia, ou a Entrada se já foi eliminado. */
+function OldSpaceRedirect({ slug }: { slug: string }) {
+  const { search } = useLocation();
+  const [target, setTarget] = useState<string | null>(null);
+
+  useEffect(() => subscribeToLists((lists) => {
+    const found = lists.find(l => l.slug === slug);
+    setTarget(found ? `/list/${found.id}${search}` : "/inbox");
+  }), [slug, search]);
+
+  return target ? <Navigate to={target} replace /> : <div className="p-8">A carregar...</div>;
+}
+
+function WorkspaceRouter() {
   const { listId } = useParams();
   const [list, setList] = useState<List | null>(null);
 
   useEffect(() => {
-    // Por slug para os espaços da aplicação, por id para os projetos.
-    if (!slug && !listId) return;
+    if (!listId) return;
     const unsubscribe = subscribeToLists((lists) => {
-      const found = slug ? lists.find(l => l.slug === slug) : lists.find(l => l.id === listId);
+      const found = lists.find(l => l.id === listId);
       if (found) setList(found);
     });
     return unsubscribe;
-  }, [listId, slug]);
+  }, [listId]);
 
   // React instantly to the header's list/kanban toggle (see AppLayout.setViewType)
   // instead of waiting for the next poll to report the new viewType.

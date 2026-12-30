@@ -72,11 +72,8 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({ open, onOpenChange
 
   const openTask = (task: Task) => {
     onOpenChange(false);
-    // Os espaços da aplicação pelo endereço próprio, para a barra lateral
-    // marcar o sítio certo; `?tarefa=` é o que faz a vista ir ter com ela.
-    const slug = lists.find(l => l.id === task.listId)?.slug;
-    const routed = slug === "principal" || slug === "backlog";
-    const path = task.listId === "inbox" ? "/inbox" : routed ? `/${slug}` : `/list/${task.listId}`;
+    // `?tarefa=` é o que faz a vista ir ter com ela.
+    const path = task.listId === "inbox" ? "/inbox" : `/list/${task.listId}`;
     navigate(`${path}?${SPOTLIGHT_PARAM}=${encodeURIComponent(task.id)}`);
   };
 

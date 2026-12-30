@@ -409,7 +409,7 @@ export const subscribeToSubtasks = (listId: string | null, callback: (tasks: Tas
  * subscrição. Uma subtarefa responde com a mãe.
  */
 export const fetchTaskWhere = (taskId: string) =>
-  fetchApi(`/api/tasks/${encodeURIComponent(taskId)}/where`) as Promise<{ id: string; listId: string; listSlug: string | null }>;
+  fetchApi(`/api/tasks/${encodeURIComponent(taskId)}/where`) as Promise<{ id: string; listId: string }>;
 
 /** O endereço permanente de uma tarefa — não muda quando ela muda de espaço. */
 export const taskLink = (taskId: string) => `${window.location.origin}/t/${encodeURIComponent(taskId)}`;

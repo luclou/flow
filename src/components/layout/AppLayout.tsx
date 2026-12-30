@@ -135,20 +135,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   // Definições e Administração ficam só no menu do avatar: estavam nos dois
   // sítios, e a barra lateral é para onde se trabalha, não para a configuração.
-  // Principal, Backlog e Um dia/Talvez vêm da base de dados mas comportam-se
-  // como elementos da aplicação: entram no grupo de topo, entre "Hoje" e
-  // "Roda", e não no grupo dos projetos.
-  // Ordem fixa, e não a de criação: um espaço adoptado pelo nome pode ter
-  // sido criado antes do Principal, e saltava-lhe à frente.
-  const SYSTEM_ORDER = ["principal", "backlog", "um-dia"];
-  const systemLists = lists
-    .filter(l => !!l.slug)
-    .sort((a, b) => SYSTEM_ORDER.indexOf(a.slug!) - SYSTEM_ORDER.indexOf(b.slug!));
-  const projectLists = lists.filter(l => l.id !== "inbox" && !l.slug);
+  const projectLists = lists.filter(l => l.id !== "inbox");
 
-  // Superfícies de trabalho diário primeiro, referência depois. Principal e
-  // Backlog entram entre umas e outras, que é onde pertencem: são para
-  // trabalhar, não para consultar.
+  // Superfícies de trabalho diário primeiro, referência depois.
   const navDaily = [
     { name: "Entrada", path: "/inbox", icon: Inbox },
     { name: "Hoje", path: "/today", icon: Sun },
@@ -327,7 +316,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // vezes. O quadro, o calendário e o resto continuam a tê-lo cá em cima.
   const routeList = location.pathname.startsWith("/list/")
     ? lists.find(l => l.id === location.pathname.split("/")[2])
-    : lists.find(l => l.slug && location.pathname === `/${l.slug}`);
+    : undefined;
   const titleInContent =
     location.pathname === "/inbox" || location.pathname === "/today" ||
     (!!routeList && routeList.viewType !== "kanban");
@@ -396,20 +385,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                   </Link>
                 );
               })}
-              {/* Com o menu, mas sem eliminar: mudar nome e alternar
-                  lista/quadro continuam a fazer sentido num espaço fixo. */}
-              {systemLists.map((list) => (
-                <WorkspaceRow
-                  key={list.id}
-                  list={list}
-                  to={`/${list.slug}`}
-                  canDelete={false}
-                  isActive={location.pathname === `/${list.slug}`}
-                  onNavigate={() => setSidebarOpen(false)}
-                  onRename={(name) => handleRenameList(list.id, name)}
-                  onRequestDelete={() => {}}
-                />
-              ))}
               {navReference.map((item) => {
                 const isActive = location.pathname === item.path;
                 return (
@@ -437,7 +412,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               <Button 
                 variant="ghost" 
                 size="icon" 
-                className="h-5 w-5 opacity-0 group-hover:opacity-100"
+                aria-label="Novo projeto"
+                // Sempre à vista no telemóvel (não há hover) e enquanto não houver
+                // projetos: uma conta nova começa sem nenhum e é por aqui que os cria.
+                className={cn("h-5 w-5 focus-visible:opacity-100", projectLists.length > 0 && "md:opacity-0 md:group-hover:opacity-100")}
                 onClick={() => setIsNewListDialogOpen(true)}
               >
                 <Plus size={14} />
@@ -512,19 +490,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               <h2 className={cn("text-lg font-semibold tracking-tight truncate", titleInContent && "sr-only")}>
                 {location.pathname.startsWith('/list/')
                     ? lists.find(l => l.id === location.pathname.split('/')[2])?.name || "Quadro"
-                    : lists.find(l => l.slug && location.pathname === `/${l.slug}`)?.name
-                      || navItems.find(i => i.path === location.pathname)?.name
+                    : navItems.find(i => i.path === location.pathname)?.name
                       // As Definições vivem no menu da conta, não na barra.
                       || (location.pathname === "/settings" ? "Definições" : null)
                       || "Flow"
                 }
               </h2>
               {(() => {
-                // Resolve por id em /list/<id> e por slug em /principal|/backlog,
-                // senão os espaços do sistema ficavam sem alternador de vista.
-                const currentList = location.pathname.startsWith('/list/')
-                  ? lists.find(l => l.id === location.pathname.split('/')[2])
-                  : lists.find(l => l.slug && location.pathname === `/${l.slug}`);
+                const currentList = routeList;
                 if (!currentList) return null;
                 return (
                   <div className="flex items-center gap-2">
@@ -851,17 +824,12 @@ const WorkspaceRow = ({
   onNavigate,
   onRename,
   onRequestDelete,
-  to,
-  canDelete = true,
 }: {
   list: List;
   isActive: boolean;
   onNavigate: () => void;
   onRename: (name: string) => void;
   onRequestDelete: () => void;
-  /** Os espaços do sistema têm endereço próprio; os projetos usam o id. */
-  to?: string;
-  canDelete?: boolean;
 }) => {
   const [isRenaming, setIsRenaming] = useState(false);
   const [name, setName] = useState(list.name);
@@ -901,7 +869,7 @@ const WorkspaceRow = ({
   return (
     <div className="group relative">
       <Link
-        to={to ?? `/list/${list.id}`}
+        to={`/list/${list.id}`}
         onClick={onNavigate}
         className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
           isActive
@@ -947,17 +915,13 @@ const WorkspaceRow = ({
               : <Download size={14} className="mr-2 text-slate-400 dark:text-slate-500" />}
             Exportar em Markdown
           </DropdownMenuItem>
-          {canDelete && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={onRequestDelete}
-                className="text-red-600 focus:bg-red-50 focus:text-red-700 dark:text-red-400 dark:focus:bg-red-500/10 dark:focus:text-red-300"
-              >
-                <Trash2 size={14} className="mr-2" /> Eliminar projeto
-              </DropdownMenuItem>
-            </>
-          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={onRequestDelete}
+            className="text-red-600 focus:bg-red-50 focus:text-red-700 dark:text-red-400 dark:focus:bg-red-500/10 dark:focus:text-red-300"
+          >
+            <Trash2 size={14} className="mr-2" /> Eliminar projeto
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

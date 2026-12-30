@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.61.0",
+    date: "2026-12-30",
+    entries: [
+      {
+        kind: "novo",
+        title: "Principal, Backlog e Um dia/Talvez são projetos como os outros",
+        body: "Saíram do topo da barra lateral e estão agora em Projetos, com as mesmas tarefas e colunas. Já se podem eliminar, e não voltam a aparecer sozinhos. As contas novas começam sem projetos. Os endereços antigos continuam a ir dar ao sítio certo.",
+      },
+    ],
+  },
+  {
     version: "1.60.2",
     date: "2026-12-28",
     entries: [

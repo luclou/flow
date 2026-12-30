@@ -22,10 +22,10 @@ export interface List {
   encSalt?: string | null;
   encCheck?: string | null;
   /**
-   * Não-nulo marca um espaço que faz parte da aplicação (Principal, Backlog,
-   * Um dia/Talvez): aparece no grupo de topo da barra lateral, tem endereço
-   * próprio (/principal, /backlog, /um-dia) e não pode ser eliminado. Nulo é
-   * um projeto normal.
+   * Resto de quando Principal, Backlog e Um dia/Talvez faziam parte da
+   * aplicação. São projetos como os outros; isto só serve para os endereços
+   * antigos (/principal, /backlog, /um-dia) irem dar a eles. Não distingue
+   * nada mais, e os projetos novos nascem sem ele.
    */
   slug?: string | null;
 }

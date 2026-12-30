@@ -477,22 +477,16 @@ async function setupDatabase() {
     );
   `);
 
-  // Principal e Backlog deixaram de ser espaços como os outros: ganharam
-  // funcionalidades próprias e passam a fazer parte da aplicação. `slug` é a
-  // única fonte de verdade disso — não-nulo quer dizer "do sistema", e é também
-  // o endereço (/principal, /backlog). Duas colunas separadas para classificar
-  // e para encaminhar podiam divergir; esta não pode.
+  // Principal, Backlog e Um dia/Talvez já fizeram parte da aplicação, criados
+  // em todas as contas. Hoje são projetos como os outros e nada os recria. O
+  // `slug` ficou só para os endereços antigos (/principal, /backlog, /um-dia)
+  // irem dar ao projeto certo, mesmo que entretanto tenha mudado de nome.
   if (!listColumns.some((c: any) => c.name === "slug")) {
     await db.exec(`ALTER TABLE lists ADD COLUMN slug TEXT`);
     console.log("migração: coluna lists.slug adicionada");
   }
 
-  // A rede de segurança contra duplicados. ensureSystemLists corre a cada
-  // listagem e a app tem vários pollers: no primeiro arranque, dois pedidos
-  // simultâneos chegaram a criar um "Principal" a mais — um adoptou o que já
-  // existia, e o outro, ao procurar por nome, já não o encontrou (o slug tinha
-  // acabado de ser posto) e criou outro. O índice torna isso impossível,
-  // independentemente do que o código tente.
+  // Um endereço só pode ir dar a um projeto.
   await db.exec(
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_lists_owner_slug ON lists(ownerId, slug) WHERE slug IS NOT NULL`,
   );
@@ -507,67 +501,6 @@ async function setupDatabase() {
   }
 
   return db;
-}
-
-/** Os espaços que são parte da aplicação, com as colunas de origem. */
-const SYSTEM_LISTS: { slug: string; name: string; viewType: "list" | "kanban"; sections: string[] }[] = [
-  { slug: "principal", name: "Principal", viewType: "kanban", sections: ["Backlog da semana", "Despachar", "Focar", "À Espera"] },
-  { slug: "backlog", name: "Backlog", viewType: "kanban", sections: ["Por começar", "Despachar", "Focar"] },
-  // O que não é para agora mas não se quer perder. Uma lista simples e sem
-  // colunas: é um sítio para pousar, não para gerir.
-  { slug: "um-dia", name: "Um dia/Talvez", viewType: "list", sections: [] },
-];
-
-/**
- * Garante que cada utilizador tem os espaços do sistema, sem nunca duplicar o
- * que já existe: primeiro procura pelo slug, depois adopta um espaço que já
- * tenha o nome (é o caso desta base de dados, onde ambos foram criados à mão),
- * e só cria de raiz se não houver nenhum. Idempotente — corre a cada listagem.
- */
-async function ensureSystemLists(db: any, ownerId: string) {
-  // Uma contagem em vez de uma cache de processo: é igualmente barata (a
-  // coluna está indexada) e nunca fica desactualizada. Com cache, apagar as
-  // linhas por fora deixava o processo a achar para sempre que existiam.
-  const have = await db.get(
-    "SELECT count(*) AS c FROM lists WHERE ownerId = ? AND slug IS NOT NULL",
-    [ownerId],
-  );
-  if (have?.c === SYSTEM_LISTS.length) return;
-
-  for (const spec of SYSTEM_LISTS) {
-    const bySlug = await db.get("SELECT id FROM lists WHERE ownerId = ? AND slug = ?", [ownerId, spec.slug]);
-    if (bySlug) continue;
-
-    const byName = await db.get(
-      "SELECT id FROM lists WHERE ownerId = ? AND name = ? AND (slug IS NULL OR slug = '')",
-      [ownerId, spec.name],
-    );
-    if (byName) {
-      await db.run("UPDATE lists SET slug = ? WHERE id = ?", [spec.slug, byName.id]);
-      console.log(`espaço "${spec.name}" adoptado como do sistema (slug ${spec.slug})`);
-      continue;
-    }
-
-    const id = generateId();
-    try {
-      await db.run(
-        "INSERT INTO lists (id, name, ownerId, viewType, createdAt, slug) VALUES (?, ?, ?, ?, ?, ?)",
-        [id, spec.name, ownerId, spec.viewType, Date.now(), spec.slug],
-      );
-    } catch (err: any) {
-      // O índice único recusou: outro pedido criou-o entretanto. Nada a fazer,
-      // e sobretudo nada de secções órfãs de uma lista que não chegou a existir.
-      if (String(err?.message || "").includes("UNIQUE")) continue;
-      throw err;
-    }
-    let order = 0;
-    for (const name of spec.sections) {
-      await db.run('INSERT INTO sections (id, name, listId, ownerId, "order") VALUES (?, ?, ?, ?, ?)',
-        [generateId(), name, id, ownerId, order]);
-      order += 1000;
-    }
-    console.log(`espaço do sistema "${spec.name}" criado`);
-  }
 }
 
 function generateId() {
@@ -1051,7 +984,7 @@ async function startServer() {
     // Os espaços cifrados ficam de fora: o servidor só tem o título cifrado,
     // e um calendário cheio de criptograma não diz nada a ninguém.
     const tasks = await db.all(
-      `SELECT t.id, t.title, t.dueDate, t.deadline, t.listId, l.name AS listName, l.slug AS listSlug
+      `SELECT t.id, t.title, t.dueDate, t.deadline, t.listId, l.name AS listName
          FROM tasks t LEFT JOIN lists l ON l.id = t.listId
         WHERE t.ownerId = ? AND t.parentId IS NULL AND t.status != 'done'
           AND COALESCE(l.encrypted, 0) = 0
@@ -1084,7 +1017,6 @@ async function startServer() {
 
   // Data endpoints
   app.get("/api/lists", authMiddleware, ah(async (req, res) => {
-    await ensureSystemLists(db, req.user.uid);
     const lists = await db.all("SELECT * FROM lists WHERE ownerId = ? ORDER BY createdAt ASC", [req.user.uid]);
     res.json(lists);
   }));
@@ -1111,13 +1043,6 @@ async function startServer() {
   }));
 
   app.delete("/api/lists/:id", authMiddleware, ah(async (req, res) => {
-    // A guarda vive aqui e não só no menu: o botão pode desaparecer da UI, o
-    // endereço não.
-    const target = await db.get("SELECT slug FROM lists WHERE id = ? AND ownerId = ?", [req.params.id, req.user.uid]);
-    if (target?.slug) {
-      res.status(400).json({ error: "Este espaço faz parte da aplicação e não pode ser eliminado." });
-      return;
-    }
     // Leva tudo o que só existe dentro do espaço. Era o cliente que o fazia,
     // tarefa a tarefa: dezenas de pedidos ao Pi, e um que falhasse a meio
     // deixava o espaço meio apagado. Quem quer guardar as tarefas muda-as
@@ -1253,8 +1178,7 @@ async function startServer() {
       row = await db.get("SELECT id, listId, parentId FROM tasks WHERE id = ? AND ownerId = ?", [row.parentId, req.user.uid]);
     }
     if (!row) return res.status(404).json({ error: "Tarefa não encontrada" });
-    const list = await db.get("SELECT slug FROM lists WHERE id = ? AND ownerId = ?", [row.listId, req.user.uid]);
-    res.json({ id: row.id, listId: row.listId, listSlug: list?.slug ?? null });
+    res.json({ id: row.id, listId: row.listId });
   }));
 
   app.post("/api/tasks", authMiddleware, ah(async (req, res) => {
