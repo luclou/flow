@@ -26,10 +26,6 @@ ENV DB_PATH=/app/data/database.sqlite
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-# A app estática servida em /2et. Não passa pelo vite nem entra no bundle da
-# Flow, por isso tem de ser copiada por si — sem esta linha a rota existe e
-# responde 404.
-COPY --from=build /app/extra ./extra
 COPY package.json ./
 RUN mkdir -p /app/data
 EXPOSE 3000

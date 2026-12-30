@@ -1711,31 +1711,20 @@ async function startServer() {
   }));
 
   /**
-   * Uma app estática à parte, servida em /2et.
+   * O 2e Timer viveu aqui, em /2et, e mudou-se para um endereço próprio
+   * (github.com/luclou/2e-timer). Fica o reencaminhamento, para os favoritos e
+   * as instalações antigas continuarem a ir dar ao sítio certo.
    *
-   * Não tem nada a ver com a Flow: é uma PWA independente que aproveita este
-   * endereço e este servidor. Vive em `extra/` e não em `src/` justamente para
-   * a separação ser visível — não entra no build da Flow, não partilha código,
-   * e apagá-la não mexe em nada aqui.
+   * 302 e não 301: um 301 fica guardado no browser sem prazo, e se o endereço
+   * voltar a mudar não há maneira de o corrigir em quem já o recebeu.
    *
-   * Montada ANTES do vite (em desenvolvimento) e do catch-all da SPA (em
+   * Montado ANTES do vite (em desenvolvimento) e do catch-all da SPA (em
    * produção): qualquer um dos dois responde a tudo o que não reconhece com o
    * index.html da Flow, e engolia estes caminhos.
-   *
-   * Sem autenticação, como o resto do que é servido em estático — é uma página
-   * pública, e quem souber o endereço abre-a.
    */
-  app.use(
-    "/2et",
-    express.static(path.join(process.cwd(), "extra", "2etimer"), {
-      setHeaders: (res, filePath) => {
-        // O service worker nunca pode vir de cache: uma cópia velha dele fica
-        // a decidir o que a app vê durante horas, e é o único ficheiro que se
-        // auto-perpetua se for mal guardado.
-        if (filePath.endsWith("sw.js")) res.setHeader("Cache-Control", "no-cache");
-      },
-    }),
-  );
+  app.use("/2et", (_req, res) => {
+    res.redirect(302, "https://luclou.github.io/2e-timer/");
+  });
 
   // --- Vite Middleware ---
   if (!IS_PRODUCTION) {

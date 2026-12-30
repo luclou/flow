@@ -107,8 +107,9 @@ example.
   conventions. Flow is developed with Claude Code.
 - `src/lib/changelog.ts` lists what changed in each version. The app shows it on
   its "Novidades" page.
-- `extra/2etimer` is a separate visual timer, served at `/2et`. It shares no
-  code with Flow and can be deleted.
+- The timer button in the sidebar opens a separate app,
+  [2e Timer](https://github.com/luclou/2e-timer). `/2et`, its old address,
+  redirects there.
 
 ## License
 

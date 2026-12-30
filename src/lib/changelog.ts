@@ -42,6 +42,17 @@ export const KIND_ORDER: ChangeKind[] = ["novo", "melhoria", "correção", "bast
 
 export const RELEASES: Release[] = [
   {
+    version: "1.61.1",
+    date: "2026-12-30",
+    entries: [
+      {
+        kind: "melhoria",
+        title: "O temporizador tem agora um endereço próprio",
+        body: "O 2e Timer saiu da Flow e passou a viver em luclou.github.io/2e-timer. O botão da barra lateral abre-o lá, e o endereço antigo, /2et, reencaminha. Quem o tinha instalado como aplicação deve instalá-lo outra vez a partir do endereço novo.",
+      },
+    ],
+  },
+  {
     version: "1.61.0",
     date: "2026-12-30",
     entries: [

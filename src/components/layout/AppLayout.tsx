@@ -455,8 +455,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             <span>Nova tarefa</span>
             <kbd className="rounded border border-slate-200 px-1 font-sans text-2xs dark:border-slate-700">N</kbd>
           </p>
-          {/* O temporizador é outra aplicação, servida em /2et pelo mesmo
-              servidor. Abre em janela própria e não numa rota da Flow porque
+          {/* O temporizador é outra aplicação, com endereço e repositório
+              seus (luclou/2e-timer). Abre em janela própria e não numa rota da Flow porque
               não é da Flow: não partilha estado, e uma janela pequena a um
               canto do ecrã é o que um temporizador serve para ser.
 
@@ -465,7 +465,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               abrir uma segunda. */}
           <button
             onClick={() => {
-              window.open("/2et/", "2et", "popup=yes,width=420,height=640");
+              window.open("https://luclou.github.io/2e-timer/", "2et", "popup=yes,width=420,height=640");
               setSidebarOpen(false);
             }}
             className="flex items-center gap-2 text-xs text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
